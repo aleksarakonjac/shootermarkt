@@ -14,7 +14,7 @@ import { startNavigationProgress } from "@/components/NavigationProgress";
 
 function scopeIcon(scope: Scope): React.ReactNode {
   if (scope === "issf")
-    return <Image src="/logos/issf.svg" alt="" aria-hidden={true} width={0} height={0} className="h-4 w-auto max-w-[2rem] object-contain" />;
+    return <Image src="/icons/globe.svg" alt="" aria-hidden={true} width={16} height={16} />;
   return <span className="fi fi-rs" style={{ fontSize: 15, borderRadius: 2 }} aria-hidden="true" />;
 }
 
