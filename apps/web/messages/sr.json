@@ -326,7 +326,7 @@
       "olympic": "Olimpijsko"
     },
     "metadata": {
-      "title": "Početna | Shootermarkt",
+      "title": "Početna",
       "description": "Centralni dashboard za rezultate, formu i rangiranje srpskih strelaca"
     }
   },
@@ -441,7 +441,7 @@
     "footerNote": "Više informacija o tome kako obrađujemo podatke možete pronaći u",
     "privacyPolicyLink": "Politici privatnosti",
     "metadata": {
-      "title": "Kontakt | Shootermarkt",
+      "title": "Kontakt",
       "description": "Kontaktirajte Shootermarkt tim ili podnesite zahtev za podatke."
     },
     "form": {
@@ -474,7 +474,7 @@
     "lastUpdatedDate": "Poslednje ažuriranje:",
     "tocTitle": "Sadržaj",
     "metadata": {
-      "title": "Politika privatnosti | Shootermarkt",
+      "title": "Politika privatnosti",
       "description": "Kako Shootermarkt obrađuje i štiti vaše lične podatke."
     }
   },

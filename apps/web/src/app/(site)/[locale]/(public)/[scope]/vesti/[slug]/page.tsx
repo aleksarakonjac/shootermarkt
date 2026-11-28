@@ -80,7 +80,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title: article.title,
       description: article.excerpt,
-      images: article.coverImage?.url ? [article.coverImage.url] : [],
+      images: [article.coverImage?.url || "/opengraph-image.png"],
     },
     alternates,
   };

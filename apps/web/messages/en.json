@@ -326,7 +326,7 @@
       "olympic": "Olympic"
     },
     "metadata": {
-      "title": "Home | Shootermarkt",
+      "title": "Home",
       "description": "Central dashboard for results, form and ranking of Serbian shooters"
     }
   },
@@ -441,7 +441,7 @@
     "footerNote": "More information on how we process data can be found in the",
     "privacyPolicyLink": "Privacy Policy",
     "metadata": {
-      "title": "Contact | Shootermarkt",
+      "title": "Contact",
       "description": "Contact Shootermarkt team or submit a data request."
     },
     "form": {
@@ -474,7 +474,7 @@
     "lastUpdatedDate": "Last updated:",
     "tocTitle": "Contents",
     "metadata": {
-      "title": "Privacy Policy | Shootermarkt",
+      "title": "Privacy Policy",
       "description": "How Shootermarkt processes and protects your personal data."
     }
   },
