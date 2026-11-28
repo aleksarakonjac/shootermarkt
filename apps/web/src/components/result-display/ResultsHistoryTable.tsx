@@ -1,6 +1,5 @@
 "use client";
 
-import { localizeMatchName } from "@/lib/match-name";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
@@ -218,7 +217,7 @@ export function ResultsHistoryTable({ results, allLabel = "Sve", locale = "sr", 
           exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
           transition={{ duration: reducedMotion ? 0 : 0.16, ease: "easeOut" }}
         >
-        <table className="w-full table-fixed text-xs sm:text-sm">
+        <table className="w-full table-fixed text-sm">
           <tbody>
             {groupedResults.length === 0 && emptyContent && <tr><td className="px-4 py-16 text-center text-sm text-[var(--muted)]">{emptyContent}</td></tr>}
             {groupedResults.map((group, groupIndex) => {
@@ -228,7 +227,7 @@ export function ResultsHistoryTable({ results, allLabel = "Sve", locale = "sr", 
                   <tr>
                     <td className={`px-3 pb-1 pt-3 sm:px-4 ${groupIndex > 0 ? "border-t border-[var(--border)]" : ""}`}>
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                        <span className="min-w-0 break-words font-semibold leading-snug text-[var(--ink)]">{first.competitionName}</span>
+                        <span className="min-w-0 break-words text-base font-semibold leading-snug text-[var(--ink)] sm:text-sm">{first.competitionName}</span>
                         <span className="whitespace-nowrap font-[family-name:var(--font-jetbrains-mono)] text-[0.65rem] font-normal text-[var(--subtle)] sm:text-xs">{formatCompetitionDate(first.competitionDate, first.competitionDateEnd)}{first.competitionLocation && !first.competitionName.toLocaleLowerCase().includes(first.competitionLocation.toLocaleLowerCase()) && ` · ${first.competitionLocation}`}{first.competitionCountry && " · "}{first.competitionCountryCode2 && <span className={`fi fi-${first.competitionCountryCode2.toLowerCase()} inline-block mx-1`} style={{ width: "14px", height: "10px", borderRadius: "1px" }} />}{first.competitionCountry}</span>
                       </div>
                     </td>
@@ -264,7 +263,7 @@ export function ResultsHistoryTable({ results, allLabel = "Sve", locale = "sr", 
                     const shootOff = r.remarkDetails?.final?.shootOff ? " SO" : "";
                     // Druga linija na telefonu samo kad ima šta da pokaže (dodatak ili finale/meč).
                     const hasFinalCell = isTeam || (isSolo ? placement != null || r.finalTotal != null : r.finalTotal != null || r.finalRank != null);
-                    const hasLine2 = Boolean(extra || ageLabel || r.eventName || hasFinalCell);
+                    const hasLine2 = Boolean(extra || ageLabel || hasFinalCell);
                     const phaseHref = (stage: "elim" | "qual" | "final" | "team") => `/${activeLocale}${scopedHref(`/takmicenja/${r.competitionId}?result=individual&disc=${r.competitionEventId ? `${r.disciplineCode}@${r.competitionEventId}` : r.disciplineCode}&category=${r.category ?? "senior"}&stage=${stage}${stage === "elim" && r.elimRound != null ? `&round=${r.elimRound}` : ""}`)}`;
 
                     return (
@@ -278,13 +277,12 @@ export function ResultsHistoryTable({ results, allLabel = "Sve", locale = "sr", 
                               <span className="order-1 min-w-0 font-medium leading-snug text-[var(--ink)]">{rowName(r, locale)}</span>
                               <span className="order-3 min-w-0 truncate text-[0.7rem] text-[var(--muted)] sm:order-2 sm:text-xs">
                                 {[extra, ageLabel].filter(Boolean).join(" · ")}
-                                {r.eventName && <span className="ml-1 font-semibold text-[var(--brand-primary)]" title={r.eventName}>{localizeMatchName(r.eventName, locale)}</span>}
                               </span>
                               {/* Desktop: serije kvalifikacije u sredini reda umesto praznog prostora */}
                               <span data-testid="row-series" className="hidden min-w-0 items-baseline gap-x-1.5 overflow-hidden whitespace-nowrap font-[family-name:var(--font-jetbrains-mono)] text-[0.7rem] tabular-nums text-[var(--subtle)] lg:order-2 lg:flex">
                                 {rowSeries(r).map((v, i) => <span key={i} className={typeof v === "string" && isNaN(Number(v)) ? "text-[0.6rem] font-semibold uppercase tracking-wide" : ""}>{typeof v === "string" && isNaN(Number(v)) ? v : fmtSeries(Number(v))}</span>)}
                               </span>
-                              <span className="order-2 flex items-baseline justify-end gap-1 whitespace-nowrap font-[family-name:var(--font-jetbrains-mono)] tabular-nums sm:order-3">
+                              <span className="order-2 flex items-baseline justify-end gap-1 whitespace-nowrap font-[family-name:var(--font-jetbrains-mono)] text-base tabular-nums sm:order-3 sm:text-sm">
                                 {r.qualTotal != null
                                   ? <span className="font-semibold text-[var(--ink)]">{isSolo ? `${fmtQual(r.qualTotal)} ${hitsLabel(Math.round(parseFloat(r.qualTotal)), en)}` : fmtQual(r.qualTotal)}{showInners && r.qualInners != null && <span className="ml-0.5 text-[0.65rem] font-normal text-[var(--muted)]">{r.qualInners}×</span>}</span>
                                   : showElimInsteadOfQual

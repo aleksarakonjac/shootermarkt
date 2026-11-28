@@ -517,7 +517,7 @@ function CompetitionOverview({
               </span>
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                 <span className="text-base sm:text-lg font-bold text-[var(--ink)]">{disciplineName(g.code, locale)}</span>
-                <MatchLabel group={g} className="text-sm sm:text-base font-semibold" />
+                <MatchLabel group={g} className="text-sm sm:text-base font-semibold" categoryOnly />
                 {subCategory && <span className="text-sm sm:text-base font-semibold text-[var(--brand-primary)]">{categoryLabel(subCategory, locale)}</span>}
                 {g.date && !byDay && <span className="font-[family-name:var(--font-jetbrains-mono)] text-sm sm:text-base font-medium text-[var(--muted)]">{ddmm(g.date)}</span>}
               </span>
@@ -583,8 +583,6 @@ function CompetitionOverview({
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
               <span className="text-base sm:text-lg font-bold text-[var(--ink)]">{disciplineName(g.code, locale)}</span>
               {(g.category !== "senior" || filters.category != null) && <span className="text-sm sm:text-base font-semibold text-[var(--brand-primary)]">{categoryLabel(g.category, locale)}</span>}
-              {/* datum ima svoje mesto (naslov dana ili oznaka), pa se skida sa kraja naziva, kao kod pojedinačnih */}
-              {g.eventName && <span className="text-sm sm:text-base font-semibold text-[var(--ink)]">{localizeMatchName(g.date ? g.eventName.replace(/ · \d{2}\.\d{2}\.$/, "") : g.eventName, locale)}</span>}
               {g.date && !byDay && <span className="font-[family-name:var(--font-jetbrains-mono)] text-sm sm:text-base font-medium text-[var(--muted)]">{ddmm(g.date)}</span>}
             </span>
             <span className="shrink-0 text-[0.8rem] font-[family-name:var(--font-jetbrains-mono)] text-[var(--subtle)] ml-auto">
@@ -832,15 +830,16 @@ function SingleCatRows({
 
 // ── Match label ───────────────────────────────────────────────────────────────
 
-/** Kategorija crvena, naziv meča crn. Podeljen blok (id ≠ key) ima oznaku "Kategorija · meč". */
-function MatchLabel({ group, className }: { group: DisciplineGroup; className: string }) {
+/** Kategorija crvena, naziv meča crn. Podeljen blok (id ≠ key) ima oznaku "Kategorija · meč".
+ *  Pregled prikazuje samo kategoriju (categoryOnly): naziv meča je tamo interna informacija. */
+function MatchLabel({ group, className, categoryOnly }: { group: DisciplineGroup; className: string; categoryOnly?: boolean }) {
   if (!group.label) return null;
   const parts = group.label.split(" · ");
   const category = group.id !== group.key ? parts.shift() : null;
   return (
     <>
       {category && <span className={`${className} text-[var(--brand-primary)]`}>{category}</span>}
-      {parts.length > 0 && <span className={`${className} text-[var(--ink)]`}>{parts.join(" · ")}</span>}
+      {!categoryOnly && parts.length > 0 && <span className={`${className} text-[var(--ink)]`}>{parts.join(" · ")}</span>}
     </>
   );
 }
