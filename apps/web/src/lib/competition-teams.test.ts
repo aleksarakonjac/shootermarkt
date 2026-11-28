@@ -45,6 +45,11 @@ describe("teamNoc", () => {
     expect(["France", "Bugarska", "Serbia 2", "AIN"].map((teamName) => teamNoc({ teamName, members: [] }))).toEqual(["FRA", "BUL", "SRB", "AIN"]);
   });
 
+  it("keeps a listed Serbian club Serbian with a foreign shooter, but not a foreign namesake", () => {
+    expect(["Čika Mata", "Cika Mata 2", "MLADOST"].map((teamName) => teamNoc({ teamName, members: members("SRB", "MNE", "SRB") }))).toEqual(["SRB", "SRB", "SRB"]);
+    expect(teamNoc({ teamName: "Mladost", members: members("BIH", "BIH") })).toBe("BIH");
+  });
+
   it("uses the shooters' country for a club only when all of them share a known one", () => {
     const club = (...nocs: (string | null)[]) => teamNoc({ teamName: "Pancevo 1813", members: members(...nocs) });
     expect(club("SRB", "SRB", "SRB")).toBe("SRB");

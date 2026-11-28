@@ -17,10 +17,16 @@ export type CompetitionTeam = TeamRow & {
 const NOC_BY_TEAM_NAME = new Map(NOC_LIST.flatMap((n) =>
   [n.noc, n.name, ...countryNames(n.alpha2)].map((name) => [foldSearch(name), n.noc] as const)).reverse());
 
-/** Država ekipe: iz naziva kad je ekipa reprezentacija ("France", "Serbia 2"), inače zajednička država svih strelaca. */
+// ponytail: ručni spisak srpskih klubova koji nastupaju sa stranim strelcima; kad ih bude više, država ide uz klub iz baze
+const SERBIAN_CLUBS = new Set(["cika mata", "mladost"]);
+
+/** Država ekipe: iz naziva kad je ekipa reprezentacija ("France", "Serbia 2") ili poznat srpski klub, inače zajednička država svih strelaca. */
 export function teamNoc(team: Pick<TeamRow, "teamName" | "members">): string | null {
-  const named = NOC_BY_TEAM_NAME.get(foldSearch(team.teamName.replace(/\s+(\d+|I{1,3})$/, "").trim()));
+  const name = foldSearch(team.teamName.replace(/\s+(\d+|I{1,3})$/, "").trim());
+  const named = NOC_BY_TEAM_NAME.get(name);
   if (named) return displayNoc(named);
+  // bar jedan Srbin u sastavu: istoimeni strani klub ("Mladost") ne dobija srpsku zastavu
+  if (SERBIAN_CLUBS.has(name) && team.members.some((m) => m.nationality === "SRB")) return "SRB";
   const nocs = new Set(team.members.map((m) => displayNoc(m.nationality) || null));
   return nocs.size === 1 ? [...nocs][0] : null;
 }
