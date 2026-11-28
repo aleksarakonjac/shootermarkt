@@ -53,8 +53,8 @@ export function TeamResultsTable({ teams }: { teams: TeamRow[] }) {
               <span className={`flex w-7 shrink-0 justify-center text-sm text-[var(--muted)] ${mono}`}>
                 {team.rank == null ? "—" : team.rank <= 3 ? <MedalIcon rank={team.rank} /> : team.rank}
               </span>
-              <span className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
-                <span className="max-w-full truncate text-sm font-semibold text-[var(--ink)]">{team.teamName}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="min-w-0 text-sm font-semibold text-[var(--ink)] sm:truncate">{team.teamName}</span>
                 {noc && <span className="shrink-0 rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[0.65rem]"><NocChip nationality={noc} /></span>}
               </span>
               {team.remark && <span className={`text-xs font-semibold text-[var(--muted)] ${mono}`}>{team.remark}</span>}

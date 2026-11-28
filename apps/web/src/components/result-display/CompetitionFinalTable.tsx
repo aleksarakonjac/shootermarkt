@@ -389,7 +389,7 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
             <div role="columnheader" className={`${headerCellCls} justify-center`}>#</div>
             <div role="columnheader" className={`${headerCellCls} ${panelOpen ? "hidden" : ""}`} aria-hidden="true" />
             <div role="columnheader" className={headerCellCls}>{en ? "Shooter" : "Strelac"}</div>
-            <div role="columnheader" className={`${headerCellCls} ${panelOpen ? "hidden" : "!pl-5"}`}>{clubHeaderLabel}</div>
+            <div role="columnheader" className={`${headerCellCls} ${panelOpen ? "hidden" : "!pl-5"}`}><span className="sm:hidden">NOC</span><span className="max-sm:hidden">{clubHeaderLabel}</span></div>
             {hasDetail && headerGroups.map((group, i) => (
               <div
                 key={i}
@@ -501,9 +501,9 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
                           </span>
                         );
                       })()}
-                      {/* Međunarodna takmičenja: samo NOC (kolona je uska), bez naziva kluba. */}
+                      {/* Naziv kluba samo na desktopu i van međunarodnih takmičenja; na mobilnom stoji u detaljima (bottom sheet). */}
                       {!isNocOnly && r.clubDisplay && (
-                        <span className="text-[var(--muted)] text-xs truncate">
+                        <span className="text-[var(--muted)] text-xs truncate max-sm:hidden">
                           {r.clubDisplay}
                         </span>
                       )}

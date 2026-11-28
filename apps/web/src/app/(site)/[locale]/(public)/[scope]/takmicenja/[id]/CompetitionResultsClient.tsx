@@ -984,7 +984,7 @@ function CompetitionDetail({
 
     return (
       <div>
-        <div className="flex items-center gap-3 mb-5">
+        <div className="flex flex-col items-start gap-2 mb-5 sm:flex-row sm:items-center sm:gap-3">
           <button
             onClick={onBack}
             className="shrink-0 flex items-center gap-1 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] transition-colors duration-150"
@@ -1185,7 +1185,7 @@ function CompetitionDetail({
   return (
     <div>
       {/* ── Detail header ───────────────────────────────────────── */}
-      <div className="flex items-center gap-3 mb-5">
+      <div className="flex flex-col items-start gap-2 mb-5 sm:flex-row sm:items-center sm:gap-3">
         <button
           onClick={onBack}
           className="shrink-0 flex items-center gap-1 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] transition-colors duration-150"

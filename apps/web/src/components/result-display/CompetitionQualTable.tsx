@@ -325,8 +325,8 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
     .filter(Boolean)
     .join(" ");
   const mobileGridTemplateColumns = hasSeriesDetail
-    ? "40px minmax(120px, 1fr) minmax(56px, 88px) 72px 30px 14px"
-    : "40px minmax(120px, 1fr) minmax(56px, 88px) 72px 34px";
+    ? "40px minmax(120px, 1fr) fit-content(88px) 72px 30px 14px"
+    : "40px minmax(120px, 1fr) fit-content(88px) 72px 34px";
 
   const allExpanded = hasSeriesDetail && sorted.every((r) => expanded.has(r.id));
   const toggleAll = () => {
@@ -392,7 +392,7 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
           <div role="row" style={{ display: "contents" }}>
             <div role="columnheader" className={`${headerCellCls} justify-end`}>#</div>
             <div role="columnheader" className={headerCellCls}>{en ? "Shooter" : "Strelac"}</div>
-            <div role="columnheader" className={headerCellCls}>{clubHeaderLabel}</div>
+            <div role="columnheader" className={headerCellCls}><span className="sm:hidden">NOC</span><span className="max-sm:hidden">{clubHeaderLabel}</span></div>
             {headerGroups.map((group, i) => (
               <div
                 key={i}
@@ -496,9 +496,9 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
                           </span>
                         );
                       })()}
-                      {/* Međunarodna takmičenja: samo NOC (kolona je uska), bez naziva kluba. */}
+                      {/* Naziv kluba samo na desktopu i van međunarodnih takmičenja; na mobilnom stoji u detaljima (bottom sheet). */}
                       {!isNocOnly && r.clubDisplay && (
-                        <span className="text-[var(--muted)] text-xs truncate">
+                        <span className="text-[var(--muted)] text-xs truncate max-sm:hidden">
                           {r.clubDisplay}
                         </span>
                       )}
