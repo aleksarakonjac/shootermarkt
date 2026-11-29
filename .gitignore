@@ -24,6 +24,10 @@ build
 .DS_Store
 *.pem
 
+# local backups and screenshots
+/apps/web/non-issf-ids-backup-1795642703639.json
+/media/ioc-screenshots/
+
 # debug
 npm-debug.log*
 yarn-debug.log*
