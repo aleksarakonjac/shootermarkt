@@ -86,7 +86,8 @@ function resolveUnstated(bilten: ParsedBilten, fromDb: ReturnType<typeof dbNatio
 
   for (const r of open) {
     const code = plainNoc(r.clubName);
-    const noc = fromDb(r) ?? code;
+    // odštampan AIN je tačan za ovaj nastup; baza pamti raniju državu (RUS), pa se finale ne bi spojilo
+    const noc = (code === "AIN" ? code : fromDb(r)) ?? code;
     r.teamNoc = noc ?? host ?? "";
     r.nationAssumed = !noc;
     if (code) r.clubName = undefined; // kod je bio država, ne klub
@@ -98,7 +99,8 @@ function resolveUnstated(bilten: ParsedBilten, fromDb: ReturnType<typeof dbNatio
     return unique.size === 1 ? [...unique][0] : undefined;
   };
   for (const t of openTeams) {
-    const noc = agreed(athletes(t).map(fromDb)) ?? plainNoc(t.teamLabel)
+    const label = plainNoc(t.teamLabel);
+    const noc = (label === "AIN" ? label : agreed(athletes(t).map(fromDb))) ?? label
       ?? agreed(athletes(t).map((a) => individual.get(nameKey(a.firstName, a.lastName))));
     t.nocCode = noc ?? host ?? "";
     t.nationAssumed = !noc;

@@ -61,6 +61,12 @@ describe("resolveNations — strani bilten", () => {
     ])[1]).toEqual(["Somogyi", "HUN", "ZTE", true]);
   });
 
+  it("keeps a printed AIN over the nation the athlete had before", () => {
+    expect(resolve([["MELENTEVA Eva", "AIN"], ["JAUHIAINEN Vertti", "FIN"], ["OVIEDO Jesús", "ESP"], ["TICHÝ Radek", "CZE"]], [
+      { firstName: "Eva", lastName: "Melenteva", nationality: "RUS" },
+    ])[0]).toEqual(["Melenteva", "AIN", null, false]);
+  });
+
   it("leaves a domestic bulletin untouched", () => {
     expect(resolve([["JOVANOVIC Stevan", "CIKA MATA"], ["PETROVIC Marko", "NOVI SAD"], ["GEORGIEV Ivan", "SVETKAVITSA - BUL"]], [
       { firstName: "Stevan", lastName: "Jovanovic", nationality: "SRB" },
