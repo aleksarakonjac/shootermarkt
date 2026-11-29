@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { LocaleSwitcher } from "../components/LocaleSwitcher";
 
@@ -16,39 +16,42 @@ function readSeen(): boolean {
 
 const noopSubscribe = () => () => {};
 
-function markSeen() {
-  try {
-    localStorage.setItem(SEEN_KEY, "1");
-  } catch {}
-}
-
 // First-visit language choice for visitors who don't read Serbian (e.g. arriving
 // from the printed flyer QR code), pinned above the homepage's "In focus" block.
-// Shown until the visitor closes it. Switching language keeps it open.
+// Shown only once: it counts as seen as soon as it appears, so it is gone after
+// switching language, navigating away or reloading.
 export function FirstVisitIntro() {
   const t = useTranslations("intro");
+  // Storage is read once per mount, so marking it seen below doesn't hide the
+  // panel the visitor is looking at.
+  const [readOnce] = useState(() => {
+    let seen: boolean | undefined;
+    return () => (seen ??= readSeen());
+  });
   // Server render and hydration treat it as seen; the client then reads storage.
-  const seen = useSyncExternalStore(noopSubscribe, readSeen, () => true);
+  const seen = useSyncExternalStore(noopSubscribe, readOnce, () => true);
   const [closed, setClosed] = useState(false);
 
-  if (seen || closed) return null;
+  useEffect(() => {
+    if (seen) return;
+    try {
+      localStorage.setItem(SEEN_KEY, "1");
+    } catch {}
+  }, [seen]);
 
-  function close() {
-    markSeen();
-    setClosed(true);
-  }
+  if (seen || closed) return null;
 
   return (
     <section
       aria-labelledby="first-visit-intro-title"
       className="first-visit-intro mb-6 flex items-center justify-between gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-[var(--ink)] sm:px-6"
     >
-      <h2 id="first-visit-intro-title" className="text-[0.95rem] font-semibold text-[var(--brand-primary)]">{t("title")}</h2>
+      <h2 id="first-visit-intro-title" className="text-[0.95rem] font-semibold">{t("title")}</h2>
       <div className="flex items-center gap-1">
         <LocaleSwitcher />
         <button
           type="button"
-          onClick={close}
+          onClick={() => setClosed(true)}
           aria-label={t("close")}
           className="-mr-2 flex size-10 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
         >
