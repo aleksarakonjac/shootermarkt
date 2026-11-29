@@ -5,6 +5,7 @@ import { eq, count } from "drizzle-orm";
 import { CompetitionEditClient } from "./competition-edit-client";
 import type { Metadata } from "next";
 import type { CompetitionLevel } from "@shootermarkt/db/pdf-import-types";
+import { getCompetitionAwardOverview } from "@/lib/competition-award-data";
 
 export const metadata: Metadata = { title: "Admin · Uredi takmičenje" };
 
@@ -17,10 +18,11 @@ export default async function CompetitionEditPage({
   const compId = parseInt(id);
   if (isNaN(compId)) notFound();
 
-  const [comp, [{ resultCount }], countryRows] = await Promise.all([
+  const [comp, [{ resultCount }], countryRows, awardOverview] = await Promise.all([
     db.query.competitions.findFirst({ where: eq(competitions.id, compId) }),
     db.select({ resultCount: count() }).from(results).where(eq(results.competitionId, compId)),
     db.select({ id: countries.id, name: countries.name, nameSr: countries.nameSr, nameEn: countries.nameEn, code2: countries.code2, code: countries.code, nocCode: countries.nocCode }).from(countries).orderBy(countries.name),
+    getCompetitionAwardOverview(compId),
   ]);
 
   if (!comp) notFound();
@@ -47,8 +49,12 @@ export default async function CompetitionEditPage({
         ageCategory: comp.ageCategory,
         focusPriority: comp.focusPriority,
         resultCount,
+        logoUrl: comp.logoUrl,
+        awardScheme: comp.awardScheme,
+        awardsDate: comp.awardsDate,
       }}
       countries={countryRows}
+      awardOverview={awardOverview}
     />
   );
 }

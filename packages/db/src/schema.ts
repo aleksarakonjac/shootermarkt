@@ -474,6 +474,9 @@ export const competitions = pgTable(
     // Prioritet u "In focus" sekciji: manji broj = važnije (0 = olimpijske igre).
     // NULL = automatski (vidi apps/web/src/lib/competition-priority.ts), broj = ručni override.
     focusPriority: smallint("focus_priority"),
+    logoUrl: text("logo_url"),
+    awardScheme: varchar("award_scheme", { length: 50 }),
+    awardsDate: varchar("awards_date", { length: 10 }),
     organizer: varchar("organizer", { length: 50 }), // 'ISSF' | 'ESC' | 'SSS' | 'DSB' ...
     // League linkage
     leagueSeasonId: integer("league_season_id").references(() => leagueSeasons.id),
@@ -608,6 +611,27 @@ export const results = pgTable(
       t.disciplineId,
       t.category
     ).nullsNotDistinct(),
+  ]
+);
+
+// ── Competition Awards ───────────────────────────────────────────────────────
+// Admin-odobreni osvajači sponzorskih nagrada. Predlog se uvek računa iz qual_total.
+export const competitionAwards = pgTable(
+  "competition_awards",
+  {
+    id: serial("id").primaryKey(),
+    competitionId: integer("competition_id").notNull().references(() => competitions.id, { onDelete: "cascade" }),
+    awardType: varchar("award_type", { length: 24 }).notNull(),
+    resultId: integer("result_id").notNull().references(() => results.id, { onDelete: "cascade" }),
+    approvedAt: timestamp("approved_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("competition_awards_comp_type_unique").on(t.competitionId, t.awardType),
+    index("competition_awards_result_idx").on(t.resultId),
+    check(
+      "competition_awards_type_check",
+      sql`${t.awardType} IN ('rifle_main', 'rifle_second', 'pistol_main', 'pistol_second')`
+    ),
   ]
 );
 

@@ -7,6 +7,15 @@ import { parseFocusPriorityInput } from "@/lib/competition-priority";
 import { recomputeFormaCache } from "@/lib/forma-cache";
 import { requireAdmin } from "@/lib/admin-auth";
 import { revalidatesPublicSite } from "@/lib/revalidate-public";
+import { WALTHER_YOUTH_CUP_AWARD_SCHEME } from "@/lib/competition-awards";
+
+const AWARD_SCHEMES = new Set(["none", WALTHER_YOUTH_CUP_AWARD_SCHEME]);
+
+function isIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 
 async function handlePATCH(
   req: NextRequest,
@@ -20,10 +29,28 @@ async function handlePATCH(
   if (isNaN(compId)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
   const body = await req.json();
-  const { name, nameSr, nameEn, date, dateEnd, location, locationSr, locationEn, countryId, level, tags, disciplineGroups, issfId, siusId, focusPriority } = body;
+  const { name, nameSr, nameEn, date, dateEnd, location, locationSr, locationEn, countryId, level, tags, disciplineGroups, issfId, siusId, focusPriority, awardScheme, awardsDate } = body;
 
   if (!name?.trim() || !date || !level) {
     return NextResponse.json({ error: "Naziv, datum i nivo su obavezni" }, { status: 400 });
+  }
+  const hasAwardScheme = Object.hasOwn(body, "awardScheme");
+  if (hasAwardScheme && (typeof awardScheme !== "string" || !AWARD_SCHEMES.has(awardScheme))) {
+    return NextResponse.json({ error: "Izabran je nepoznat poseban prikaz takmičenja" }, { status: 400 });
+  }
+  const normalizedDateEnd = dateEnd?.trim() && dateEnd.trim() !== date ? dateEnd.trim() : null;
+  if (awardScheme === WALTHER_YOUTH_CUP_AWARD_SCHEME) {
+    const awardDate = awardsDate ?? normalizedDateEnd ?? date;
+    const lastDate = normalizedDateEnd ?? date;
+    if (
+      !isIsoDate(date)
+      || (normalizedDateEnd != null && !isIsoDate(normalizedDateEnd))
+      || !isIsoDate(awardDate)
+      || awardDate < date
+      || awardDate > lastDate
+    ) {
+      return NextResponse.json({ error: "Dan kvalifikacija za nagrade mora biti unutar trajanja takmičenja" }, { status: 400 });
+    }
   }
   const parsedCountryId = countryId == null || countryId === "" ? null : Number(countryId);
   if (parsedCountryId !== null && !Number.isInteger(parsedCountryId)) {
@@ -42,7 +69,7 @@ async function handlePATCH(
       nameSr: nameSr?.trim() || null,
       nameEn: nameEn?.trim() || null,
       date,
-      dateEnd: dateEnd?.trim() && dateEnd.trim() !== date ? dateEnd.trim() : null,
+      dateEnd: normalizedDateEnd,
       location: location?.trim() || null,
       locationSr: locationSr?.trim() || null,
       locationEn: locationEn?.trim() || null,
@@ -51,6 +78,10 @@ async function handlePATCH(
       issfId: issfId?.trim() || null,
       siusId: siusId?.trim() || null,
       focusPriority: parsedPriority.value,
+      ...(hasAwardScheme ? {
+        awardScheme: awardScheme === "none" ? null : awardScheme,
+        awardsDate: awardScheme === WALTHER_YOUTH_CUP_AWARD_SCHEME ? awardsDate ?? normalizedDateEnd ?? date : null,
+      } : {}),
       ...(Array.isArray(tags) ? { tags: tags.map(String) } : {}),
       ...(Array.isArray(disciplineGroups) ? { disciplineGroups: disciplineGroups.filter((g: unknown): g is string => g === "air" || g === "smallbore") } : {}),
     })

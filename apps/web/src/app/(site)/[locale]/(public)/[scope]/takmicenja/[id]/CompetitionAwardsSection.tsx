@@ -1,0 +1,123 @@
+import { ScopedLink } from "../../../components/ScopedLink";
+import { ShooterAvatar } from "@/components/result-display/ShooterAvatar";
+import {
+  COMPETITION_AWARD_RULES,
+  formatCompetitionAwardDate,
+  type CompetitionAwardType,
+  type QualificationAwardCandidate,
+} from "@/lib/competition-awards";
+
+type Winners = Record<CompetitionAwardType, QualificationAwardCandidate | null>;
+
+const GROUPS = [
+  { id: "rifle", title: { sr: "Puška", en: "Rifle" }, awards: ["rifle_main", "rifle_second"] },
+  { id: "pistol", title: { sr: "Pištolj", en: "Pistol" }, awards: ["pistol_main", "pistol_second"] },
+] as const;
+
+const COPY = {
+  sr: {
+    title: "Sponzorske nagrade",
+    basis: "Kvalifikacioni rezultati izabranog dana:",
+    main: "Glavna nagrada",
+    second: "Druga nagrada",
+    pending: "Dobitnik još nije potvrđen",
+    qualification: "Kvalifikacije",
+  },
+  en: {
+    title: "Sponsor awards",
+    basis: "Qualification results for the selected day:",
+    main: "Main prize",
+    second: "Second prize",
+    pending: "Winner not confirmed yet",
+    qualification: "Qualification",
+  },
+} as const;
+
+const AWARD_LABELS = {
+  rifle_main: { sr: "Walther vazdušna puška", en: "Walther air rifle" },
+  rifle_second: { sr: "Meyer oprema za pušku", en: "Meyer rifle equipment" },
+  pistol_main: { sr: "Walther vazdušni pištolj", en: "Walther air pistol" },
+  pistol_second: { sr: "Smart Grip rukohvat za pištolj", en: "Smart Grip pistol grip" },
+} as const;
+
+export function CompetitionAwardsSection({ winners, locale, awardDate }: { winners: Winners; locale: string; awardDate: string }) {
+  const language = locale === "en" ? "en" : "sr";
+  const text = COPY[language];
+
+  return (
+    <section className="mb-10" aria-labelledby="competition-awards-title">
+      <header className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-[var(--border)] pb-3">
+        <h2
+          id="competition-awards-title"
+          className="font-[family-name:var(--font-barlow-condensed)] text-2xl font-bold uppercase text-[var(--ink)]"
+          style={{ letterSpacing: "-0.02em" }}
+        >
+          {text.title}
+        </h2>
+        <p className="text-sm text-[var(--muted)]">
+          {text.basis} {formatCompetitionAwardDate(awardDate, language)}
+        </p>
+      </header>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {GROUPS.map((group) => (
+          <div key={group.id} className="overflow-hidden rounded-xl border border-[var(--border)]">
+            <h3 className="bg-[var(--surface-2)] px-4 py-2.5 font-[family-name:var(--font-barlow-condensed)] text-lg font-bold uppercase text-[var(--ink)]">
+              {group.title[language]}
+            </h3>
+            <ul className="divide-y divide-[var(--border)]">
+              {group.awards.map((awardType) => {
+                const type: CompetitionAwardType = awardType;
+                const rule = COMPETITION_AWARD_RULES[type];
+                const winner = winners[type];
+                const isMain = rule.tier === "main";
+
+                return (
+                  <li key={type} className="px-4 py-3.5">
+                    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+                        {isMain ? text.main : text.second}
+                      </p>
+                      <p className="text-sm font-bold text-[var(--brand-primary)]">{AWARD_LABELS[type][language]}</p>
+                    </div>
+                    {winner ? (
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ShooterAvatar
+                          firstName={winner.firstName}
+                          lastName={winner.lastName}
+                          avatarUrl={winner.avatarUrl}
+                          size="md"
+                        />
+                        <div className="min-w-0">
+                          <ScopedLink
+                            href={`/strelci/${winner.shooterId}`}
+                            className="block truncate font-semibold text-[var(--ink)] transition-colors hover:text-[var(--brand-primary)]"
+                          >
+                            {winner.lastName} {winner.firstName}
+                          </ScopedLink>
+                          <p className="truncate text-sm text-[var(--muted)]">
+                            {[winner.clubName, winner.disciplineCode].filter(Boolean).join(" · ")}
+                          </p>
+                        </div>
+                        <div className="ml-auto shrink-0 text-right">
+                          <p className="font-[family-name:var(--font-jetbrains-mono)] text-base font-semibold tabular-nums text-[var(--ink)]">
+                            {winner.qualTotal}
+                          </p>
+                          <p className="text-xs text-[var(--muted)]">
+                            {text.qualification}{winner.qualRank == null ? "" : ` · Q${winner.qualRank}`}
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="py-1 text-sm text-[var(--muted)]">{text.pending}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

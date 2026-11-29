@@ -2,6 +2,7 @@
 
 import { useState, useRef, KeyboardEvent } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { LevelDropdown } from "@/components/ui/LevelDropdown";
@@ -9,9 +10,14 @@ import { TranslatedNameInput } from "@/components/ui/TranslatedNameInput";
 import { CountryDropdown, type Country as DropdownCountry } from "@/components/ui/CountryDropdown";
 import { FocusPriorityField } from "@/components/ui/FocusPriorityField";
 import { defaultFocusPriority } from "@/lib/competition-priority";
+import {
+  WALTHER_YOUTH_CUP_AWARD_SCHEME,
+  type CompetitionAwardOverview,
+} from "@/lib/competition-awards";
 import type { CompetitionLevel } from "@shootermarkt/db/pdf-import-types";
 import { ResultsManager } from "./results-manager";
 import { QuotaManager } from "./quota-manager";
+import { CompetitionAwardsManager } from "./competition-awards-manager";
 
 interface Competition {
   id: number;
@@ -33,6 +39,9 @@ interface Competition {
   ageCategory: string;
   focusPriority: number | null;
   resultCount: number;
+  logoUrl: string | null;
+  awardScheme: string | null;
+  awardsDate: string | null;
 }
 
 type Country = DropdownCountry;
@@ -46,12 +55,16 @@ function detectLang(text: string): "sr" | "en" {
   return /[čćšđžČĆŠĐŽ]/.test(text) ? "sr" : "en";
 }
 
-export function CompetitionEditClient({ competition, countries }: { competition: Competition; countries: Country[] }) {
+export function CompetitionEditClient({ competition, countries, awardOverview }: { competition: Competition; countries: Country[]; awardOverview: CompetitionAwardOverview }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [logoUrl, setLogoUrl] = useState(competition.logoUrl);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState({
     name: competition.name,
@@ -67,14 +80,28 @@ export function CompetitionEditClient({ competition, countries }: { competition:
     issfId: competition.issfId ?? "",
     siusId: competition.siusId ?? "",
     focusPriority: competition.focusPriority == null ? "" : String(competition.focusPriority),
+    awardScheme: competition.awardScheme ?? "none",
+    awardsDate: competition.awardsDate ?? competition.dateEnd ?? competition.date,
   });
+  const persistedAwardDate = competition.awardsDate ?? competition.dateEnd ?? competition.date;
+  const persistedAwardScheme = competition.awardScheme ?? "none";
+  const awardSettingsChanged = form.awardScheme !== persistedAwardScheme || form.awardsDate !== persistedAwardDate;
   const [tags, setTags] = useState<string[]>(competition.tags);
   const [disciplineGroups, setDisciplineGroups] = useState<string[]>(competition.disciplineGroups ?? []);
   const [tagInput, setTagInput] = useState("");
   const tagInputRef = useRef<HTMLInputElement>(null);
 
   function set(field: string, value: string) {
-    setForm((f) => ({ ...f, [field]: value }));
+    setForm((current) => {
+      const next = { ...current, [field]: value };
+      if (field === "date" || field === "dateEnd") {
+        const endDate = next.dateEnd || next.date;
+        if (next.awardsDate < next.date || next.awardsDate > endDate) {
+          next.awardsDate = endDate >= next.date ? endDate : next.date;
+        }
+      }
+      return next;
+    });
   }
 
   function addTag(value: string) {
@@ -135,6 +162,29 @@ export function CompetitionEditClient({ competition, countries }: { competition:
     }
   }
 
+  async function handleLogoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    setLogoUploading(true);
+    setLogoError(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch(`/api/admin/competitions/${competition.id}/logo`, { method: "POST", body });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Otpremanje logotipa nije uspelo");
+      setLogoUrl(data.logoUrl);
+      router.refresh();
+    } catch (uploadError) {
+      setLogoError(uploadError instanceof Error ? uploadError.message : String(uploadError));
+    } finally {
+      setLogoUploading(false);
+      input.value = "";
+    }
+  }
+
   const detectedLang = detectLang(form.name);
 
   return (
@@ -158,6 +208,46 @@ export function CompetitionEditClient({ competition, countries }: { competition:
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="rounded-xl border border-[var(--border)] p-5 space-y-4">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Podaci</h2>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Logo takmičenja</label>
+            <div className="flex flex-wrap items-center gap-3">
+              {logoUrl ? (
+                <Image
+                  src={logoUrl}
+                  alt={`Logo: ${competition.name}`}
+                  width={72}
+                  height={72}
+                  unoptimized
+                  className="h-[72px] w-[72px] rounded-lg border border-[var(--border)] bg-white object-contain p-1"
+                />
+              ) : (
+                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-lg border border-dashed border-[var(--border-strong)] text-[11px] text-[var(--muted)]">
+                  Bez logotipa
+                </div>
+              )}
+              <div>
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleLogoChange}
+                  className="sr-only"
+                  aria-label="Otpremi logo takmičenja"
+                />
+                <button
+                  type="button"
+                  disabled={logoUploading}
+                  onClick={() => logoInputRef.current?.click()}
+                  className="min-h-10 rounded-md border border-[var(--border-strong)] px-3 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] disabled:opacity-50"
+                >
+                  {logoUploading ? "Otpremam…" : logoUrl ? "Zameni logo" : "Dodaj logo"}
+                </button>
+                <p className="mt-1 max-w-xs text-xs text-[var(--muted)]">PNG, JPEG ili WebP · do 5 MB</p>
+              </div>
+            </div>
+            {logoError && <p className="mt-2 text-sm text-red-700" role="alert">{logoError}</p>}
+          </div>
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--muted)] mb-1">Naziv *</label>
@@ -198,6 +288,39 @@ export function CompetitionEditClient({ competition, countries }: { competition:
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--muted)] mb-1">Datum do</label>
               <DatePicker value={form.dateEnd} onChange={(v) => set("dateEnd", v)} />
+            </div>
+
+            <div className="col-span-2 border-t border-[var(--border)] pt-4">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                Poseban prikaz takmičenja
+              </label>
+              <select
+                value={form.awardScheme}
+                onChange={(e) => set("awardScheme", e.target.value)}
+                className={inputCls}
+              >
+                <option value="none">Bez posebnog prikaza</option>
+                <option value="walther_youth_cup">Walther Youth Cup — sponzorske nagrade</option>
+              </select>
+              {form.awardScheme === WALTHER_YOUTH_CUP_AWARD_SCHEME && (
+                <div className="mt-3 max-w-sm">
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    Dan kvalifikacija za nagrade
+                  </label>
+                  <input
+                    type="date"
+                    min={form.date}
+                    max={form.dateEnd || form.date}
+                    value={form.awardsDate}
+                    onChange={(e) => set("awardsDate", e.target.value)}
+                    required
+                    className={inputCls}
+                  />
+                  <p className="mt-1 text-xs text-[var(--muted)]">
+                    Dobitnici se računaju samo iz kvalifikacija tog dana i zahtevaju administratorsko odobrenje.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -340,6 +463,19 @@ export function CompetitionEditClient({ competition, countries }: { competition:
 
       <ResultsManager competitionId={competition.id} />
       {["continental", "world"].includes(competition.level) && <QuotaManager competitionId={competition.id} />}
+      {form.awardScheme === WALTHER_YOUTH_CUP_AWARD_SCHEME && (
+        awardSettingsChanged ? (
+          <p className="mt-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--muted)]">
+            Sačuvaj izabrani prikaz i dan da bi se osvežili predlozi i odobrenja nagrada.
+          </p>
+        ) : (
+          <CompetitionAwardsManager
+            competitionId={competition.id}
+            awardDate={persistedAwardDate}
+            initialData={awardOverview}
+          />
+        )
+      )}
 
       {/* Delete zone */}
       <div className="mt-8 rounded-xl border border-red-200 p-5">

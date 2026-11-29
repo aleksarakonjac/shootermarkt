@@ -16,6 +16,7 @@ import {
 } from "@shootermarkt/db/schema";
 import { eq, asc, inArray } from "drizzle-orm";
 import { notFound } from "next/navigation";
+import Image from "next/image";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { ScopedLink } from "../../../components/ScopedLink";
@@ -33,6 +34,9 @@ import { buildAlternates } from "@/i18n/alternates";
 import type { Scope } from "@/lib/scope";
 import { RelatedNewsSection } from "@/components/RelatedNewsSection";
 import { ScheduleSection, type ScheduleExtra, type ScheduleSlot } from "./ScheduleSection";
+import { CompetitionAwardsSection } from "./CompetitionAwardsSection";
+import { getPublicCompetitionAwardWinners } from "@/lib/competition-award-data";
+import { WALTHER_YOUTH_CUP_AWARD_SCHEME } from "@/lib/competition-awards";
 import { foldName, foldNameSql, matchShooter } from "@shootermarkt/db/name-match";
 import { splitDisplayName } from "@shootermarkt/adapters/sius/public-adapter";
 
@@ -185,6 +189,9 @@ export default async function CompetitionPage({ params }: Props) {
       .where(eq(results.competitionId, compId)),
   ]);
   if (!comp) notFound();
+  const awardWinnersPromise = comp.awardScheme === WALTHER_YOUTH_CUP_AWARD_SCHEME
+    ? getPublicCompetitionAwardWinners(compId)
+    : Promise.resolve(null);
   // Klupske ekipe sa strelcima, po plasmanu.
   const teamRows = await db
     .select({
@@ -404,6 +411,7 @@ export default async function CompetitionPage({ params }: Props) {
 
   // Localized competition name
   const compName = locale === "en" ? (comp.nameEn ?? comp.name) : (comp.nameSr ?? comp.name);
+  const awardWinners = await awardWinnersPromise;
 
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10">
@@ -425,68 +433,90 @@ export default async function CompetitionPage({ params }: Props) {
 
       {/* ── Competition header ────────────────────────────────────── */}
       <div className="mb-6 pb-5 border-b border-[var(--border)]">
-        {/* Badges */}
-        <div className="flex items-center gap-2 flex-wrap mb-3">
-          <span
-            className="inline-flex items-center px-2.5 py-1 rounded-md text-[0.7rem] font-bold font-[family-name:var(--font-barlow-condensed)] uppercase tracking-wide"
-            style={levelStyle}
-          >
-            {levelLabel}
-          </span>
-        </div>
-
-        {/* Title */}
-        <h1
-          className="font-[family-name:var(--font-barlow-condensed)] font-extrabold uppercase text-[var(--ink)] mb-3"
-          style={{
-            fontSize: "clamp(1.875rem, 5vw, 2.5rem)",
-            letterSpacing: "-0.02em",
-            lineHeight: 1.1,
-          }}
-        >
-          {compName}
-        </h1>
-
-        {/* Identity row: date + place identify a recurring event, so they lead */}
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[var(--ink)]">
-          <span className="flex items-center gap-2">
-            <svg width="18" height="18" viewBox="0 0 14 14" fill="none" className="shrink-0 text-[var(--muted)]" aria-hidden="true">
-              <rect x="1" y="2" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.3"/>
-              <path d="M1 6h12M4.5 1v2M9.5 1v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
-            </svg>
-            <span className="font-[family-name:var(--font-jetbrains-mono)] text-sm sm:text-base font-semibold">
-              {dateDisplay}
-            </span>
-          </span>
-          {(comp.location || comp.country) && (
-            <span className="flex items-center gap-2 text-sm sm:text-base font-semibold">
-              <svg width="16" height="18" viewBox="0 0 12 14" fill="none" className="shrink-0 text-[var(--muted)]" aria-hidden="true">
-                <path d="M6 1C3.79 1 2 2.79 2 5c0 3.25 4 8 4 8s4-4.75 4-8c0-2.21-1.79-4-4-4z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
-                <circle cx="6" cy="5" r="1.3" fill="currentColor"/>
-              </svg>
-              {comp.country?.code2 && (
-                <span
-                  className={`fi fi-${comp.country.code2.toLowerCase()} shrink-0`}
-                  style={{ width: "22px", height: "15px", borderRadius: "2px", display: "inline-block" }}
-                />
-              )}
-              {countryName && <span>{countryName}</span>}
-              {countryName && comp.location && <span className="text-[var(--subtle)]">·</span>}
-              {comp.location && <span className={countryName ? "text-[var(--muted)]" : undefined}>{(locale === "en" ? (comp.locationEn ?? comp.location) : (comp.locationSr ?? comp.location))}</span>}
-            </span>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-5">
+          {comp.logoUrl && (
+            <Image
+              src={comp.logoUrl}
+              alt={`${compName} logo`}
+              width={88}
+              height={88}
+              unoptimized
+              className="h-[72px] w-[72px] shrink-0 rounded-lg border border-[var(--border)] bg-white object-contain p-1 sm:h-[88px] sm:w-[88px]"
+            />
           )}
-        </div>
-        {groups.length > 0 && (
-          <div className="mt-2.5 flex items-center gap-1.5 text-sm text-[var(--muted)]">
-            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" className="shrink-0 text-[var(--subtle)]" aria-hidden="true">
-              <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.3"/>
-              <circle cx="7" cy="7" r="2.5" stroke="currentColor" strokeWidth="1.3"/>
-              <circle cx="7" cy="7" r="0.7" fill="currentColor"/>
-            </svg>
-            <span>{[...new Set(groups.map((g) => g.code))].join(" · ")}</span>
+          <div className="min-w-0 flex-1">
+            {/* Badges */}
+            <div className="flex items-center gap-2 flex-wrap mb-3">
+              <span
+                className="inline-flex items-center px-2.5 py-1 rounded-md text-[0.7rem] font-bold font-[family-name:var(--font-barlow-condensed)] uppercase tracking-wide"
+                style={levelStyle}
+              >
+                {levelLabel}
+              </span>
+            </div>
+
+            {/* Title */}
+            <h1
+              className="font-[family-name:var(--font-barlow-condensed)] font-extrabold uppercase text-[var(--ink)] mb-3"
+              style={{
+                fontSize: "clamp(1.875rem, 5vw, 2.5rem)",
+                letterSpacing: "-0.02em",
+                lineHeight: 1.1,
+              }}
+            >
+              {compName}
+            </h1>
+
+            {/* Identity row: date + place identify a recurring event, so they lead */}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[var(--ink)]">
+              <span className="flex items-center gap-2">
+                <svg width="18" height="18" viewBox="0 0 14 14" fill="none" className="shrink-0 text-[var(--muted)]" aria-hidden="true">
+                  <rect x="1" y="2" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.3"/>
+                  <path d="M1 6h12M4.5 1v2M9.5 1v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
+                </svg>
+                <span className="font-[family-name:var(--font-jetbrains-mono)] text-sm sm:text-base font-semibold">
+                  {dateDisplay}
+                </span>
+              </span>
+              {(comp.location || comp.country) && (
+                <span className="flex items-center gap-2 text-sm sm:text-base font-semibold">
+                  <svg width="16" height="18" viewBox="0 0 12 14" fill="none" className="shrink-0 text-[var(--muted)]" aria-hidden="true">
+                    <path d="M6 1C3.79 1 2 2.79 2 5c0 3.25 4 8 4 8s4-4.75 4-8c0-2.21-1.79-4-4-4z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+                    <circle cx="6" cy="5" r="1.3" fill="currentColor"/>
+                  </svg>
+                  {comp.country?.code2 && (
+                    <span
+                      className={`fi fi-${comp.country.code2.toLowerCase()} shrink-0`}
+                      style={{ width: "22px", height: "15px", borderRadius: "2px", display: "inline-block" }}
+                    />
+                  )}
+                  {countryName && <span>{countryName}</span>}
+                  {countryName && comp.location && <span className="text-[var(--subtle)]">·</span>}
+                  {comp.location && <span className={countryName ? "text-[var(--muted)]" : undefined}>{(locale === "en" ? (comp.locationEn ?? comp.location) : (comp.locationSr ?? comp.location))}</span>}
+                </span>
+              )}
+            </div>
+            {groups.length > 0 && (
+              <div className="mt-2.5 flex items-center gap-1.5 text-sm text-[var(--muted)]">
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" className="shrink-0 text-[var(--subtle)]" aria-hidden="true">
+                  <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.3"/>
+                  <circle cx="7" cy="7" r="2.5" stroke="currentColor" strokeWidth="1.3"/>
+                  <circle cx="7" cy="7" r="0.7" fill="currentColor"/>
+                </svg>
+                <span>{[...new Set(groups.map((g) => g.code))].join(" · ")}</span>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
+
+      {awardWinners && (
+        <CompetitionAwardsSection
+          winners={awardWinners}
+          locale={locale}
+          awardDate={comp.awardsDate ?? comp.dateEnd ?? comp.date}
+        />
+      )}
 
       {/* ── Schedule ─────────────────────────────────────────────── */}
       <ScheduleSection slots={scheduleSlots} extras={scheduleExtras} locale={locale} timezone={comp.timezone ?? "UTC"} />
