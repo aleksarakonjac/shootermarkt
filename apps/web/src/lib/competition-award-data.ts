@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
-import { clubs, competitionAwards, competitionEvents, competitions, disciplines, results, shooters } from "@shootermarkt/db/schema";
+import { clubs, competitionAwards, competitionEvents, competitions, countries, disciplines, results, shooters } from "@shootermarkt/db/schema";
 import {
   COMPETITION_AWARD_TYPES,
   isCompetitionAwardDay,
@@ -27,6 +27,7 @@ export async function getCompetitionAwardOverview(competitionId: number): Promis
         lastName: shooters.lastName,
         clubName: clubs.name,
         avatarUrl: shooters.avatarUrl,
+        countryCode2: countries.code2,
         disciplineCode: disciplines.code,
         category: results.category,
         qualTotal: results.qualTotal,
@@ -40,6 +41,7 @@ export async function getCompetitionAwardOverview(competitionId: number): Promis
       .from(results)
       .innerJoin(competitions, eq(results.competitionId, competitions.id))
       .innerJoin(shooters, eq(results.shooterId, shooters.id))
+      .leftJoin(countries, eq(countries.nocCode, shooters.nationality))
       .innerJoin(disciplines, eq(results.disciplineId, disciplines.id))
       .leftJoin(competitionEvents, eq(results.competitionEventId, competitionEvents.id))
       .leftJoin(clubs, eq(results.clubId, clubs.id))
@@ -68,6 +70,7 @@ export async function getCompetitionAwardOverview(competitionId: number): Promis
       lastName: row.lastName,
       clubName: row.clubName,
       avatarUrl: row.avatarUrl,
+      countryCode2: row.countryCode2,
       disciplineCode: row.disciplineCode,
       category: row.category,
       qualTotal: row.qualTotal!,

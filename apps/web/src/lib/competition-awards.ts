@@ -33,6 +33,7 @@ export type QualificationAwardCandidate = {
   lastName: string;
   clubName: string | null;
   avatarUrl: string | null;
+  countryCode2: string | null;
   disciplineCode: string;
   category: string;
   qualTotal: string;

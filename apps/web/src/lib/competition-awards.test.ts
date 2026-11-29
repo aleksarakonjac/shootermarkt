@@ -18,6 +18,7 @@ const candidate = (
   lastName: `Name ${resultId}`,
   clubName: null,
   avatarUrl: null,
+  countryCode2: null,
   disciplineCode,
   category: "junior",
   qualTotal,

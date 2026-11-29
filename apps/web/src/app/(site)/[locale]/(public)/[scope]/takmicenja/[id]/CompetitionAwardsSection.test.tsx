@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { CompetitionAwardsSection } from "./CompetitionAwardsSection";
@@ -20,10 +20,11 @@ const emptyWinners: Record<CompetitionAwardType, QualificationAwardCandidate | n
 const winner: QualificationAwardCandidate = {
   resultId: 12,
   shooterId: 7,
-  firstName: "Mila",
-  lastName: "Strelac",
+  firstName: "Milica Aleksandra",
+  lastName: "Strelac Rakonjac",
   clubName: "SK Primer",
   avatarUrl: null,
+  countryCode2: "RS",
   disciplineCode: "ARW",
   category: "junior",
   qualTotal: "623.1",
@@ -41,15 +42,29 @@ describe("CompetitionAwardsSection", () => {
     expect(screen.getByRole("heading", { name: "Puška" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Pištolj" })).toBeInTheDocument();
     expect(screen.getAllByText("Dobitnik još nije potvrđen")).toHaveLength(4);
+    expect(screen.getByText("Walther vazdušna puška · LG500 Expert")).toBeInTheDocument();
+    expect(screen.getByText("Walther vazdušni pištolj · LP500 Blue Angel")).toBeInTheDocument();
+
+    const toggle = screen.getByRole("button", { name: /Sponzorske nagrade/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
   });
 
   it("shows only the confirmed qualification result for the winner", () => {
-    render(<CompetitionAwardsSection winners={{ ...emptyWinners, rifle_main: winner }} locale="en" awardDate="2026-11-29" />);
+    const { container } = render(<CompetitionAwardsSection winners={{ ...emptyWinners, rifle_main: winner }} locale="en" awardDate="2026-11-29" />);
 
-    expect(screen.getByRole("link", { name: "Strelac Mila" })).toHaveAttribute("href", "/strelci/7");
+    const winnerLink = screen.getByRole("link", { name: "Strelac Rakonjac Milica Aleksandra" });
+    expect(winnerLink).toHaveAttribute("href", "/strelci/7");
+    expect(winnerLink).not.toHaveClass("truncate");
+    expect(winnerLink).toHaveClass("break-words", "flex-1");
     expect(screen.getByText("623.1")).toBeInTheDocument();
-    expect(screen.getByText("Qualification · Q1")).toBeInTheDocument();
-    expect(screen.getByText("Walther air rifle")).toBeInTheDocument();
+    expect(screen.queryByText("Qualification · Q1")).not.toBeInTheDocument();
+    expect(screen.getByText("Walther air rifle · LG500 Expert")).toBeInTheDocument();
+    expect(screen.getByText("Walther air pistol · LP500 Blue Angel")).toBeInTheDocument();
+    expect(container.querySelector(".fi-rs")).toBeInTheDocument();
     expect(screen.queryByText("Final")).not.toBeInTheDocument();
   });
 });
