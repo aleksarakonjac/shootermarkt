@@ -2,6 +2,7 @@ import { ScopedLink } from "../../../components/ScopedLink";
 import { ShooterAvatar } from "@/components/result-display/ShooterAvatar";
 import { ChevronDown } from "lucide-react";
 import { Disclosure } from "../../olimpijske-igre/Disclosure";
+import { NOC_LIST, displayNoc } from "@shootermarkt/db/noc-list";
 import {
   COMPETITION_AWARD_RULES,
   formatCompetitionAwardDate,
@@ -85,14 +86,16 @@ export function CompetitionAwardsSection({ winners, locale, awardDate }: { winne
                   const rule = COMPETITION_AWARD_RULES[type];
                   const winner = winners[type];
                   const isMain = rule.tier === "main";
+                  const nationality = winner?.nationality ? displayNoc(winner.nationality) : null;
+                  const alpha2 = nationality ? NOC_LIST.find((entry) => entry.noc === nationality)?.alpha2 : null;
 
                   return (
                     <li key={type} className="px-4 py-3.5">
-                      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <div className="mb-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
                         <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
                           {isMain ? text.main : text.second}
                         </p>
-                        <p className="text-sm font-bold text-[var(--brand-primary)]">{AWARD_LABELS[type][language]}</p>
+                        <p className="min-w-0 text-right text-sm font-bold text-[var(--brand-primary)]">{AWARD_LABELS[type][language]}</p>
                       </div>
                       {winner ? (
                         <div className="flex min-w-0 items-center gap-3">
@@ -110,12 +113,19 @@ export function CompetitionAwardsSection({ winners, locale, awardDate }: { winne
                               >
                                 {winner.lastName} {winner.firstName}
                               </ScopedLink>
-                              {winner.countryCode2 && (
+                              {nationality && (
                                 <span
-                                  className={`fi fi-${winner.countryCode2.toLowerCase()} shrink-0`}
-                                  style={{ width: "16px", height: "11px", borderRadius: "2px", display: "inline-block" }}
-                                  aria-hidden="true"
-                                />
+                                  className="shrink-0 flex items-center gap-1 font-[family-name:var(--font-jetbrains-mono)] text-[0.65rem] font-semibold px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[var(--ink)]"
+                                >
+                                  {alpha2 && (
+                                    <span
+                                      className={`fi fi-${alpha2.toLowerCase()}`}
+                                      style={{ width: "14px", height: "10px", borderRadius: "1px", display: "inline-block", flexShrink: 0 }}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  {nationality}
+                                </span>
                               )}
                             </div>
                             <p className="truncate text-sm text-[var(--muted)]">

@@ -24,7 +24,7 @@ const winner: QualificationAwardCandidate = {
   lastName: "Strelac Rakonjac",
   clubName: "SK Primer",
   avatarUrl: null,
-  countryCode2: "RS",
+  nationality: "SRB",
   disciplineCode: "ARW",
   category: "junior",
   qualTotal: "623.1",
@@ -65,6 +65,7 @@ describe("CompetitionAwardsSection", () => {
     expect(screen.getByText("Walther air rifle · LG500 Expert")).toBeInTheDocument();
     expect(screen.getByText("Walther air pistol · LP500 Blue Angel")).toBeInTheDocument();
     expect(container.querySelector(".fi-rs")).toBeInTheDocument();
+    expect(screen.getByText("SRB")).toHaveClass("rounded", "bg-[var(--surface-2)]");
     expect(screen.queryByText("Final")).not.toBeInTheDocument();
   });
 });
