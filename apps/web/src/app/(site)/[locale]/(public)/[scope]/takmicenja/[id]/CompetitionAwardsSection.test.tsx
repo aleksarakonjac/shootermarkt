@@ -65,7 +65,9 @@ describe("CompetitionAwardsSection", () => {
     expect(screen.getByText("Walther air rifle · LG500 Expert")).toBeInTheDocument();
     expect(screen.getByText("Walther air pistol · LP500 Blue Angel")).toBeInTheDocument();
     expect(container.querySelector(".fi-rs")).toBeInTheDocument();
-    expect(screen.getByText("SRB")).toHaveClass("rounded", "bg-[var(--surface-2)]");
+    const countryBadge = screen.getByText("SRB");
+    expect(countryBadge).toHaveClass("rounded", "bg-[var(--surface-2)]");
+    expect(countryBadge.parentElement).toHaveTextContent("SK Primer · ARW");
     expect(screen.queryByText("Final")).not.toBeInTheDocument();
   });
 });

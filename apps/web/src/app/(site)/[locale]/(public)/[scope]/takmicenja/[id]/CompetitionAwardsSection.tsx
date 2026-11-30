@@ -113,6 +113,11 @@ export function CompetitionAwardsSection({ winners, locale, awardDate }: { winne
                               >
                                 {winner.lastName} {winner.firstName}
                               </ScopedLink>
+                            </div>
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <p className="min-w-0 truncate text-sm text-[var(--muted)]">
+                                {[winner.clubName, winner.disciplineCode].filter(Boolean).join(" · ")}
+                              </p>
                               {nationality && (
                                 <span
                                   className="shrink-0 flex items-center gap-1 font-[family-name:var(--font-jetbrains-mono)] text-[0.65rem] font-semibold px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[var(--ink)]"
@@ -128,9 +133,6 @@ export function CompetitionAwardsSection({ winners, locale, awardDate }: { winne
                                 </span>
                               )}
                             </div>
-                            <p className="truncate text-sm text-[var(--muted)]">
-                              {[winner.clubName, winner.disciplineCode].filter(Boolean).join(" · ")}
-                            </p>
                           </div>
                           <div className="ml-auto shrink-0 text-right">
                             <p className="font-[family-name:var(--font-jetbrains-mono)] text-base font-semibold tabular-nums text-[var(--ink)]">
