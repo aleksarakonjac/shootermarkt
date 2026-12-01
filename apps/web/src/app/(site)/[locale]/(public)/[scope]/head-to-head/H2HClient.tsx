@@ -102,25 +102,26 @@ function ShooterInlineSearch({
 
       {/* Selected display — shown when not open */}
       {value && !open ? (
-        <button
-          type="button"
-          onClick={() => { setOpen(true); setTimeout(() => inputRef.current?.focus(), 0); }}
-          className="flex w-full items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2.5 text-left text-sm text-[var(--ink)] transition-colors hover:border-[var(--brand-primary)]"
-        >
-          {a2 && <span className={`fi fi-${a2.toLowerCase()} shrink-0`} style={{ width: "14px", height: "10px", borderRadius: "2px", display: "inline-block" }} aria-hidden="true" />}
-          <span className="flex-1 min-w-0 truncate font-semibold">{value.lastName} {value.firstName}</span>
+        <div className="flex w-full items-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg)] text-sm text-[var(--ink)] transition-colors hover:border-[var(--brand-primary)]">
           <button
             type="button"
-            onClick={(e) => { e.stopPropagation(); onChange({ ...value, id: -1 } as never); setQuery(""); }}
-            className="shrink-0 text-[var(--subtle)] hover:text-[var(--ink)] transition-colors ml-auto"
+            onClick={() => { setOpen(true); setTimeout(() => inputRef.current?.focus(), 0); }}
+            className="flex min-w-0 flex-1 items-center gap-2 py-2.5 pl-3 pr-2 text-left"
+          >
+            {a2 && <span className={`fi fi-${a2.toLowerCase()} shrink-0`} style={{ width: "14px", height: "10px", borderRadius: "2px", display: "inline-block" }} aria-hidden="true" />}
+            <span className="flex-1 min-w-0 truncate font-semibold">{value.lastName} {value.firstName}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => select({ id: -1 } as never)}
+            className="flex shrink-0 items-center self-stretch pl-1 pr-3 text-[var(--subtle)] hover:text-[var(--ink)] transition-colors"
             aria-label={en ? "Clear selection" : "Obriši izbor"}
-            onClickCapture={(e) => { e.stopPropagation(); select({ id: -1 } as never); setResults([]); }}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
               <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
           </button>
-        </button>
+        </div>
       ) : (
         <div className="relative">
           <input
