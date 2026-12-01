@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@shootermarkt/db";
-import { shooters, results, disciplines } from "@shootermarkt/db/schema";
+import { shooters, results, disciplines, competitions, competitionEvents } from "@shootermarkt/db/schema";
 import { ESC_SOLO_CODES } from "@shootermarkt/db/pdf-import-types";
 import { eq, and, isNotNull, notInArray, sql } from "drizzle-orm";
 import { computeFormaFromEntries, rollingForma } from "@/lib/forma";
@@ -90,13 +90,16 @@ export async function compareShooters(idA: number, idB: number): Promise<Compari
       })
       .from(results)
       .innerJoin(disciplines, eq(disciplines.id, results.disciplineId))
+      .innerJoin(competitions, eq(competitions.id, results.competitionId))
+      .leftJoin(competitionEvents, eq(competitionEvents.id, results.competitionEventId))
       .where(and(
         sql`${results.shooterId} IN (${idA}, ${idB})`,
         isNotNull(results.qualTotal),
         // ESC Solo: K1 i K2 pogoci nisu uporedivi skorovi
         notInArray(disciplines.code, [...ESC_SOLO_CODES])
       ))
-      .groupBy(results.competitionId, results.disciplineId);
+      // isto pravilo meča kao lib/h2h: takmičenje + datum eventa
+      .groupBy(results.competitionId, results.disciplineId, sql`coalesce(${competitionEvents.date}, ${competitions.date})`);
 
     for (const mr of mutualResults) {
       const sA = mr.scoreA ? parseFloat(mr.scoreA as string) : null;

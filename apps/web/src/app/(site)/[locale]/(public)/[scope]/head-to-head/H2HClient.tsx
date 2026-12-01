@@ -6,6 +6,7 @@ import { Link } from "@/i18n/navigation";
 import { useLocale } from "next-intl";
 import { NOC_LIST, displayNoc } from "@shootermarkt/db/noc-list";
 import { trendLabel, type Trend } from "@/lib/forma";
+import { commonMeets } from "@/lib/h2h";
 import { type ShooterOption } from "@/components/ui/ShooterSearchSelect";
 import { useScopedHref } from "@/hooks/use-scoped-href";
 
@@ -334,11 +335,10 @@ export function H2HClient({ labels, initialP1, initialP2 }: Props) {
     if (!data) return new Map<string, { m1: Match; m2: Match }[]>();
     const map = new Map<string, { m1: Match; m2: Match }[]>();
     for (const disc of sharedDiscs) {
-      const p2ByComp = new Map(data.p2.matches.filter((m) => m.discCode === disc).map((m) => [m.competitionId, m]));
-      const meets = data.p1.matches
-        .filter((m) => m.discCode === disc && p2ByComp.has(m.competitionId))
-        .map((m1) => ({ m1, m2: p2ByComp.get(m1.competitionId)! }))
-        .sort((a, b) => (a.m1.date < b.m1.date ? 1 : -1));
+      const meets = commonMeets(
+        data.p1.matches.filter((m) => m.discCode === disc),
+        data.p2.matches.filter((m) => m.discCode === disc),
+      );
       if (meets.length) map.set(disc, meets);
     }
     return map;
@@ -468,7 +468,7 @@ export function H2HClient({ labels, initialP1, initialP2 }: Props) {
                         const p1Better = m1.qualTotal > m2.qualTotal;
                         const p2Better = m2.qualTotal > m1.qualTotal;
                         return (
-                          <div key={m1.competitionId} className="flex items-center gap-3 py-1.5 text-xs">
+                          <div key={`${m1.competitionId}:${m1.date}`} className="flex items-center gap-3 py-1.5 text-xs">
                             <span className="font-[family-name:var(--font-jetbrains-mono)] font-bold tabular-nums w-14 text-right" style={{ color: p1Better ? "var(--brand-primary)" : "var(--muted)" }}>
                               {m1.qualTotal.toFixed(isAP ? 0 : 1)}
                             </span>

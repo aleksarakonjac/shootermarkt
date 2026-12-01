@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@shootermarkt/db";
-import { shooters, clubs, results, disciplines, competitions, shooterFormaCache } from "@shootermarkt/db/schema";
-import { eq, inArray, isNotNull, and, asc, notInArray } from "drizzle-orm";
+import { shooters, clubs, results, disciplines, competitions, shooterFormaCache, competitionEvents } from "@shootermarkt/db/schema";
+import { eq, inArray, isNotNull, and, asc, notInArray, sql } from "drizzle-orm";
 import { ESC_SOLO_CODES } from "@shootermarkt/db/pdf-import-types";
 import { currentSeasonStartYear, seasonLabel as formatSeasonLabel } from "@/lib/ranking-metrics";
 
@@ -27,10 +27,11 @@ export async function GET(req: NextRequest) {
       .where(inArray(shooterFormaCache.shooterId, ids)),
 
     db
-      .select({ shooterId: results.shooterId, discCode: disciplines.code, competitionId: results.competitionId, competitionName: competitions.name, date: competitions.date, qualTotal: results.qualTotal, qualRank: results.qualRank })
+      .select({ shooterId: results.shooterId, discCode: disciplines.code, competitionId: results.competitionId, competitionName: competitions.name, date: sql<string>`coalesce(${competitionEvents.date}, ${competitions.date})`, qualTotal: results.qualTotal, qualRank: results.qualRank })
       .from(results)
       .innerJoin(disciplines, eq(results.disciplineId, disciplines.id))
       .innerJoin(competitions, eq(results.competitionId, competitions.id))
+      .leftJoin(competitionEvents, eq(results.competitionEventId, competitionEvents.id))
       .where(and(inArray(results.shooterId, ids), isNotNull(results.qualTotal), notInArray(disciplines.code, [...ESC_SOLO_CODES])))
       .orderBy(asc(competitions.date)),
   ]);
