@@ -414,6 +414,20 @@
       "when": 1795911770708,
       "tag": "0058_messy_ben_grimm",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796228242142,
+      "tag": "0059_chief_wild_child",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796240149537,
+      "tag": "0060_broken_marvel_boy",
+      "breakpoints": true
     }
   ]
 }

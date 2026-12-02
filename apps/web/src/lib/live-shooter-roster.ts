@@ -66,6 +66,7 @@ const columns = {
   nationality: shooters.nationality,
   issfId: shooters.issfId,
   birthYear: shooters.birthYear,
+  gender: shooters.gender,
 };
 
 /** Strelci već vezani za takmičenja i svi sa ranijim prezimenom (malo ih je, a prezime ih inače ne bi našlo). */

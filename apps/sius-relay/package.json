@@ -1,0 +1,22 @@
+{
+  "name": "@shootermarkt/sius-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shootermarkt Relay: desktop app (Tauri) that reads SiusRank's ODF feed on the SIUS operator laptop and relays it to shootermarkt.com; plus the server-side ODF parser and a mock SiusRank",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "mock": "node src/mock.ts",
+    "test": "node --test src/*.test.ts && cargo test --manifest-path src-tauri/Cargo.toml",
+    "app": "tauri dev",
+    "app:build": "tauri build"
+  },
+  "exports": {
+    "./odf": "./src/odf.ts"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -1,0 +1,219 @@
+// GUI for the SIUS operator. All work happens in Rust (src-tauri/src/relay.rs); this only shows state.
+const { invoke } = window.__TAURI__.core;
+const $ = (id) => document.getElementById(id);
+
+const PHASE = { qual: 'Kvalifikacije', final: 'Finale' };
+const CATEGORY = { senior: 'Seniori', junior: 'Juniori' };
+let competitions = [];
+let settingsLoaded = false;
+let currentId = null;
+
+function toast(text, err = false) {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = err ? 'err' : '';
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), err ? 6000 : 3000);
+}
+
+const ago = (at, now) => {
+  if (!at) return null;
+  const s = Math.max(0, now - at);
+  return s < 60 ? `pre ${s} s` : `pre ${Math.round(s / 60)} min`;
+};
+
+function light(id, cls, text) {
+  $(id).className = `light ${cls}`;
+  $(`t-${id.slice(2)}`).textContent = text;
+  $(`t-${id.slice(2)}`).title = text;
+}
+
+function cell(text, cls) {
+  const td = document.createElement('td');
+  td.textContent = text ?? '—';
+  if (cls) td.className = cls;
+  return td;
+}
+
+function render(st) {
+  const s = st.settings;
+  currentId = s.competitionId;
+  if (!settingsLoaded) {
+    const f = $('settings');
+    f.server.value = s.server;
+    f.host.value = s.host;
+    f.port.value = s.port;
+    f.dump.checked = s.dump;
+    $('token').placeholder = s.hasToken ? 'sačuvan — upiši novi samo za promenu' : 'token dobijaš od admina sajta';
+    $('dump-path').textContent = `Fajl: ${st.dumpPath}`;
+    settingsLoaded = true;
+    if (!s.hasToken) document.querySelector('details').open = true;
+  }
+
+  // SiusRank
+  if (st.siusConnected) {
+    const last = ago(st.lastMsgAt, st.now);
+    light('l-sius', 'ok', last ? `povezan, poslednja poruka ${last}` : `povezan (${s.host}:${s.port}), čekam podatke`);
+  } else {
+    light('l-sius', 'bad', `nije povezan${st.siusError ? ': ' + st.siusError : ''}`);
+  }
+
+  // Site
+  if (!s.hasToken) light('l-site', 'bad', 'nema tokena (Podešavanja)');
+  else if (!s.competitionId) light('l-site', 'warn', 'izaberi takmičenje');
+  else if (st.pushError) light('l-site', 'bad', st.pushError);
+  else if (st.pushOkAt) light('l-site', 'ok', `poslato ${ago(st.pushOkAt, st.now)}`);
+  else light('l-site', 'warn', 'čekam prvo slanje');
+
+  const cur = $('current');
+  cur.textContent = s.competitionId ? `${s.competitionName ?? 'Takmičenje'} (#${s.competitionId})` : 'Nije izabrano — rezultati se ne šalju.';
+  cur.className = s.competitionId ? 'current' : 'current none';
+  $('comp-stop').hidden = !s.competitionId;
+
+  // Units the site has stored
+  const units = st.server?.units ?? [];
+  const body = $('units');
+  body.replaceChildren();
+  if (units.length === 0) {
+    const tr = document.createElement('tr');
+    const td = cell('Još ništa nije stiglo.', 'muted');
+    td.colSpan = 5;
+    tr.append(td);
+    body.append(tr);
+  }
+  for (const u of [...units].sort((a, b) => `${a.discipline}${a.category}${a.phase}`.localeCompare(`${b.discipline}${b.category}${b.phase}`))) {
+    const tr = document.createElement('tr');
+    const badge = document.createElement('span');
+    badge.className = `badge ${u.status}`;
+    badge.textContent = u.status;
+    const st = cell('');
+    st.append(badge);
+    tr.append(cell(u.discipline ?? '?'), cell(CATEGORY[u.category] ?? u.category), cell(PHASE[u.phase] ?? u.phase), st, cell(u.shooters, 'num'));
+    body.append(tr);
+  }
+  $('local').textContent = `Sa SiusRank-a: ${st.units} rang lista, ${st.messages} poruka ukupno${st.pending ? `, ${st.pending} čeka slanje` : ''}.`;
+
+  // Issues
+  const issues = st.server?.issues ?? [];
+  const ul = $('issues');
+  ul.replaceChildren();
+  if (issues.length === 0) {
+    const li = document.createElement('li');
+    li.className = 'muted';
+    li.textContent = 'Nema poruka.';
+    ul.append(li);
+  }
+  for (const i of issues) {
+    const li = document.createElement('li');
+    const time = document.createElement('time');
+    time.textContent = new Date(i.at.endsWith('Z') ? i.at : `${i.at}Z`).toLocaleTimeString('sr-RS', { hour: '2-digit', minute: '2-digit' });
+    li.append(time, i.message);
+    ul.append(li);
+  }
+}
+
+async function tick() {
+  try {
+    render(await invoke('status'));
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function fmtDate(d) {
+  const [y, m, day] = d.split('-');
+  return `${day}.${m}.${y}.`;
+}
+
+async function loadCompetitions() {
+  const btn = $('comp-refresh');
+  btn.disabled = true;
+  try {
+    const data = await invoke('list_competitions');
+    competitions = data.competitions;
+    const sel = $('comp-select');
+    sel.replaceChildren(new Option(competitions.length ? '— izaberi takmičenje —' : '— nema takmičenja u kalendaru —', ''));
+    for (const c of competitions) {
+      const when = c.dateEnd && c.dateEnd !== c.date ? `${fmtDate(c.date)} – ${fmtDate(c.dateEnd)}` : fmtDate(c.date);
+      sel.append(new Option(`${when}  ${c.name}${c.location ? ' · ' + c.location : ''}`, c.id, false, c.id === currentId));
+    }
+    const country = $('country');
+    country.replaceChildren(new Option('— država —', ''));
+    for (const k of data.countries) country.append(new Option(k.name, k.id, false, k.code === 'SRB'));
+    if (!competitions.length) $('new-form').hidden = false;
+  } catch (e) {
+    toast(String(e), true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function select(id, name) {
+  try {
+    await invoke('select_competition', { id, name });
+    toast(id ? `Šaljem za: ${name}` : 'Slanje prekinuto');
+    tick();
+  } catch (e) {
+    toast(String(e), true);
+  }
+}
+
+$('comp-refresh').onclick = loadCompetitions;
+$('comp-use').onclick = () => {
+  const c = competitions.find((x) => String(x.id) === $('comp-select').value);
+  if (!c) return toast('Izaberi takmičenje iz liste', true);
+  select(c.id, c.name);
+};
+$('comp-stop').onclick = () => select(null, null);
+$('new-toggle').onclick = (e) => {
+  e.preventDefault();
+  $('new-form').hidden = !$('new-form').hidden;
+};
+$('new-cancel').onclick = () => ($('new-form').hidden = true);
+
+$('new-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.dateEnd.value && f.dateEnd.value < f.date.value) return toast('Datum kraja je pre početka', true);
+  const competition = {
+    name: f.name.value.trim(),
+    date: f.date.value,
+    dateEnd: f.dateEnd.value || null,
+    location: f.location.value.trim() || null,
+    countryId: Number(f.countryId.value) || null,
+    level: f.level.value,
+  };
+  const btn = f.querySelector('button[type=submit]');
+  btn.disabled = true;
+  try {
+    const created = await invoke('create_competition', { competition });
+    f.hidden = true;
+    f.reset();
+    await select(created.id, created.name);
+    loadCompetitions();
+  } catch (err) {
+    toast(String(err), true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$('settings').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await invoke('save_settings', { server: f.server.value, token: f.token.value, host: f.host.value, port: Number(f.port.value), dump: f.dump.checked });
+    f.token.value = '';
+    settingsLoaded = false;
+    toast('Sačuvano');
+    await tick();
+    loadCompetitions();
+  } catch (err) {
+    toast(String(err), true);
+  }
+};
+
+tick();
+setInterval(tick, 1000);
+invoke('status').then((st) => st.settings.hasToken && loadCompetitions());

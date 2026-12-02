@@ -17,6 +17,8 @@ export type UnlinkedRow = {
   clubId: number | null;
   resultCount: number;
   lastDate: string | null;
+  /** Poruke live relay-a (novi profil, mogući duplikat, nepoznata nacija). */
+  relayNote: string | null;
 };
 
 /** link:<issfId> | merge:<shooterId> | dismiss | skip | manual */
@@ -192,6 +194,7 @@ export function UnlinkedClient({ rows, clubs }: { rows: UnlinkedRow[]; clubs: { 
                     <div className="mt-0.5 font-[family-name:var(--font-jetbrains-mono)] text-[0.7rem] text-[var(--subtle)]">
                       #{r.id} · {r.nationality ?? "—"}{r.gender ? ` · ${r.gender}` : ""}{r.birthYear ? ` · ${r.birthYear}` : ""} · {r.resultCount} rez.{r.lastDate ? ` · ${r.lastDate}` : ""}{r.reviewed ? " · pregledan" : ""}
                     </div>
+                    {r.relayNote && <div className="mt-1 max-w-md text-xs text-[var(--muted)]">{r.relayNote}</div>}
                     {st.status && <div className="mt-1 text-xs font-medium" style={{ color: st.status.ok ? "var(--success)" : "var(--brand-primary)" }}>{st.status.message}</div>}
                   </td>
                   <td className={cell}>
@@ -251,11 +254,12 @@ export function UnlinkedClient({ rows, clubs }: { rows: UnlinkedRow[]; clubs: { 
   );
 }
 
-/** Klub / pol / godište + verifikacija; piše samo ta polja (PATCH /quick), nezavisno od ISSF odluke. */
-function ProfileCell({ row, clubs }: { row: UnlinkedRow; clubs: { id: number; name: string }[] }) {
+/** Klub / pol / godište / nacija + verifikacija; piše samo ta polja (PATCH /quick), nezavisno od ISSF odluke. */
+export function ProfileCell({ row, clubs }: { row: Pick<UnlinkedRow, "id" | "clubId" | "gender" | "birthYear" | "nationality" | "verified">; clubs: { id: number; name: string }[] }) {
   const [clubId, setClubId] = useState(row.clubId ? String(row.clubId) : "");
   const [gender, setGender] = useState(row.gender ?? "");
   const [birthYear, setBirthYear] = useState(row.birthYear ? String(row.birthYear) : "");
+  const [nationality, setNationality] = useState(row.nationality ?? "");
   const [verified, setVerified] = useState(row.verified);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -267,7 +271,7 @@ function ProfileCell({ row, clubs }: { row: UnlinkedRow; clubs: { id: number; na
       const res = await fetch(`/api/admin/shooters/${row.id}/quick`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clubId: clubId ? Number(clubId) : null, gender: gender || null, birthYear: birthYear ? Number(birthYear) : null, ...(verify ? { verified: true } : {}) }),
+        body: JSON.stringify({ clubId: clubId ? Number(clubId) : null, gender: gender || null, birthYear: birthYear ? Number(birthYear) : null, nationality: nationality || null, ...(verify ? { verified: true } : {}) }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) return setMsg(json.error ?? "Greška");
@@ -291,6 +295,7 @@ function ProfileCell({ row, clubs }: { row: UnlinkedRow; clubs: { id: number; na
           <option value="F">Ženski</option>
         </select>
         <input aria-label="Godište" className={selectCls} value={birthYear} onChange={(e) => setBirthYear(e.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" placeholder="godište" />
+        <input aria-label="Nacija (NOC)" className={`${selectCls} w-16 uppercase`} value={nationality} onChange={(e) => setNationality(e.target.value.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase())} placeholder="NOC" />
       </div>
       <div className="flex items-center gap-2">
         <button type="button" disabled={busy} onClick={() => save(false)} className="text-xs font-semibold text-[var(--ink)] hover:text-[var(--brand-primary)] disabled:opacity-40">Sačuvaj</button>

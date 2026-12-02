@@ -934,6 +934,39 @@ export const competitionScheduleChanges = pgTable(
   (t) => [index("competition_schedule_changes_open_idx").on(t.acknowledgedAt)]
 );
 
+// Poslednji ODF snapshot po jedinici takmičenja koji šalje sius-relay agent sa laptopa SIUS operatera
+// (domaća takmičenja bez results.sius.com). live-fetch cron ga čita umesto SIUS sajta.
+export const relaySnapshots = pgTable(
+  "relay_snapshots",
+  {
+    id: serial("id").primaryKey(),
+    competitionId: integer("competition_id").notNull().references(() => competitions.id, { onDelete: "cascade" }),
+    unitCode: varchar("unit_code", { length: 64 }).notNull(), // ODF DocumentCode (RSC)
+    version: integer("version").notNull(),
+    status: varchar("status", { length: 20 }).notNull(), // ODF ResultStatus: START_LIST | LIVE | … | OFFICIAL
+    payload: jsonb("payload").notNull(), // LiveUnit iz apps/sius-relay/src/odf.ts
+    receivedAt: timestamp("received_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("relay_snapshots_unit_unique").on(t.competitionId, t.unitCode)]
+);
+
+// Poruke za operatera (GUI agenta) i admina: novi strelac, mogući duplikat… Ključ sprečava ponavljanje svakog minuta.
+export const relayIssues = pgTable(
+  "relay_issues",
+  {
+    id: serial("id").primaryKey(),
+    competitionId: integer("competition_id").notNull().references(() => competitions.id, { onDelete: "cascade" }),
+    key: varchar("key", { length: 300 }).notNull(),
+    message: text("message").notNull(),
+    shooterId: integer("shooter_id").references(() => shooters.id, { onDelete: "set null" }),
+    // Mogući isti strelac (fuzzy ime) → u adminu "spoji sa predlogom" jednim klikom.
+    suggestedShooterId: integer("suggested_shooter_id").references(() => shooters.id, { onDelete: "set null" }),
+    resolvedAt: timestamp("resolved_at"), // admin rešio (spojio / dopunio / potvrdio da je nov)
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("relay_issues_key_unique").on(t.competitionId, t.key)]
+);
+
 // ── Homepage In focus overrides ───────────────────────────────────────────────
 // Ručni izbor za "In focus" na početnoj (po scope-u). `position` != null = zakačeno (pin) na tom mestu,
 // pinovi uvek idu ispred automatskog izbora; `hidden` = nikad ne prikazuj; `collapsed` = sažeta kartica.

@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { requireAdmin } from "@/lib/admin-auth";
 import { revalidatesShooterRoute } from "@/lib/revalidate-public";
 
-/** Partial update (club, gender, birth year, verified) — the full PATCH overwrites every field. */
+/** Partial update (club, gender, birth year, nationality, verified) — the full PATCH overwrites every field. */
 async function handlePATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin();
   if (denied) return denied;
@@ -13,8 +13,8 @@ async function handlePATCH(req: NextRequest, { params }: { params: Promise<{ id:
   const shooterId = parseInt((await params).id);
   if (isNaN(shooterId)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
-  const { clubId, gender, birthYear, verified } = (await req.json()) as {
-    clubId?: number | null; gender?: string | null; birthYear?: number | null; verified?: boolean;
+  const { clubId, gender, birthYear, nationality, verified } = (await req.json()) as {
+    clubId?: number | null; gender?: string | null; birthYear?: number | null; nationality?: string | null; verified?: boolean;
   };
   const set: Partial<typeof shooters.$inferInsert> = {};
   if (clubId !== undefined) set.clubId = clubId ? Number(clubId) : null;
@@ -28,6 +28,11 @@ async function handlePATCH(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "Neispravna godina rođenja" }, { status: 400 });
     }
     set.birthYear = y;
+  }
+  if (nationality !== undefined) {
+    const noc = nationality?.trim().toUpperCase() || null;
+    if (noc !== null && !/^[A-Z]{3}$/.test(noc)) return NextResponse.json({ error: "Nacija: troslovni NOC kod (SRB)" }, { status: 400 });
+    set.nationality = noc;
   }
   if (verified !== undefined) set.verified = !!verified;
   if (Object.keys(set).length === 0) return NextResponse.json({ error: "Nema izmena" }, { status: 400 });

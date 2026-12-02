@@ -62,6 +62,8 @@ export interface SiusLiveResult extends SiusExtraRemarks {
   remark: string | null; // ShooterGroupRemark (RPO) or StatusRemark (DSQ/DNS/DNF), whichever is set
   /** Raw QualificationRemark ("Q", ESC Solo "QG"/"QB"). */
   qualificationRemark?: string | null;
+  /** Samo sius-relay (ODF BirthDate); results.sius.com ga ne daje. */
+  birthYear?: number | null;
 }
 
 // ── HTTP ──────────────────────────────────────────────────────────────────────

@@ -101,3 +101,17 @@ describe("uzrasna granica pri poklapanju po imenu", () => {
     expect(match([born(1, 1981, "SHCZEM1710198101")], "kadet", "SHCZEM1710198101")).toEqual({ kind: "exact", id: 1 });
   });
 });
+
+describe("pol i godište iz izvora (sius-relay ODF)", () => {
+  const c = (id: number, gender: string | null, birthYear: number | null) =>
+    ({ id, firstName: "Ana", lastName: "Petrović", nationality: "SRB", gender, birthYear });
+
+  it("isključuje kandidata drugog pola ili drugog godišta", () => {
+    expect(matchShooter("Ana", "Petrović", "SRB", [c(1, "M", null)], { age: { gender: "F" } })).toEqual({ kind: "none" });
+    expect(matchShooter("Ana", "Petrović", "SRB", [c(1, "F", 2001), c(2, "F", 2008)], { age: { birthYear: 2008 } })).toEqual({ kind: "exact", id: 2 });
+  });
+
+  it("nepoznat pol ili godište ne isključuje", () => {
+    expect(matchShooter("Ana", "Petrović", "SRB", [c(1, null, null)], { age: { gender: "F", birthYear: 2008 } })).toEqual({ kind: "exact", id: 1 });
+  });
+});

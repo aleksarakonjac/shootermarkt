@@ -30,6 +30,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: "/admin/rezultati",        label: "Uvoz rezultata" },
       { href: "/admin/rezultati/period", label: "Uvoz za period" },
+      { href: "/admin/live-relay",       label: "Live relay" },
     ],
   },
   {

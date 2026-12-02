@@ -1,0 +1,145 @@
+import { db } from "@shootermarkt/db";
+import { clubs, competitions, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
+import { alias } from "drizzle-orm/pg-core";
+import { asc, desc, eq, sql } from "drizzle-orm";
+import Link from "next/link";
+import type { Metadata } from "next";
+import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
+import { relayCategory } from "@/lib/relay";
+import { LiveRelayClient, type RelayIssueRow, type RelayUnitView } from "./live-relay-client";
+
+export const metadata: Metadata = { title: "Admin · Live relay" };
+
+/** Agent ponovo šalje sve na ~30 s; duže od ovoga bez kontakta = agent ugašen ili bez interneta. */
+const ONLINE_SECONDS = 90;
+
+// Takmičenja koja šalje sius-relay agent (laptop SIUS operatera): stanje agenta, live rang liste i
+// poruke o strelcima (novi profil, mogući duplikat, nepoznata nacija) sa akcijama na jednom mestu.
+export default async function LiveRelayPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const sp = await searchParams;
+  const lastAt = sql<Date>`max(${relaySnapshots.receivedAt})`;
+  const list = await db
+    .select({
+      id: competitions.id,
+      name: competitions.name,
+      date: competitions.date,
+      // starost u sekundama po satu baze (isti sat kao received_at)
+      ago: sql<number>`extract(epoch from now() - max(${relaySnapshots.receivedAt}))::int`,
+      open: sql<number>`(select count(*)::int from ${relayIssues} ri where ri.competition_id = ${competitions.id} and ri.resolved_at is null)`,
+    })
+    .from(relaySnapshots)
+    .innerJoin(competitions, eq(relaySnapshots.competitionId, competitions.id))
+    .groupBy(competitions.id)
+    .orderBy(desc(lastAt))
+    .limit(30);
+
+  const selected = list.find((c) => String(c.id) === sp.c) ?? list[0];
+
+  const header = (
+    <div className="mb-6">
+      <h1
+        className="font-[family-name:var(--font-barlow-condensed)] font-extrabold uppercase tracking-tight text-[var(--ink)]"
+        style={{ fontSize: "clamp(1.5rem, 3vw, 2rem)", letterSpacing: "-0.02em" }}
+      >
+        Live relay
+      </h1>
+      <p className="mt-0.5 max-w-3xl text-sm text-[var(--muted)]">
+        Rezultati koje šalje Shootermarkt Relay sa laptopa SIUS operatera. Ovde pratiš da li agent šalje, kako stoje rang liste
+        i rešavaš strelce koje je relay napravio: spoji duplikat, dopuni naciju, klub i godište, ili potvrdi da je nov.
+      </p>
+    </div>
+  );
+
+  if (!selected) {
+    return (
+      <div>
+        {header}
+        <p className="text-sm text-[var(--muted)]">Nijedno takmičenje još nije stiglo sa agenta.</p>
+      </div>
+    );
+  }
+
+  const suggested = alias(shooters, "suggested");
+  const [snapshots, issues, clubRows] = await Promise.all([
+    db
+      .select({ payload: relaySnapshots.payload, ago: sql<number>`extract(epoch from now() - ${relaySnapshots.receivedAt})::int` })
+      .from(relaySnapshots)
+      .where(eq(relaySnapshots.competitionId, selected.id)),
+    db
+      .select({
+        id: relayIssues.id,
+        message: relayIssues.message,
+        createdAt: relayIssues.createdAt,
+        resolved: sql<boolean>`${relayIssues.resolvedAt} is not null`,
+        shooterId: shooters.id,
+        firstName: shooters.firstName,
+        lastName: shooters.lastName,
+        nationality: shooters.nationality,
+        gender: shooters.gender,
+        birthYear: shooters.birthYear,
+        clubId: shooters.clubId,
+        verified: shooters.verified,
+        suggestedId: suggested.id,
+        suggestedName: sql<string | null>`${suggested.lastName} || ' ' || ${suggested.firstName}`,
+      })
+      .from(relayIssues)
+      .leftJoin(shooters, eq(relayIssues.shooterId, shooters.id))
+      .leftJoin(suggested, eq(relayIssues.suggestedShooterId, suggested.id))
+      .where(eq(relayIssues.competitionId, selected.id))
+      .orderBy(asc(relayIssues.createdAt)),
+    db.select({ id: clubs.id, name: clubs.name }).from(clubs).orderBy(asc(clubs.name)),
+  ]);
+
+  const order = (u: LiveUnit) => `${u.discipline}|${relayCategory(u.eventName)}|${u.phase === "final" ? 1 : 0}`;
+  const units: RelayUnitView[] = snapshots
+    .map((s) => ({ u: s.payload as LiveUnit, ago: Math.max(0, s.ago) }))
+    .sort((a, b) => order(a.u).localeCompare(order(b.u)))
+    .map(({ u, ago }) => ({
+      unitCode: u.unitCode,
+      discipline: u.discipline,
+      category: relayCategory(u.eventName),
+      phase: u.phase,
+      eventName: u.eventName,
+      status: u.status,
+      version: u.version,
+      ago,
+      rows: u.rows.map((r) => ({
+        rank: r.rank, bib: r.bib, name: `${r.lastName.toUpperCase()} ${r.firstName ?? ""}`.trim(), organisation: r.organisation,
+        total: r.total, inners: r.inners, shotNum: r.shotNum, mark: r.irm ?? r.qualMark,
+      })),
+    }));
+
+  const issueRows: RelayIssueRow[] = issues.map((i) => ({ ...i, createdAt: new Date(i.createdAt).toISOString() }));
+  const lastSeen = Math.max(0, selected.ago);
+
+  return (
+    <div>
+      {header}
+      <nav className="mb-5 flex flex-wrap gap-2" aria-label="Takmičenja">
+        {list.map((c) => {
+          const online = c.ago <= ONLINE_SECONDS;
+          return (
+            <Link
+              key={c.id}
+              href={`/admin/live-relay?c=${c.id}`}
+              aria-current={c.id === selected.id ? "page" : undefined}
+              className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${c.id === selected.id ? "border-[var(--brand-primary)] text-[var(--ink)]" : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--ink)]"}`}
+            >
+              <span className="h-2 w-2 rounded-full" style={{ background: online ? "var(--success)" : "var(--border-strong)" }} aria-label={online ? "šalje" : "ne šalje"} />
+              {c.name} <span className="text-[var(--subtle)]">{c.date}</span>
+              {c.open > 0 && <span className="rounded-full bg-[var(--warning)] px-1.5 text-xs font-bold text-white">{c.open}</span>}
+            </Link>
+          );
+        })}
+      </nav>
+      <LiveRelayClient
+        competition={{ id: selected.id, name: selected.name, date: selected.date }}
+        online={lastSeen <= ONLINE_SECONDS}
+        lastSeen={lastSeen}
+        units={units}
+        issues={issueRows}
+        clubs={clubRows}
+      />
+    </div>
+  );
+}

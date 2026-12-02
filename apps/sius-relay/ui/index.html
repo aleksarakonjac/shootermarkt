@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="sr">
+<head>
+  <meta charset="utf-8" />
+  <title>Shootermarkt Relay</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Shootermarkt Relay</h1>
+    <div class="lights">
+      <div class="light" id="l-sius"><span class="dot"></span><div><b>SiusRank</b><small id="t-sius">—</small></div></div>
+      <div class="light" id="l-site"><span class="dot"></span><div><b>Sajt</b><small id="t-site">—</small></div></div>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <h2>Takmičenje</h2>
+      <p class="current" id="current">Nije izabrano — rezultati se ne šalju.</p>
+      <div class="row">
+        <select id="comp-select"><option value="">— učitaj listu —</option></select>
+        <button id="comp-refresh" class="ghost" title="Osveži listu iz kalendara">Osveži</button>
+        <button id="comp-use">Koristi</button>
+        <button id="comp-stop" class="ghost">Prekini slanje</button>
+      </div>
+      <p class="hint">Takmičenja iz kalendara koja su u toku ili slede. Nema ga? <a href="#" id="new-toggle">Napravi novo</a>.</p>
+
+      <form id="new-form" hidden>
+        <label class="wide">Naziv<input name="name" required maxlength="300" placeholder="npr. Prvenstvo Srbije — vazdušno oružje" /></label>
+        <label>Datum početka<input name="date" type="date" required /></label>
+        <label>Datum kraja<input name="dateEnd" type="date" /></label>
+        <label>Grad<input name="location" maxlength="200" placeholder="npr. Beograd" /></label>
+        <label>Država<select name="countryId" id="country" required></select></label>
+        <fieldset class="wide">
+          <legend>Nivo</legend>
+          <label class="inline"><input type="radio" name="level" value="national" checked /> Državno</label>
+          <label class="inline"><input type="radio" name="level" value="international" /> Međunarodno</label>
+        </fieldset>
+        <div class="wide row end">
+          <button type="button" class="ghost" id="new-cancel">Otkaži</button>
+          <button type="submit">Napravi i koristi</button>
+        </div>
+      </form>
+    </section>
+
+    <section>
+      <h2>Discipline na sajtu</h2>
+      <table>
+        <thead><tr><th>Disciplina</th><th>Kategorija</th><th>Faza</th><th>Status</th><th class="num">Strelaca</th></tr></thead>
+        <tbody id="units"><tr><td colspan="5" class="muted">Još ništa nije stiglo.</td></tr></tbody>
+      </table>
+      <p class="hint" id="local">—</p>
+    </section>
+
+    <section>
+      <h2>Poruke sa sajta</h2>
+      <ul id="issues"><li class="muted">Nema poruka.</li></ul>
+    </section>
+
+    <details>
+      <summary>Podešavanja</summary>
+      <form id="settings">
+        <label class="wide">Adresa sajta<input name="server" required /></label>
+        <label class="wide">Token<input name="token" type="password" autocomplete="off" id="token" /></label>
+        <label>SiusRank adresa<input name="host" required /></label>
+        <label>ODF port<input name="port" type="number" min="1" max="65535" required /></label>
+        <label class="wide inline"><input type="checkbox" name="dump" /> Snimaj sirove ODF podatke (dijagnostika)</label>
+        <p class="hint wide" id="dump-path"></p>
+        <div class="wide row end"><button type="submit">Sačuvaj</button></div>
+      </form>
+    </details>
+  </main>
+
+  <div id="toast" hidden></div>
+</body>
+</html>

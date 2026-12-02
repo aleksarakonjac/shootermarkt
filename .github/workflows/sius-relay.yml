@@ -1,0 +1,31 @@
+# Windows installer for Shootermarkt Relay (SIUS operator laptop). Run manually or push a tag relay-v0.1.0.
+name: sius-relay
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["relay-v*"]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/sius-relay/src-tauri
+      - run: pnpm install --frozen-lockfile --filter @shootermarkt/sius-relay
+      - run: cargo test --manifest-path apps/sius-relay/src-tauri/Cargo.toml
+      - run: pnpm --filter @shootermarkt/sius-relay app:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shootermarkt-relay-windows
+          path: apps/sius-relay/src-tauri/target/release/bundle/nsis/*.exe

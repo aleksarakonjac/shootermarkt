@@ -1,0 +1,369 @@
+// Thin, dumb relay: read SiusRank's ODF server (read-only TCP), keep the newest DT_RESULT per unit,
+// POST the raw XML (gzip) to shootermarkt.com. All parsing happens server-side, so a parser fix after
+// the first real dump is a website deploy, never a reinstall on the operator's laptop.
+use flate2::{write::GzEncoder, Compression};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const MAX_PENDING: usize = 8 * 1024 * 1024; // drop the buffer if a document never closes
+const MAX_DUMP: u64 = 500 * 1024 * 1024;
+const BACKOFF: [u64; 4] = [1, 2, 5, 10];
+const PUSH_EVERY: Duration = Duration::from_secs(3);
+const RESEND_ALL: Duration = Duration::from_secs(30); // heartbeat + heals any lost request
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub server: String,
+    pub token: String,
+    pub host: String,
+    pub port: u16,
+    pub competition_id: Option<i64>,
+    pub competition_name: Option<String>,
+    pub dump: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            server: "https://shootermarkt.com".into(),
+            token: String::new(),
+            host: "127.0.0.1".into(),
+            port: 4100,
+            competition_id: None,
+            competition_name: None,
+            dump: false,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Shared {
+    pub settings: Settings,
+    settings_path: PathBuf,
+    pub dump_path: PathBuf,
+    conn_gen: u64, // bumped when host/port change → reader reconnects
+    sius_connected: bool,
+    sius_error: Option<String>,
+    last_msg_at: Option<u64>,
+    messages: u64,
+    latest: HashMap<String, (i64, String)>, // unitCode -> (version, raw xml)
+    dirty: HashSet<String>,
+    force_full: bool,
+    push_ok_at: Option<u64>,
+    push_error: Option<String>,
+    server: Value, // last server reply: units + issues
+}
+
+pub type State = Arc<Mutex<Shared>>;
+
+pub fn lock(s: &State) -> MutexGuard<'_, Shared> {
+    s.lock().unwrap_or_else(|e| e.into_inner()) // a panicked thread must not take the app down
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+pub fn init(config_dir: PathBuf, data_dir: PathBuf) -> State {
+    let settings_path = config_dir.join("settings.json");
+    let settings = fs::read_to_string(&settings_path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let state: State = Arc::new(Mutex::new(Shared { settings, settings_path, dump_path: data_dir.join("odf_dump.bin"), ..Default::default() }));
+    let (r, p) = (state.clone(), state.clone());
+    thread::spawn(move || reader(r));
+    thread::spawn(move || pusher(p));
+    state
+}
+
+impl Shared {
+    pub fn save(&mut self) -> Result<(), String> {
+        if let Some(dir) = self.settings_path.parent() {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let json = serde_json::to_string_pretty(&self.settings).map_err(|e| e.to_string())?;
+        fs::write(&self.settings_path, json).map_err(|e| e.to_string())
+    }
+
+    pub fn update_settings(&mut self, next: Settings) -> Result<(), String> {
+        if next.host != self.settings.host || next.port != self.settings.port {
+            self.conn_gen += 1;
+        }
+        if next.competition_id != self.settings.competition_id {
+            self.server = Value::Null;
+            self.push_error = None;
+            self.force_full = true;
+        }
+        self.settings = next;
+        self.save()
+    }
+
+    pub fn status(&self) -> Value {
+        let s = &self.settings;
+        serde_json::json!({
+            "settings": { "server": s.server, "hasToken": !s.token.is_empty(), "host": s.host, "port": s.port,
+                          "competitionId": s.competition_id, "competitionName": s.competition_name, "dump": s.dump },
+            "dumpPath": self.dump_path.to_string_lossy(),
+            "siusConnected": self.sius_connected,
+            "siusError": self.sius_error,
+            "lastMsgAt": self.last_msg_at,
+            "messages": self.messages,
+            "units": self.latest.len(),
+            "pending": self.dirty.len(),
+            "pushOkAt": self.push_ok_at,
+            "pushError": self.push_error,
+            "server": self.server,
+            "now": now(),
+        })
+    }
+}
+
+// ── SiusRank ODF reader ─────────────────────────────────────────────────────
+
+fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if from >= hay.len() {
+        return None;
+    }
+    hay[from..].windows(needle.len()).position(|w| w == needle).map(|i| i + from)
+}
+
+/// Attribute value from an XML start tag (`Name="value"`).
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let key = format!(" {name}=\"");
+    let start = tag.find(&key)? + key.len();
+    let len = tag[start..].find('"')?;
+    Some(&tag[start..start + len])
+}
+
+/// Cuts complete `<OdfBody …>…</OdfBody>` documents out of the byte stream, whatever framing
+/// SiusRank wraps them in (length prefix, CRLF, keep-alives). Returns the messages, keeps the rest.
+pub fn split_odf(buf: &mut Vec<u8>) -> Vec<String> {
+    const OPEN: &[u8] = b"<OdfBody";
+    const CLOSE: &[u8] = b"</OdfBody>";
+    let mut out = Vec::new();
+    let mut i = 0;
+    loop {
+        let Some(s) = find(buf, OPEN, i) else {
+            // keep a partial "<OdfB" split across two reads, drop everything else
+            let keep = (1..OPEN.len()).rev().find(|&n| buf.len() >= n && buf.ends_with(&OPEN[..n])).unwrap_or(0);
+            let tail = buf.split_off(buf.len() - keep);
+            *buf = tail;
+            return out;
+        };
+        let Some(gt) = find(buf, b">", s) else { i = s; break };
+        if buf[gt - 1] == b'/' {
+            out.push(String::from_utf8_lossy(&buf[s..=gt]).into_owned()); // self-closing, no body
+            i = gt + 1;
+            continue;
+        }
+        let Some(e) = find(buf, CLOSE, gt) else { i = s; break };
+        out.push(String::from_utf8_lossy(&buf[s..e + CLOSE.len()]).into_owned());
+        i = e + CLOSE.len();
+    }
+    buf.drain(..i.min(buf.len()));
+    out
+}
+
+fn reader(state: State) {
+    let mut attempt = 0usize;
+    loop {
+        let (host, port, gen) = {
+            let s = lock(&state);
+            (s.settings.host.clone(), s.settings.port, s.conn_gen)
+        };
+        let addr = (host.as_str(), port).to_socket_addrs().ok().and_then(|mut a| a.next());
+        match addr.ok_or("neispravna adresa".to_string()).and_then(|a| TcpStream::connect_timeout(&a, Duration::from_secs(3)).map_err(|e| e.to_string())) {
+            Ok(sock) => {
+                attempt = 0;
+                {
+                    let mut s = lock(&state);
+                    s.sius_connected = true;
+                    s.sius_error = None;
+                    s.latest.clear(); // a restarted SiusRank may restart Version numbering
+                    s.dirty.clear();
+                }
+                let err = read_stream(&state, sock, gen);
+                let mut s = lock(&state);
+                s.sius_connected = false;
+                s.sius_error = err;
+            }
+            Err(e) => lock(&state).sius_error = Some(e),
+        }
+        let wait = BACKOFF[attempt.min(BACKOFF.len() - 1)];
+        attempt += 1;
+        for _ in 0..wait * 4 {
+            if lock(&state).conn_gen != gen {
+                break; // new host/port → retry now
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+    }
+}
+
+/// Reads until the connection drops (or host/port change). Returns the reason.
+fn read_stream(state: &State, mut sock: TcpStream, gen: u64) -> Option<String> {
+    let _ = sock.set_read_timeout(Some(Duration::from_secs(1)));
+    let mut pending: Vec<u8> = Vec::new();
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        if lock(state).conn_gen != gen {
+            return Some("promenjena adresa".into());
+        }
+        let n = match sock.read(&mut chunk) {
+            Ok(0) => return Some("SiusRank je zatvorio vezu".into()),
+            Ok(n) => n,
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => continue,
+            Err(e) => return Some(e.to_string()),
+        };
+        let (dump, dump_path) = {
+            let s = lock(state);
+            (s.settings.dump, s.dump_path.clone())
+        };
+        if dump {
+            append_dump(&dump_path, &chunk[..n]);
+        }
+        pending.extend_from_slice(&chunk[..n]);
+        let msgs = split_odf(&mut pending);
+        if pending.len() > MAX_PENDING {
+            pending.clear();
+        }
+        if msgs.is_empty() {
+            continue;
+        }
+        let mut s = lock(state);
+        s.last_msg_at = Some(now());
+        for xml in msgs {
+            s.messages += 1;
+            let head_end = xml.find('>').unwrap_or(xml.len());
+            let head = &xml[..head_end];
+            if attr(head, "DocumentType") != Some("DT_RESULT") {
+                continue;
+            }
+            let Some(code) = attr(head, "DocumentCode").map(str::to_string) else { continue };
+            let version = attr(head, "Version").and_then(|v| v.parse().ok()).unwrap_or(0i64);
+            if s.latest.get(&code).is_some_and(|(v, _)| *v > version) {
+                continue; // stale / out of order
+            }
+            s.latest.insert(code.clone(), (version, xml));
+            s.dirty.insert(code);
+        }
+    }
+}
+
+fn append_dump(path: &PathBuf, bytes: &[u8]) {
+    if fs::metadata(path).map(|m| m.len()).unwrap_or(0) > MAX_DUMP {
+        return;
+    }
+    if let Some(dir) = path.parent() {
+        let _ = fs::create_dir_all(dir);
+    }
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = f.write_all(bytes);
+    }
+}
+
+// ── push to shootermarkt.com ────────────────────────────────────────────────
+
+pub fn client() -> reqwest::blocking::Client {
+    reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(60)) // server processes results before it answers
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+        .expect("http client")
+}
+
+/// Server error message from a JSON `{error}` body, else the HTTP status.
+pub fn error_of(res: reqwest::blocking::Response) -> String {
+    let status = res.status();
+    res.json::<Value>().ok().and_then(|v| v["error"].as_str().map(str::to_string)).unwrap_or_else(|| format!("HTTP {status}"))
+}
+
+fn pusher(state: State) {
+    let http = client();
+    let mut last_full: Option<Instant> = None;
+    loop {
+        thread::sleep(PUSH_EVERY);
+        let (url, token, id, codes, body) = {
+            let mut s = lock(&state);
+            let Some(id) = s.settings.competition_id else { continue };
+            if s.settings.token.is_empty() {
+                continue;
+            }
+            let full = s.force_full || last_full.map_or(true, |t| t.elapsed() >= RESEND_ALL);
+            let codes: Vec<String> = if full { s.latest.keys().cloned().collect() } else { s.dirty.iter().filter(|c| s.latest.contains_key(*c)).cloned().collect() };
+            if codes.is_empty() && !full {
+                continue;
+            }
+            s.dirty.clear(); // re-added below on failure; new data meanwhile re-marks itself
+            s.force_full = false;
+            let messages: Vec<&String> = codes.iter().filter_map(|c| s.latest.get(c).map(|(_, x)| x)).collect();
+            let body = serde_json::to_vec(&serde_json::json!({ "competitionId": id, "messages": messages })).unwrap_or_default();
+            (format!("{}/api/relay/ingest", s.settings.server.trim_end_matches('/')), s.settings.token.clone(), id, codes, body)
+        };
+
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        let gz = gz.write_all(&body).and_then(|_| gz.finish());
+        let result = gz.map_err(|e| e.to_string()).and_then(|bytes| {
+            http.post(&url)
+                .bearer_auth(&token)
+                .header("content-type", "application/json")
+                .header("content-encoding", "gzip")
+                .body(bytes)
+                .send()
+                .map_err(|e| e.to_string())
+        });
+
+        let mut s = lock(&state);
+        if s.settings.competition_id != Some(id) {
+            continue; // competition changed mid-request: that reply is stale
+        }
+        match result {
+            Ok(res) if res.status().is_success() => {
+                if codes.len() == s.latest.len() {
+                    last_full = Some(Instant::now());
+                }
+                s.push_ok_at = Some(now());
+                s.push_error = None;
+                if let Ok(v) = res.json::<Value>() {
+                    s.server = v;
+                }
+            }
+            Ok(res) => {
+                s.dirty.extend(codes);
+                s.push_error = Some(error_of(res));
+            }
+            Err(e) => {
+                s.dirty.extend(codes);
+                s.push_error = Some(format!("nema veze sa sajtom: {e}"));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_any_framing_and_keeps_partial_tail() {
+        let mut buf = b"\x00\x00\x01junk<OdfBody DocumentType=\"DT_RESULT\" DocumentCode=\"A\" Version=\"3\"><x/></OdfBody>\r\nKEEPALIVE<OdfBody DocumentType=\"DT_X\"/><OdfB".to_vec();
+        let msgs = split_odf(&mut buf);
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(attr(&msgs[0], "Version"), Some("3"));
+        assert_eq!(buf, b"<OdfB");
+        buf.extend_from_slice(b"ody DocumentCode=\"B\">");
+        assert!(split_odf(&mut buf).is_empty()); // body not closed yet
+        buf.extend_from_slice(b"</OdfBody>");
+        let msgs = split_odf(&mut buf);
+        assert_eq!(msgs.len(), 1);
+        assert_eq!(attr(&msgs[0], "DocumentCode"), Some("B"));
+        assert!(buf.is_empty());
+    }
+}
