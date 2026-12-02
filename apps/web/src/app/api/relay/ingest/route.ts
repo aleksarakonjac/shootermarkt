@@ -31,8 +31,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Neispravan zahtev" }, { status: 400 });
   }
 
-  const [comp] = await db.select({ id: competitions.id }).from(competitions).where(eq(competitions.id, competitionId as number)).limit(1);
+  const [comp] = await db
+    .select({
+      id: competitions.id,
+      external: sql<boolean>`${competitions.issfId} is not null or ${competitions.siusId} is not null`,
+      // ±2 dana oko takmičenja, po satu baze (operator postavlja dan ranije, bilten stiže dan kasnije)
+      inWindow: sql<boolean>`current_date between ${competitions.date}::date - 2 and coalesce(${competitions.dateEnd}, ${competitions.date})::date + 2`,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId as number))
+    .limit(1);
   if (!comp) return NextResponse.json({ error: "Takmičenje ne postoji" }, { status: 404 });
+  // Token stoji na laptopu operatera: ako procuri, ne sme da piše po ISSF/SIUS takmičenjima ni po starim rezultatima.
+  if (comp.external) return NextResponse.json({ error: "Ovo takmičenje dobija rezultate sa ISSF/SIUS sajta — izaberi drugo" }, { status: 403 });
+  if (!comp.inWindow) return NextResponse.json({ error: "Takmičenje nije danas — izaberi tekuće takmičenje" }, { status: 403 });
 
   // Ista jedinica više puta u jednom slanju → važi najnovija verzija.
   const units = new Map<string, LiveUnit>();

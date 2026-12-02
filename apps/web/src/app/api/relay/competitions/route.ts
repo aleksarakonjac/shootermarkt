@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
 import { competitions, countries } from "@shootermarkt/db/schema";
 import { readRelayJson, relayAuthorized } from "@/lib/relay";
@@ -26,7 +26,11 @@ export async function GET(req: NextRequest) {
       })
       .from(competitions)
       .leftJoin(countries, eq(competitions.countryId, countries.id))
-      .where(and(gte(sql`coalesce(${competitions.dateEnd}, ${competitions.date})`, day(-7)), lte(competitions.date, day(120))))
+      // Ingest prima samo domaća takmičenja (bez ISSF/SIUS izvora) u ±2 dana; lista prikazuje i ona koja tek slede.
+      .where(and(
+        gte(sql`coalesce(${competitions.dateEnd}, ${competitions.date})`, day(-2)), lte(competitions.date, day(120)),
+        isNull(competitions.issfId), isNull(competitions.siusId),
+      ))
       .orderBy(asc(competitions.date))
       .limit(200),
     db
