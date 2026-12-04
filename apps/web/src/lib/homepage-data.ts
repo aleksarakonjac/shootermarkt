@@ -466,7 +466,7 @@ export async function getHomepageMain(scope: Scope) {
     // ESC Solo (pogoci) nema mesto u top-3 pored ISSF skorova.
     const individualRows = allIndividualRows.filter((row) => row.competitionId === competition.id && !isEscSoloCode(disciplineCodes.get(row.disciplineId)));
     const mixedRows = allMixedRows.filter((row) => row.competitionId === competition.id);
-    type Entry = { id: string; firstName: string; lastName: string; clubName: string | null; nationality: string | null; countryCode2: string | null; rank: number; total: number; round: number | null; rpo?: boolean };
+    type Entry = { id: string; firstName: string; lastName: string; clubName: string | null; nationality: string | null; countryCode2: string | null; rank: number; total: number; round: number | null; rpo?: boolean; remark?: string };
     // A discipline/category can have multiple "qual" schedule rows at different
     // times (e.g. SPW: precizna + brza paljba are separate time slots but share
     // one combined qual ranking) — collapse to one slot per (discipline,
@@ -502,9 +502,10 @@ export async function getHomepageMain(scope: Scope) {
         const rank = stageKind === "elimination" ? row.elimRank : stageKind === "final" ? row.finalRank : row.qualRank;
         const total = stageKind === "elimination" ? row.elimTotal : stageKind === "final" ? row.finalTotal : row.qualTotal;
         const nationality = displayNoc(row.nationality);
-        // Diskvalifikovani/neodstrelani nemaju plasman (rank iz perioda pre DSQ se ne prikazuje).
-        const remark = stageKind === "elimination" ? row.elimRemark : stageKind === "final" ? row.finalRemark : row.qualRemark;
-        if (remark && ["DSQ", "DNS", "DNF"].includes(remark.toUpperCase())) return [];
+        // DSQ/DNS/DNF nemaju plasman: ne ulaze u top-3, ali se srpski strelci i dalje izdvajaju sa oznakom.
+        const rawRemark = stageKind === "elimination" ? row.elimRemark : stageKind === "final" ? row.finalRemark : row.qualRemark;
+        const remark = rawRemark && ["DSQ", "DNS", "DNF"].includes(rawRemark.toUpperCase()) ? rawRemark.toUpperCase() : undefined;
+        if (remark) return [{ id: `shooter:${row.shooterId}`, firstName: row.firstName, lastName: row.lastName, clubName: row.clubName ?? null, nationality, countryCode2: nationality === "AIN" ? "AIN" : row.countryCode2 ?? null, rank: 0, total: Number(total ?? 0), round: stageKind === "elimination" ? row.elimRound : null, remark }];
         return rank != null && total != null ? [{ id: `shooter:${row.shooterId}`, firstName: row.firstName, lastName: row.lastName, clubName: row.clubName ?? null, nationality, countryCode2: nationality === "AIN" ? "AIN" : row.countryCode2 ?? null, rank, total: Number(total), round: stageKind === "elimination" ? row.elimRound : null, rpo: stageKind === "qual" && row.qualRemark === "RPO" }] : [];
       });
       const mixed = stageKind === "elimination" ? [] : mixedRows.flatMap((row): Entry[] => {
@@ -526,19 +527,20 @@ export async function getHomepageMain(scope: Scope) {
       const eliminationRounds = [...new Set(individual.map((e) => e.round))].sort((a, b) => (a ?? 0) - (b ?? 0));
       const rounds = stageKind === "elimination" && eliminationRounds.length ? eliminationRounds : [null];
       return rounds.flatMap((round, roundIndex) => {
-      const entries = [...individual.filter((e) => e.round === round), ...mixed].sort((a, b) => a.rank - b.rank);
+      const allEntries = [...individual.filter((e) => e.round === round), ...mixed].sort((a, b) => a.rank - b.rank);
+      const entries = allEntries.filter((e) => !e.remark);
       // Faza u toku se prikazuje i bez rezultata (klijent pokazuje "LIVE · rezultati uskoro");
       // faza koja nije u toku samo ako ima uvezene rezultate (npr. prva partija gotova, druga tek sledi).
-      if (!isLive && !entries.length) return [];
+      if (!isLive && !allEntries.length) return [];
       const top3 = entries.slice(0, 3);
       const shown = new Set(top3.map((entry) => entry.id));
       // Srpski strelci se izdvajaju samo kad ih je u disciplini najviše SRB_HIGHLIGHT_MAX; više od toga je
       // masovno učešće (državno prvenstvo, mlađi turniri) i lista bi preplavila karticu.
-      const srbEntries = entries.filter((entry) => entry.nationality === "SRB");
+      const srbEntries = [...entries, ...allEntries.filter((e) => e.remark)].filter((entry) => entry.nationality === "SRB");
       const srbHighlights = showSrbHighlight && srbEntries.length <= SRB_HIGHLIGHT_MAX ? srbEntries.filter((entry) => !shown.has(entry.id)) : [];
       const phaseLive = stageKind === "elimination" ? isElimRoundLive(slot.elimSlots, roundIndex, rounds.length, isLive, nowForSlots) : isLive;
       const { elimSlots: _elimSlots, ...phaseSlot } = slot;
-      return [{ ...phaseSlot, isLive: phaseLive, hasSrb: entries.some((entry) => entry.nationality === "SRB"), discCode: slot.discCode, stage: slot.stage, elimRound: round, isJunior: slot.category !== "senior", top3, srbHighlights }];
+      return [{ ...phaseSlot, isLive: phaseLive, hasSrb: allEntries.some((entry) => entry.nationality === "SRB"), discCode: slot.discCode, stage: slot.stage, elimRound: round, isJunior: slot.category !== "senior", top3, srbHighlights }];
       });
     });
 
@@ -603,7 +605,7 @@ export async function getHomepageMain(scope: Scope) {
         isLive: phase.isLive,
         awardsMedals: medal != null && (phase.stage === "final" ? medal === "final" : phase.stage.startsWith("qual") && medal === "qual"),
         qualTop3: phase.top3.map(({ firstName, lastName, clubName, nationality, countryCode2, total, rank, rpo }) => ({ firstName, lastName, clubName, nationality, countryCode2, qualTotal: total, qualRank: rank, rpo, finalTotal: null, finalRank: null })),
-        srbHighlights: phase.srbHighlights.map(({ firstName, lastName, clubName, total, rank, round }) => ({ firstName, lastName, clubName, qualRank: rank, qualTotal: total, finalRank: null, finalTotal: null, round })),
+        srbHighlights: phase.srbHighlights.map(({ firstName, lastName, clubName, total, rank, round, remark }) => ({ firstName, lastName, clubName, qualRank: remark ? null : rank, qualTotal: total, finalRank: null, finalTotal: null, round, remark })),
       })),
       };
     });

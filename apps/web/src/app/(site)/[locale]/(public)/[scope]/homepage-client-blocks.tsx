@@ -315,7 +315,7 @@ export function HomepageMainClient({ initialData }: { initialData?: HomepageMain
   };
 
   type Shooter = { firstName: string; lastName: string; clubName: string | null; nationality: string | null; countryCode2: string | null; qualRank: number | null; qualTotal: number; finalTotal: number | null; finalRank: number | null; rpo?: boolean };
-  type SrbHighlight = { firstName: string; lastName: string; clubName: string | null; qualRank: number | null; qualTotal: number; finalRank: number | null; finalTotal: number | null; round?: number | null };
+  type SrbHighlight = { firstName: string; lastName: string; clubName: string | null; qualRank: number | null; qualTotal: number; finalRank: number | null; finalTotal: number | null; round?: number | null; remark?: string };
   type Phase = { stage: string; elimRound?: number | null; category: string; isLive: boolean; awardsMedals: boolean; qualTop3: Shooter[]; srbHighlights: SrbHighlight[] };
   type DiscResult = { awardsQuota?: boolean; noFinal?: boolean; eventId?: number | null; matchName?: string | null; discCode: string; isLive: boolean; isJunior: boolean; category: string; phases: Phase[] };
 
@@ -407,10 +407,10 @@ export function HomepageMainClient({ initialData }: { initialData?: HomepageMain
                                 {phase.stage === "elimination" && phase.qualTop3.length === 0 && <span className="shrink-0 rounded bg-[var(--surface-2)] px-1 font-[family-name:var(--font-jetbrains-mono)] text-xs font-bold text-[var(--ink)]">{`E${h.round ?? ""}`}</span>}
                                 <span className="fi fi-rs shrink-0" style={{ fontSize: 10 }} aria-hidden="true" />
                                 <span className="font-[family-name:var(--font-jetbrains-mono)] text-xs font-bold text-[var(--rank-accent)] tabular-nums">
-                                  {rank != null ? `${rank}.` : "—"}
+                                  {h.remark ?? (rank != null ? `${rank}.` : "—")}
                                 </span>
                                 <span className="text-xs font-semibold text-[var(--ink)]">{h.firstName ? `${h.lastName} ${h.firstName.charAt(0)}.` : h.lastName}</span>
-                                <span className="font-[family-name:var(--font-jetbrains-mono)] text-xs font-bold text-[var(--rank-accent)] tabular-nums">{total.toFixed(decimals)}</span>
+                                <span className="font-[family-name:var(--font-jetbrains-mono)] text-xs font-bold text-[var(--rank-accent)] tabular-nums">{h.remark && total <= 0 ? "" : total.toFixed(decimals)}</span>
                               </span>
                             );
                           })}
