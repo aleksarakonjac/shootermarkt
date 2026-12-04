@@ -1,5 +1,6 @@
 "use client";
 
+import { decodeHtmlEntities } from "@/lib/html-entities";
 import { useState, useEffect, useLayoutEffect, useRef, Fragment } from "react";
 import { getTickerSlotEnd } from "@/lib/ticker-schedule";
 import { isOlympicDiscipline } from "@/lib/olympic-disciplines";
@@ -36,8 +37,8 @@ type Props = {
 const STAGE_LABELS: Record<string, Record<string, string>> = {
   sr: {
     qual: "Kvalifikacije",
-    qual_rapid: "Brza proba",
-    qual_precision: "Precizna proba",
+    qual_rapid: "Brza faza",
+    qual_precision: "Precizna faza",
     elimination: "Eliminacije",
     final: "Finale",
     training: "Trening",
@@ -207,7 +208,7 @@ export function ScheduleSection({ slots: allSlots, extras: allExtras = [], local
   const displaySlots: ScheduleSlot[] = showExtras
     ? [
         ...slots,
-        ...extras.map((x): ScheduleSlot => ({ id: -x.id, disciplineCode: x.disciplineCode ?? "", stage: x.kind, category: "senior", startTime: x.startTime, endTime: x.endTime, extra: true, title: x.title })),
+        ...extras.map((x): ScheduleSlot => ({ id: -x.id, disciplineCode: x.disciplineCode ?? "", stage: x.kind, category: "senior", startTime: x.startTime, endTime: x.endTime, extra: true, title: x.title ? decodeHtmlEntities(x.title) : x.title })),
       ].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
     : slots;
 

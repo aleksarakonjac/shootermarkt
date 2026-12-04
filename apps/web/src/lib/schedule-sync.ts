@@ -1,3 +1,4 @@
+import { decodeHtmlEntities } from "@/lib/html-entities";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
 import { competitions, competitionSchedule, competitionScheduleChanges, competitionScheduleExtras, countries, disciplines } from "@shootermarkt/db/schema";
@@ -85,7 +86,7 @@ export function entriesToExtras(entries: ISSFScheduleEntry[], timezone: string, 
     const isSlot = e.disciplineCode && codeToId[e.disciplineCode] && !["training", "ceremony", "other"].includes(e.stage);
     if (isSlot) continue;
     const startTime = venueLocalToUtc(e.date, e.startTime, timezone);
-    const title = e.eventTitle.trim().slice(0, 200);
+    const title = decodeHtmlEntities(e.eventTitle).trim().slice(0, 200);
     const key = `${title}|${startTime.getTime()}`;
     if (seen.has(key)) continue;
     seen.add(key);
