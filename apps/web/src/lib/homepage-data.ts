@@ -282,7 +282,7 @@ export function selectHomepageDisplayPhases<T extends HomepageDisplayEntry, P ex
 
 function tickerStageLabel(stage: string, locale: string) {
   const labels: Record<string, [string, string]> = {
-    qual: ["Kvalifikacije", "Qualification"], qual_precision: ["Precizna paljba", "Precision"], qual_rapid: ["Brza paljba", "Rapid fire"], elimination: ["Eliminacije", "Elimination"], final: ["Finale", "Final"],
+    qual: ["Kvalifikacije", "Qualification"], qual_precision: ["Precizna faza", "Precision"], qual_rapid: ["Brza faza", "Rapid fire"], elimination: ["Eliminacije", "Elimination"], final: ["Finale", "Final"],
   };
   return (labels[stage] ?? [stage, stage])[locale === "en" ? 1 : 0];
 }

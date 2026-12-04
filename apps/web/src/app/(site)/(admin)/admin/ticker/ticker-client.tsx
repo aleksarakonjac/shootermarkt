@@ -93,8 +93,8 @@ interface Props {
 
 const STAGE_OPTIONS = [
   { value: "qual",           label: "Kvalifikacije" },
-  { value: "qual_precision", label: "Precizna paljba (SP)" },
-  { value: "qual_rapid",     label: "Brza paljba (SP)" },
+  { value: "qual_precision", label: "Precizna faza (SP)" },
+  { value: "qual_rapid",     label: "Brza faza (SP)" },
   { value: "elimination",    label: "Eliminacije (R3)" },
   { value: "final",          label: "Finale" },
 ];
