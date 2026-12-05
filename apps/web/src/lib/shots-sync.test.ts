@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import type { SiusLiveData, SiusLiveResult } from "@shootermarkt/adapters/sius/public-adapter";
+import { matchEventName } from "@/lib/match-name";
+import { planShotTargets, type ResultCandidate } from "./shots-sync";
+
+const ref = (state = "Finished") => ({ eventId: "e", subEventId: "q", runningId: "run-1", shooterGroup: "Regulars", state });
+
+const siusRow = (over: Partial<SiusLiveResult> = {}): SiusLiveResult => ({
+  rank: 1, displayName: "PETROVIC Ana", firstName: "Ana", lastName: "PETROVIC", nation: "SRB", total: 630, inners: null,
+  series: [105, 105, 105, 105, 105, 105], siusAthleteId: "SHSRBW01012000", qualified: false, remark: null,
+  penalty: null, shootOff: null, record: null, shotRefs: [ref()], ...over,
+});
+
+const candidate = (over: Partial<ResultCandidate> = {}): ResultCandidate => ({
+  resultId: 10, shooterId: 1, disciplineCode: "ARW", category: "senior", competitionEventName: null,
+  firstName: "Ana", lastName: "Petrovic", nationality: "SRB", issfId: "SHSRBW01012000", ...over,
+});
+
+const data = (over: Partial<SiusLiveData> = {}): SiusLiveData => ({ qual: [siusRow()], elim: [], final: [], ...over });
+
+describe("planShotTargets", () => {
+  it("links a qualification row to the result of the same ISSF athlete", () => {
+    expect(planShotTargets(new Map([["ARW", data()]]), [candidate()])).toEqual([{ resultId: 10, stage: "qual", refs: [ref()] }]);
+  });
+
+  it("puts second-day shots on the second match, not the first", () => {
+    const day2 = matchEventName(2, "2026-11-02");
+    const targets = planShotTargets(
+      new Map([["ARW#2", data({ match: 2, matchCount: 2, date: "2026-11-02" })]]),
+      [candidate({ resultId: 10, competitionEventName: matchEventName(1, "2026-11-01") }), candidate({ resultId: 11, competitionEventName: day2 })],
+    );
+    expect(targets.map((t) => t.resultId)).toEqual([11]);
+  });
+
+  it("skips a row it cannot pin to one shooter", () => {
+    const targets = planShotTargets(
+      new Map([["ARW", data({ qual: [siusRow({ siusAthleteId: null })] })]]),
+      [candidate({ resultId: 10, shooterId: 1, issfId: null }), candidate({ resultId: 11, shooterId: 2, issfId: null })],
+    );
+    expect(targets).toEqual([]);
+  });
+
+  it("never gives senior shots to a junior result", () => {
+    expect(planShotTargets(new Map([["ARW", data()]]), [candidate({ category: "junior" })])).toEqual([]);
+  });
+
+  it("gives junior-list shots to the junior result", () => {
+    const targets = planShotTargets(new Map([["ARWJ", data()]]), [candidate({ category: "junior" })]);
+    expect(targets.map((t) => t.resultId)).toEqual([10]);
+  });
+
+  it("waits for a sub-event to finish when asked to", () => {
+    const live = data({ qual: [siusRow({ shotRefs: [ref("InCompetition")] })] });
+    expect(planShotTargets(new Map([["ARW", live]]), [candidate()], { onlyFinished: true })).toEqual([]);
+  });
+
+  it("ignores relay rows that carry no shot refs", () => {
+    expect(planShotTargets(new Map([["ARW", data({ qual: [siusRow({ shotRefs: undefined })] })]]), [candidate()])).toEqual([]);
+  });
+
+  it("maps finals and elimination rounds to their own stage", () => {
+    const targets = planShotTargets(new Map([["ARW", data({ qual: [], final: [siusRow()], elim: [{ round: 1, results: [siusRow()] }] })]]), [candidate()]);
+    expect(targets.map((t) => t.stage).sort()).toEqual(["elim", "final"]);
+  });
+});
