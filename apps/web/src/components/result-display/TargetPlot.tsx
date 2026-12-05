@@ -53,12 +53,12 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
         <circle r={spec.innerTenMm / 2} className="target__ring target__ring--on-black" strokeWidth={stroke} strokeDasharray={`${stroke * 4} ${stroke * 3}`} />
       )}
       {pts.map((s, i) => {
-        // Stariji pogoci bleđi, skoriji jači; poslednji prikazani je beo sa crvenim obodom.
+        // Stariji pogoci bleđi, skoriji jači; poslednji prikazani je pun brend crven (ostali svetlo sivi).
         const latest = i === pts.length - 1;
         const age = pts.length > 1 ? i / (pts.length - 1) : 1;
         return (
           <circle key={s.n} cx={s.x} cy={-s.y} r={spec.caliberMm / 2} strokeWidth={latest ? stroke * 3 : stroke * 2}
-            fillOpacity={latest ? 0.9 : 0.15 + 0.55 * age} strokeOpacity={latest ? 1 : 0.35 + 0.65 * age}
+            fillOpacity={latest ? 1 : 0.15 + 0.55 * age} strokeOpacity={latest ? 1 : 0.35 + 0.65 * age}
             className={latest ? "target__hole target__hole--latest" : "target__hole"}>
             <title>{`${s.n}: ${decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
           </circle>
