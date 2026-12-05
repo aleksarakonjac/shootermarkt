@@ -134,14 +134,16 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
           {live && <span className="ml-1 text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--brand-primary)]">live</span>}
         </div>
       )}
-      <div className="mb-2">
+      <div className={seriesShown != null ? "" : "mb-2"}>
         <div className={LABEL}>{en ? "Series" : "Serije"}</div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-end gap-1">
           <button type="button" className={btnClass(seriesShown == null)} aria-pressed={seriesShown == null} onClick={() => { setSeries(null); setShotSel(null); }}>
             {en ? "All" : "Ceo meč"}
           </button>
           {groups.length > 1 && groups.map((g, i) => (
-            <button key={g} type="button" className={btnClass(seriesShown === g)} aria-pressed={seriesShown === g} onClick={() => { setSeries(g); setShotSel(null); }}
+            <button key={g} type="button" aria-pressed={seriesShown === g} onClick={() => { setSeries(g); setShotSel(null); }}
+              // Izabrana serija je jezičak koji se nastavlja u traku sa njenim pogocima ispod.
+              className={seriesShown === g ? `${BTN} rounded-b-none bg-[var(--surface-2)] pb-1.5 text-[var(--ink)]` : btnClass(false)}
               aria-label={`${en ? "Series" : "Serija"} ${i + 1}`}>
               {i + 1}
             </button>
@@ -149,11 +151,10 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
         </div>
       </div>
       {seriesShown != null && (
-        <div className="mb-2">
-          <div className={LABEL}>{en ? "Shots" : "Pogoci"}</div>
+        <div className="mb-2 rounded-md bg-[var(--surface-2)] p-1.5" role="group" aria-label={en ? "Shots" : "Pogoci"}>
           <div className="flex flex-wrap items-center gap-1">
             {shown.map((s) => (
-              <button key={s.n} type="button" className={`${btnClass(s.n === activeN)} font-[family-name:var(--font-jetbrains-mono)]`} aria-pressed={s.n === activeN}
+              <button key={s.n} type="button" className={`${BTN} font-[family-name:var(--font-jetbrains-mono)] ${s.n === activeN ? "bg-[var(--ink)] text-[var(--bg)]" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--ink)]"}`} aria-pressed={s.n === activeN}
                 aria-label={`${en ? "Shot" : "Pogodak"} ${s.n}: ${scoreText(s)}`} onClick={() => setShotSel(shotSel === s.n ? null : s.n)}>
                 {scoreText(s)}
               </button>
