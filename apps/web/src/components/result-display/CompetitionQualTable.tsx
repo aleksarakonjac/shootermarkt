@@ -7,6 +7,8 @@ import { Link } from "@/i18n/navigation";
 import { SheetCells, SheetDots, SheetFacts, SheetFrame, SheetGroup, SheetPanelSlot, SheetPerson, SheetPersonDesktop, SheetSection, SheetStats } from "./ResultSheet";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { SheetInsights } from "./SheetInsights";
+import { ResultShots } from "./ResultShots";
+import type { ShotStage } from "@shootermarkt/db/schema";
 import { ShooterAvatar } from "./ShooterAvatar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import type { QualDetail, PositionsQualDetail } from "@shootermarkt/db/schema";
@@ -82,6 +84,10 @@ export type CompResultRow = {
   remarkDetails?: StageRemarks | null;
   disciplineCode: string | undefined;
   apparatus: string | null;
+  /** Rezultat iz SIUS-a — može imati pojedinačne pogotke (meta). */
+  hasShots?: boolean;
+  /** Koju fazu mete prikazati prvu (kval. ili eliminacije, ista tabela). */
+  shotStage?: ShotStage;
 };
 
 export function QualifiedBadge({ size = "base" }: { size?: "base" | "lg" }) {
@@ -609,6 +615,10 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
                           ))}
                         </div>
                       )}
+                      {/* Meta na zahtev: dugme dodatno raširi red i tek tada učita pogotke. */}
+                      {r.hasShots && r.disciplineCode && (
+                        <ResultShots resultId={r.id} disciplineCode={r.disciplineCode} decimals={r.qualTotal?.includes(".") ?? true} locale={locale} toggle="show" initialStage={r.shotStage} />
+                      )}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -678,6 +688,9 @@ function ShooterSheetBody({ r, leaderTotal, cutoffTotal, rank, groups, grouped, 
           <SheetDots values={allValues} ariaLabel={en ? `Series values: ${allValues.map(fmt).join(", ")}` : `Vrednosti serija: ${allValues.map(fmt).join(", ")}`} />
           <SheetFacts items={analysis} />
         </SheetSection>
+      )}
+      {r.hasShots && r.disciplineCode && (
+        <SheetSection><ResultShots resultId={r.id} disciplineCode={r.disciplineCode} decimals={r.qualTotal?.includes(".") ?? true} locale={en ? "en" : "sr"} initialStage={r.shotStage} /></SheetSection>
       )}
       {r.disciplineCode && <SheetInsights shooterId={r.shooterId} code={r.disciplineCode} resultId={r.id} total={total} en={en} />}
     </SheetFrame>

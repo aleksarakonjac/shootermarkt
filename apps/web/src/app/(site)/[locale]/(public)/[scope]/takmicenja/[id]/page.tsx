@@ -119,6 +119,7 @@ export default async function CompetitionPage({ params }: Props) {
         finalDetail: results.finalDetail,
         finalRemark: results.finalRemark,
         remarkDetails: results.remarkDetails,
+        source: results.source,
       })
       .from(results)
       .innerJoin(shooters, eq(results.shooterId, shooters.id))
@@ -374,6 +375,8 @@ export default async function CompetitionPage({ params }: Props) {
       finalRemark: r.finalRemark,
       remarkDetails: r.remarkDetails,
       olympicQuota: quotaResultIds.has(r.id),
+      // Pojedinačne pogotke daje samo SIUS.
+      hasShots: r.source === "sius_import",
     });
   }
 

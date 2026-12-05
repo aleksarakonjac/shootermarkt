@@ -11,6 +11,7 @@ import { useRowFlash } from "./useRowFlash";
 import { ShooterAvatar } from "./ShooterAvatar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { SheetGapLine, SheetInsights } from "./SheetInsights";
+import { ResultShots } from "./ResultShots";
 import { SheetCells, SheetFrame, SheetPanelSlot, SheetPerson, SheetPersonDesktop, SheetSection, SheetStats } from "./ResultSheet";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { MedalIcon, MEDAL_COLOR } from "./MedalIcon";
@@ -35,6 +36,8 @@ export type FinalResultRow = {
   remarkDetails?: StageRemarks | null;
   /** Finalom osvojena olimpijska kvota (LA 2028). */
   olympicQuota?: boolean;
+  /** Rezultat iz SIUS-a — može imati pojedinačne pogotke (meta). */
+  hasShots?: boolean;
 };
 
 interface Props {
@@ -358,6 +361,9 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
                     <SheetGapLine points={gapPoints} refName={gapRef.lastName} en={en} />
                   </SheetSection>
                 )}
+                {sr.hasShots && sr.disciplineCode && (
+                  <SheetSection><ResultShots resultId={sr.id} disciplineCode={sr.disciplineCode} decimals locale={en ? "en" : "sr"} initialStage="final" /></SheetSection>
+                )}
                 {sr.disciplineCode && <SheetInsights shooterId={sr.shooterId} code={sr.disciplineCode} resultId={sr.id} en={en} />}
               </SheetFrame>
     );
@@ -569,6 +575,9 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
                           </div>
                         ))}
                       </div>
+                      {r.hasShots && r.disciplineCode && (
+                        <ResultShots resultId={r.id} disciplineCode={r.disciplineCode} decimals locale={locale} toggle="show" initialStage="final" />
+                      )}
                     </motion.div>
                   )}
                 </AnimatePresence>
