@@ -64,7 +64,7 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
               <title>{`${s.n}: ${decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
             </circle>
             {/* Redni broj pogotka u rupi; prati bledilo rupe. */}
-            <text x={s.x} y={-s.y} fontSize={spec.caliberMm * 0.42} textAnchor="middle" dominantBaseline="central"
+            <text x={s.x} y={-s.y} fontSize={spec.caliberMm * 0.3} textAnchor="middle" dominantBaseline="central"
               fillOpacity={latest ? 1 : 0.45 + 0.55 * age} aria-hidden
               className={latest ? "target__shot-num target__shot-num--latest" : "target__shot-num"}>{s.n}</text>
           </g>
