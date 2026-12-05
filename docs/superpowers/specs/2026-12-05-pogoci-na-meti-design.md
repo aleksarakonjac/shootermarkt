@@ -94,3 +94,22 @@ Ključevi su kratki jer ih je mnogo. Eliminacija ima jednu rundu po rezultatu (`
 ## Ostavljeno builder-u
 
 Tačan izgled kontrola mete i boje, paralelnost i pauze u backfillu, keširanje route-a, i da li `result_shots` treba indeks pored PK.
+
+## Dopuna 2026-12-05: live pogoci na zahtev
+
+Odobreno posle prve implementacije.
+
+- **Dok faza traje** cron ne povlači pogotke. Uz rezultat upisuje `refs` (ShotRef[]) i `live_key`: otisak strelca sa rang liste (zbir | serije | unutrašnje desetke), samo kad se promeni. Ne pravi nijedan dodatni SIUS poziv.
+- **Kad neko otvori strelca** (`GET /api/results/[id]/shots`), za fazu koja nije `complete`:
+  - `shots_key === live_key` → vraćaju se sačuvani pogoci, bez SIUS poziva;
+  - inače se pogoci povlače za tog strelca, upisuju se sa `shots_key = live_key` i vraćaju.
+  Meta zato nikad ne ide ispred rang liste.
+- **Kad se faza završi** (sve pod-faze `Finished`, za kvalifikaciju i `qualComplete`), cron u `after()`, sa budžetom, povuče sve strelce te faze i upiše `complete = true`. Posle toga se sve čita iz baze, sa dugim kešom.
+- **Pravilo preskakanja** je sada „preskoči ako je `complete`" (ranije „ako red postoji"). Delimični pogoci se više ne zamrzavaju.
+- **Klijent** osvežava metu na 30 s dok je otvorena i dok bar jedna faza nije `complete`.
+- **Prikaz:**
+  - **stranica takmičenja, detalji strelca (sheet/panel):** meta uvek vidljiva;
+  - **stranica takmičenja, rašireni red:** dugme sa ikonicom mete (lucide `Target`) dodatno raširi red i tek tada učita metu;
+  - **profil strelca, rašireni red:** meta podrazumevano prikazana, dugme je sakriva.
+- **Šema:** `result_shots` dobija `refs jsonb not null default '[]'`, `live_key varchar(120)`, `shots_key varchar(120)` i `complete boolean not null default false`. Migracija 0061 još nije primenjena, pa se regeneriše.
+- **Ograničenje** (ponytail): promašaj (0) ne menja zbir ni serije, pa ne menja otisak. Takav pogodak se pojavi tek sa sledećim pogotkom ili na kraju faze.
