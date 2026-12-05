@@ -1,0 +1,81 @@
+"use client";
+
+import type { Shot } from "@shootermarkt/db/schema";
+import { groupStats, ringRadiusMm, targetSpecFor, viewRadiusMm } from "@/lib/target";
+
+const RINGS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+
+/** ISSF meta u mm koordinatama (centar 0,0); SIUS y raste nagore, SVG nadole → cy = -y. */
+export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false, label }: {
+  shots: Shot[];
+  disciplineCode: string;
+  decimals: boolean;
+  showGroup?: boolean;
+  label?: string;
+}) {
+  const spec = targetSpecFor(disciplineCode);
+  if (!spec) return null;
+
+  const pts = shots.filter((s): s is Shot & { x: number; y: number } => s.x != null && s.y != null);
+  const extent = pts.reduce((m, s) => Math.max(m, Math.hypot(s.x, s.y) + spec.caliberMm / 2), 0);
+  const R = viewRadiusMm(spec, extent);
+  const pad = R * 0.06;
+  const stroke = R / 160;
+  const black = spec.blackMm / 2;
+  const group = showGroup ? groupStats(pts) : null;
+
+  return (
+    <svg
+      viewBox={`${-R - pad} ${-R - pad} ${2 * (R + pad)} ${2 * (R + pad)}`}
+      className="target aspect-square w-full max-w-[18rem]"
+      role="img"
+      aria-label={label ?? `${pts.length} ${pts.length === 1 ? "pogodak" : "pogodaka"}`}
+    >
+      <circle r={R + pad} className="target__card" />
+      <circle r={Math.min(black, R + pad)} className="target__black" />
+      {RINGS.filter((n) => ringRadiusMm(spec, n) <= R + 0.001).map((n) => {
+        const r = ringRadiusMm(spec, n);
+        const onBlack = r <= black + 0.001;
+        return (
+          <g key={n}>
+            <circle r={r} className={onBlack ? "target__ring target__ring--on-black" : "target__ring"} strokeWidth={stroke} />
+            {/* Broj prstena gore, dole, levo i desno, u sredini pojasa između dva prstena. */}
+            {n < 10 && SIDES.map(([dx, dy], k) => (
+              <text key={k} x={dx * (r - spec.stepMm / 4)} y={dy * (r - spec.stepMm / 4)} fontSize={spec.stepMm * 0.32}
+                textAnchor="middle" dominantBaseline="central"
+                className={onBlack ? "target__num target__num--on-black" : "target__num"}>{n}</text>
+            ))}
+          </g>
+        );
+      })}
+      {spec.innerTenMm != null && (
+        <circle r={spec.innerTenMm / 2} className="target__ring target__ring--on-black" strokeWidth={stroke} strokeDasharray={`${stroke * 4} ${stroke * 3}`} />
+      )}
+      {pts.map((s, i) => {
+        // Stariji pogoci bleđi, skoriji jači; poslednji prikazani je pun brend crven (ostali svetlo sivi).
+        const latest = i === pts.length - 1;
+        const age = pts.length > 1 ? i / (pts.length - 1) : 1;
+        return (
+          <g key={s.n}>
+            <circle cx={s.x} cy={-s.y} r={spec.caliberMm / 2} strokeWidth={latest ? stroke * 3 : stroke * 2}
+              fillOpacity={latest ? 1 : 0.15 + 0.55 * age} strokeOpacity={latest ? 1 : 0.35 + 0.65 * age}
+              className={latest ? "target__hole target__hole--latest" : "target__hole"}>
+              <title>{`${s.n}: ${decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
+            </circle>
+            {/* Redni broj pogotka u rupi; prati bledilo rupe. */}
+            <text x={s.x} y={-s.y} fontSize={spec.caliberMm * 0.3} textAnchor="middle" dominantBaseline="central"
+              fillOpacity={latest ? 1 : 0.45 + 0.55 * age} aria-hidden
+              className={latest ? "target__shot-num target__shot-num--latest" : "target__shot-num"}>{s.n}</text>
+          </g>
+        );
+      })}
+      {group && (
+        <g className="target__group" strokeWidth={stroke * 1.5}>
+          <circle cx={group.mpi.x} cy={-group.mpi.y} r={group.groupMm / 2} />
+          <path d={`M ${group.mpi.x - R / 22} ${-group.mpi.y} h ${R / 11} M ${group.mpi.x} ${-group.mpi.y - R / 22} v ${R / 11}`} />
+        </g>
+      )}
+    </svg>
+  );
+}

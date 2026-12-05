@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { normalizeFinalDetailsForDisplay } from "@/lib/final-detail";
 import { SeriesBox } from "./CompetitionQualTable";
+import { ResultShots } from "./ResultShots";
 import { finalCellsFor, localizeSeriesLabel, shortSeriesLabel } from "./CompetitionFinalTable";
 
 const MEDAL_COLOR: Record<number, string> = {
@@ -56,6 +57,8 @@ interface Props {
   eliminationHref?: string;
   qualificationHref?: string;
   finalHref?: string;
+  /** Kad je zadat, ispod serija se crta meta sa SIUS pogocima (ako ih rezultat ima). */
+  resultId?: number;
 }
 
 const MONO = "font-[family-name:var(--font-jetbrains-mono)]";
@@ -150,6 +153,7 @@ export function ResultDetailPanel({
   eliminationHref,
   qualificationHref,
   finalHref,
+  resultId,
 }: Props) {
   const en = locale === "en";
   // Stara finala (samo zbirovi) dobijaju iste oznake kao na stranici takmičenja (Klečeći/Ležeći…, S1, 11–12…).
@@ -220,6 +224,7 @@ export function ResultDetailPanel({
           </div>
         </div>
       )}
+      {resultId != null && <ResultShots resultId={resultId} disciplineCode={disciplineCode} decimals={hasDecimals ?? true} locale={locale} toggle="hide" />}
     </div>
   );
 }

@@ -87,6 +87,7 @@ export default async function ShooterPage({ params }: Props) {
         finalRank: results.finalRank,
         qualDetail: results.qualDetail,
         finalDetail: results.finalDetail,
+        source: results.source,
       remarkDetails: results.remarkDetails,
         competitionId: competitions.id,
         competitionName: competitions.name,

@@ -1,5 +1,6 @@
 import {
   pgTable,
+  primaryKey,
   serial,
   varchar,
   text,
@@ -612,6 +613,33 @@ export const results = pgTable(
       t.category
     ).nullsNotDistinct(),
   ]
+);
+
+// ── Result Shots ─────────────────────────────────────────────────────────────
+// Pojedinačni pogoci sa SIUS javnog API-ja, jedan red po rezultatu i fazi. Odvojeno od `results`
+// da rang/forma upiti ne vuku koordinate. Prazan niz = SIUS nije vratio pogotke (ne pokušavaj ponovo bez force).
+export type ShotStage = "qual" | "final" | "elim";
+/** n redni broj, g grupa/serija (od 0), s decimalni skor, w ceo prsten, i inner ten, x/y mm od centra (+y gore), t UTC. */
+/** Gde povući pogotke jednog strelca u jednoj SIUS pod-fazi (isto kao ShotRef u adapters/sius/shots). */
+export type ShotRef = { eventId: string; subEventId: string; runningId: string; shooterGroup: string; state: string };
+export type Shot = { n: number; g: number; s: number; w: number | null; i: boolean; x: number | null; y: number | null; t: string | null };
+
+export const resultShots = pgTable(
+  "result_shots",
+  {
+    resultId: integer("result_id").notNull().references(() => results.id, { onDelete: "cascade" }),
+    stage: varchar("stage", { length: 10 }).$type<ShotStage>().notNull(),
+    shots: jsonb("shots").$type<Shot[]>().notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+    // Live na zahtev: gde povući pogotke i otisak strelca sa rang liste (live_key) naspram otiska pri
+    // poslednjem povlačenju (shots_key). Isti otisak = nema novih pogodaka, SIUS se ne pita.
+    refs: jsonb("refs").$type<ShotRef[]>().notNull().default([]),
+    liveKey: varchar("live_key", { length: 120 }),
+    shotsKey: varchar("shots_key", { length: 120 }),
+    // Faza završena i svi pogoci povučeni — više se ne osvežava (osim force).
+    complete: boolean("complete").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.resultId, t.stage] })]
 );
 
 // ── Competition Awards ───────────────────────────────────────────────────────

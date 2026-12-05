@@ -9,6 +9,7 @@
   "exports": {
     "./sius/adapter": "./src/sius/adapter.ts",
     "./sius/public-adapter": "./src/sius/public-adapter.ts",
+    "./sius/shots": "./src/sius/shots.ts",
     "./issf/adapter": "./src/issf/adapter.ts",
     "./issf/import-nation": "./src/issf/import-nation.ts",
     "./issf/sync": "./src/issf/sync.ts",

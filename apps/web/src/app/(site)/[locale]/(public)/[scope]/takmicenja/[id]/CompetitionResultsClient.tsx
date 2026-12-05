@@ -78,6 +78,7 @@ export type DisciplineGroup = {
       finalRemark: string | null;
       remarkDetails: RemarkDetails | null;
       olympicQuota?: boolean;
+      hasShots?: boolean;
     }>;
     /** Klupske ekipe iste discipline i kategorije (faza "Ekipno"). */
     teams?: TeamRow[];
@@ -1082,6 +1083,8 @@ function CompetitionDetail({
       disciplineCode: group?.code ?? "",
       apparatus: group?.apparatus ?? null,
       olympicQuota: r.olympicQuota,
+      hasShots: r.hasShots,
+      shotStage: "qual" as const,
     })) ?? [];
 
   // Elim rows reuse CompetitionQualTable's row shape so both tables render identically
@@ -1109,6 +1112,8 @@ function CompetitionDetail({
         remarkDetails: r.remarkDetails?.elim ?? null,
         disciplineCode: group?.code ?? "",
         apparatus: group?.apparatus ?? null,
+        hasShots: r.hasShots,
+        shotStage: "elim" as const,
       })) ?? [];
 
   const rawFinalRows: FinalResultRow[] =
@@ -1131,6 +1136,7 @@ function CompetitionDetail({
         remark: r.finalRemark,
         remarkDetails: r.remarkDetails?.final ?? null,
         olympicQuota: r.olympicQuota,
+        hasShots: r.hasShots,
       })) ?? [];
   // Stara finala (samo zbirovi serija) → isti prikaz kao live: Klečeći/Ležeći… ili S1, S2, 11–12…
   const finalRowsByRank = [...rawFinalRows].sort((a, b) => (a.finalRank ?? Infinity) - (b.finalRank ?? Infinity));

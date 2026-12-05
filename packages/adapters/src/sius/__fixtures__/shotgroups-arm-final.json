@@ -1,0 +1,330 @@
+{
+ "type": "SingleStage",
+ "sightingShots": [],
+ "competitionGroups": [
+  {
+   "shots": [
+    {
+     "shotId": "5a4d79cf-71bd-404f-899c-9dee078e00fa",
+     "shotNumber": 1,
+     "coordinates": "-1.26/-0.21",
+     "timeStamp": "2026-12-04T14:02:24.211+00:00",
+     "score": "10.4",
+     "scores": [
+      "10.4"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "252bb50e-1c58-4875-9453-cdf2f1a6c038",
+     "shotNumber": 2,
+     "coordinates": "-0.71/0.95",
+     "timeStamp": "2026-12-04T14:03:07.092+00:00",
+     "score": "10.5",
+     "scores": [
+      "10.5"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "fecf9221-1f07-4913-a47b-1d1d0fa18d70",
+     "shotNumber": 3,
+     "coordinates": "-0.03/-0.13",
+     "timeStamp": "2026-12-04T14:03:44.615+00:00",
+     "score": "10.9",
+     "scores": [
+      "10.9"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "e9868398-8f0a-4a26-9213-9c37e7780327",
+     "shotNumber": 4,
+     "coordinates": "-0.28/0.36",
+     "timeStamp": "2026-12-04T14:04:19.884+00:00",
+     "score": "10.8",
+     "scores": [
+      "10.8"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "c37db993-b506-4f40-be11-31e937d1a35d",
+     "shotNumber": 5,
+     "coordinates": "0.09/0.73",
+     "timeStamp": "2026-12-04T14:05:06.594+00:00",
+     "score": "10.7",
+     "scores": [
+      "10.7"
+     ],
+     "innerTen": true,
+     "miss": false
+    }
+   ]
+  },
+  {
+   "shots": [
+    {
+     "shotId": "9678b8ca-b3d2-417d-a5dc-59d422f69c02",
+     "shotNumber": 6,
+     "coordinates": "0.76/0.22",
+     "timeStamp": "2026-12-04T14:06:57.58+00:00",
+     "score": "10.6",
+     "scores": [
+      "10.6"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "646f58c0-5947-4720-991c-8e6a8cb7966d",
+     "shotNumber": 7,
+     "coordinates": "-0.45/0.04",
+     "timeStamp": "2026-12-04T14:07:39.899+00:00",
+     "score": "10.8",
+     "scores": [
+      "10.8"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "f68a9753-a9d4-40d5-8111-d2e25df10b2e",
+     "shotNumber": 8,
+     "coordinates": "0.61/-0.10",
+     "timeStamp": "2026-12-04T14:08:17.135+00:00",
+     "score": "10.7",
+     "scores": [
+      "10.7"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "57d023b6-93f3-49f1-b766-038324ae2827",
+     "shotNumber": 9,
+     "coordinates": "-1.53/0.83",
+     "timeStamp": "2026-12-04T14:08:58.164+00:00",
+     "score": "10.3",
+     "scores": [
+      "10.3"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "973fded9-9286-4c69-9d24-e55a56a83ae1",
+     "shotNumber": 10,
+     "coordinates": "0.58/-0.33",
+     "timeStamp": "2026-12-04T14:09:42.118+00:00",
+     "score": "10.7",
+     "scores": [
+      "10.7"
+     ],
+     "innerTen": true,
+     "miss": false
+    }
+   ]
+  },
+  {
+   "shots": [
+    {
+     "shotId": "928c8e81-0123-4d5f-864f-9fbb61f8d9f4",
+     "shotNumber": 11,
+     "coordinates": "1.46/-0.02",
+     "timeStamp": "2026-12-04T14:11:26.941+00:00",
+     "score": "10.4",
+     "scores": [
+      "10.4"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "ff5b778a-cb56-4405-afe2-995bf49e3935",
+     "shotNumber": 12,
+     "coordinates": "1.76/0.31",
+     "timeStamp": "2026-12-04T14:12:56.427+00:00",
+     "score": "10.2",
+     "scores": [
+      "10.2"
+     ],
+     "innerTen": true,
+     "miss": false
+    }
+   ]
+  },
+  {
+   "shots": [
+    {
+     "shotId": "936c61d2-7c7b-4fc0-a692-fbb2bd6e9a7d",
+     "shotNumber": 13,
+     "coordinates": "0.89/-0.65",
+     "timeStamp": "2026-12-04T14:14:43.021+00:00",
+     "score": "10.5",
+     "scores": [
+      "10.5"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "dc3b8baa-caff-49f5-9b3a-0fa014798580",
+     "shotNumber": 14,
+     "coordinates": "1.04/1.23",
+     "timeStamp": "2026-12-04T14:16:05.882+00:00",
+     "score": "10.3",
+     "scores": [
+      "10.3"
+     ],
+     "innerTen": true,
+     "miss": false
+    }
+   ]
+  },
+  {
+   "shots": [
+    {
+     "shotId": "00eaee40-3433-4efb-b74e-5be506fc1e7c",
+     "shotNumber": 15,
+     "coordinates": "0.81/1.43",
+     "timeStamp": "2026-12-04T14:17:48.586+00:00",
+     "score": "10.3",
+     "scores": [
+      "10.3"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "6ec5dc45-1a0a-4cd0-8751-71e4ed718ee6",
+     "shotNumber": 16,
+     "coordinates": "0.63/-0.34",
+     "timeStamp": "2026-12-04T14:19:18.223+00:00",
+     "score": "10.7",
+     "scores": [
+      "10.7"
+     ],
+     "innerTen": true,
+     "miss": false
+    }
+   ]
+  },
+  {
+   "shots": [
+    {
+     "shotId": "09fe8b6f-1b22-46c9-9954-55ed52eff0be",
+     "shotNumber": 17,
+     "coordinates": "0.31/-0.34",
+     "timeStamp": "2026-12-04T14:20:48.632+00:00",
+     "score": "10.8",
+     "scores": [
+      "10.8"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "44055e1a-8f6a-4edd-990b-22455cd4ed5b",
+     "shotNumber": 18,
+     "coordinates": "0.41/1.30",
+     "timeStamp": "2026-12-04T14:22:09.848+00:00",
+     "score": "10.4",
+     "scores": [
+      "10.4"
+     ],
+     "innerTen": true,
+     "miss": false
+    }
+   ]
+  },
+  {
+   "shots": [
+    {
+     "shotId": "fb025b76-e1da-4efe-8a2e-2343b4e81bdc",
+     "shotNumber": 19,
+     "coordinates": "1.23/0.65",
+     "timeStamp": "2026-12-04T14:23:50.24+00:00",
+     "score": "10.4",
+     "scores": [
+      "10.4"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "7b5b8e34-da96-44a5-967c-36d6dd9ab7a7",
+     "shotNumber": 20,
+     "coordinates": "-1.29/0.92",
+     "timeStamp": "2026-12-04T14:25:10.256+00:00",
+     "score": "10.3",
+     "scores": [
+      "10.3"
+     ],
+     "innerTen": true,
+     "miss": false
+    }
+   ]
+  },
+  {
+   "shots": [
+    {
+     "shotId": "4a81187d-1a93-4d6c-a60d-949735d5cd76",
+     "shotNumber": 21,
+     "coordinates": "0.07/0.08",
+     "timeStamp": "2026-12-04T14:26:39.107+00:00",
+     "score": "10.9",
+     "scores": [
+      "10.9"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "8589ef28-ee57-42ac-8605-c8a6fcdc70dd",
+     "shotNumber": 22,
+     "coordinates": "0.08/-0.03",
+     "timeStamp": "2026-12-04T14:28:02.217+00:00",
+     "score": "10.9",
+     "scores": [
+      "10.9"
+     ],
+     "innerTen": true,
+     "miss": false
+    }
+   ]
+  },
+  {
+   "shots": [
+    {
+     "shotId": "33974122-0ade-452d-bfd6-05cbbe9fe80d",
+     "shotNumber": 23,
+     "coordinates": "0.62/0.26",
+     "timeStamp": "2026-12-04T14:30:45.606+00:00",
+     "score": "10.7",
+     "scores": [
+      "10.7"
+     ],
+     "innerTen": true,
+     "miss": false
+    },
+    {
+     "shotId": "d876679f-c577-4564-b83b-02ebcba9fc89",
+     "shotNumber": 24,
+     "coordinates": "-1.15/-0.11",
+     "timeStamp": "2026-12-04T14:32:00.516+00:00",
+     "score": "10.5",
+     "scores": [
+      "10.5"
+     ],
+     "innerTen": true,
+     "miss": false
+    }
+   ]
+  }
+ ]
+}

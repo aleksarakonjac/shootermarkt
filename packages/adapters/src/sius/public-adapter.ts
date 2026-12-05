@@ -1,6 +1,7 @@
 import { normalizeNoc } from "@shootermarkt/db/name-match";
 import { siusEventCode } from "./event-code-alias";
 import type { EscSoloPart } from "@shootermarkt/db/schema";
+import type { ShotRef } from "./shots";
 const SIUS_PUB = "https://shootingsportscloud.com:8594/api/v1/pub";
 
 export const MIXED_TEAM_CODES = new Set(["ARMT", "APMT"]);
@@ -30,21 +31,23 @@ export interface SiusExtraRemarks {
 }
 
 /** `includeUnranked`: also return DSQ/DNS rows that SIUS leaves without a rank (live cron leaves them out). */
-export interface FetchOpts { includeUnranked?: boolean; shooterGroup?: string }
+export interface FetchOpts { includeUnranked?: boolean; shooterGroup?: string; /** SIUS state pod-faze, prenosi se u ShotRef. */ state?: string }
 
 /** Juniorski događaji (ARMJ, APMTJ…) imaju strelce u SIUS grupi "Junior"; ostali u "Regulars". */
 export const isJuniorEventCode = (code: string) => /^[A-Z0-9]+J$/.test(code);
 const groupFor = (code: string) => (isJuniorEventCode(code) ? "Junior" : "Regulars");
 
 /** Juniori su u grupi "Junior" ili (npr. EP U18 Tallinn) u "Regulars" — probaj redom dok SIUS ne vrati redove. */
-async function pubSeries<T>(query: string, group: string): Promise<T> {
+async function pubSeries<T>(query: string, group: string): Promise<{ raw: T; group: string }> {
   const groups = group === "Junior" ? ["Junior", "Regulars"] : [group];
   let raw!: T;
+  let used = group;
   for (const g of groups) {
+    used = g;
     raw = await pub<T>(`/series?${query}&shooterGroup=${g}`);
     if (!Array.isArray(raw) || raw.length > 0) break;
   }
-  return raw;
+  return { raw, group: used };
 }
 
 export interface SiusLiveResult extends SiusExtraRemarks {
@@ -64,6 +67,8 @@ export interface SiusLiveResult extends SiusExtraRemarks {
   qualificationRemark?: string | null;
   /** Samo sius-relay (ODF BirthDate); results.sius.com ga ne daje. */
   birthYear?: number | null;
+  /** Gde povući pojedinačne pogotke (jedan po pod-fazi u kojoj se strelac pojavljuje). Relay ih nema. */
+  shotRefs?: ShotRef[];
 }
 
 // ── HTTP ──────────────────────────────────────────────────────────────────────
@@ -148,7 +153,7 @@ export async function fetchSiusSeries(
   subEventUuid: string,
   opts: FetchOpts = {}
 ): Promise<SiusLiveResult[]> {
-  const raw = await pubSeries<RawSeries | RawSeries[]>(
+  const { raw, group } = await pubSeries<RawSeries | RawSeries[]>(
     `runningCompetitionId=${compUuid}` +
       `&runningCompetitionEventId=${eventUuid}` +
       `&subEventId=${subEventUuid}` +
@@ -194,6 +199,9 @@ export async function fetchSiusSeries(
         qualified,
         remark,
         qualificationRemark,
+        ...(athlete.AthleteIdentifier?.RunningId
+          ? { shotRefs: [{ eventId: eventUuid, subEventId: subEventUuid, runningId: athlete.AthleteIdentifier.RunningId, shooterGroup: group, state: opts.state ?? "" }] }
+          : {}),
       },
     ];
   });
@@ -214,6 +222,8 @@ export interface SiusLiveData {
   date?: string;
   /** Koliko mečeva te discipline takmičenje ima po SIUS rasporedu (različiti dani), i pre nego što svi počnu */
   matchCount?: number;
+  /** false dok bilo koji vidljivi kvalifikacioni deo (i Planned, npr. brza posle precizne) nije Finished. */
+  qualComplete?: boolean;
 }
 
 /** Ključ mape iz fetchLiveSiusResults: "ARM" za prvi meč, "ARM#2" za drugi… */
@@ -269,14 +279,17 @@ function elimRoundNumber(name: string, fallback: number): number {
  * Zadržava se jedan red po strelcu — onaj sa više serija, pa sa većim zbirom — inače bi review tabela
  * prikazala svakog dvaput, a rang bi se računao preko duplikata.
  */
-export function dedupeQualRows<T extends { siusAthleteId: string | null; firstName: string; lastName: string; nation: string; series: number[]; total: number }>(rows: T[]): T[] {
+export function dedupeQualRows<T extends { siusAthleteId: string | null; firstName: string; lastName: string; nation: string; series: number[]; total: number; shotRefs?: ShotRef[] }>(rows: T[]): T[] {
   const key = (r: T) => r.siusAthleteId || `${r.lastName}|${r.firstName}|${r.nation}`.toLowerCase();
   const best = new Map<string, T>();
+  const refs = new Map<string, ShotRef[]>();
   for (const r of rows) {
     const cur = best.get(key(r));
     if (!cur || r.series.length > cur.series.length || (r.series.length === cur.series.length && r.total > cur.total)) best.set(key(r), r);
+    // Pogoci mogu biti raspoređeni po pod-fazama (25 m precizna + brza) — čuvaju se svi refovi, redom.
+    if (r.shotRefs?.length) refs.set(key(r), [...(refs.get(key(r)) ?? []), ...r.shotRefs]);
   }
-  return [...best.values()];
+  return [...best.entries()].map(([k, r]) => (refs.has(k) ? { ...r, shotRefs: refs.get(k) } : r));
 }
 
 /**
@@ -343,12 +356,15 @@ export async function fetchLiveSiusResults(
       const elimSubs = done.filter((s) => isElimSubEvent(s.name));
       const finalSub = done.find((s) => isFinalSubEvent(s.name));
 
-      const data: SiusLiveData = { qual: [], elim: [], final: [] };
+      const qualComplete = subEvents
+        .filter((s) => !s.hidden && !isElimSubEvent(s.name) && !isFinalSubEvent(s.name))
+        .every((s) => s.state === "Finished");
+      const data: SiusLiveData = { qual: [], elim: [], final: [], qualComplete };
 
       // Fetch ALL qual sub-events in parallel and merge (R3P has multiple relays)
       const qualResults = await Promise.all(
         qualSubs.map((sub) =>
-          fetchSiusSeries(compUuid, event.runningId, sub.runningId, evOpts).catch(() => [])
+          fetchSiusSeries(compUuid, event.runningId, sub.runningId, { ...evOpts, state: sub.state }).catch(() => [])
         )
       );
       data.qual.push(...dedupeQualRows(qualResults.flat()));
@@ -357,7 +373,7 @@ export async function fetchLiveSiusResults(
       // Elimination rounds (one per sub-event, ordered by round number), fetched in parallel
       const elimResults = await Promise.all(
         elimSubs.map((sub, i) =>
-          fetchSiusSeries(compUuid, event.runningId, sub.runningId, evOpts)
+          fetchSiusSeries(compUuid, event.runningId, sub.runningId, { ...evOpts, state: sub.state })
             .then((r) => ({ round: elimRoundNumber(sub.name, i + 1), results: r }))
             .catch(() => ({ round: elimRoundNumber(sub.name, i + 1), results: [] as SiusLiveResult[] }))
         )
@@ -369,7 +385,7 @@ export async function fetchLiveSiusResults(
       // Final sub-event
       if (finalSub) {
         try {
-          data.final = await fetchSiusSeries(compUuid, event.runningId, finalSub.runningId, evOpts);
+          data.final = await fetchSiusSeries(compUuid, event.runningId, finalSub.runningId, { ...evOpts, state: finalSub.state });
         } catch { /* ignore */ }
       }
 
@@ -466,7 +482,7 @@ async function fetchSiusTeamSeries(
   subEventUuid: string,
   opts: FetchOpts = {}
 ): Promise<SiusTeamResult[]> {
-  const raw = await pubSeries<RawTeamSeries | RawTeamSeries[]>(
+  const { raw } = await pubSeries<RawTeamSeries | RawTeamSeries[]>(
     `runningCompetitionId=${compUuid}` +
       `&runningCompetitionEventId=${eventUuid}` +
       `&subEventId=${subEventUuid}` +
@@ -755,7 +771,7 @@ interface RawSeriesRow {
 }
 
 interface RawAthleteSeries {
-  AthleteIdentifier?: { Identifier?: string };
+  AthleteIdentifier?: { Identifier?: string; RunningId?: string };
   TotalScore?: number;
   NumberOfInnerTen?: number;
   Result?: string;

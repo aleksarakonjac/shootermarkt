@@ -16,6 +16,8 @@ import { stageRemarks } from "@/lib/sius-merge";
 import { alignTeamNumbers, pairKey, teamLinkOnConflict } from "@/lib/mixed-team-link";
 import { isUnrankedRemark } from "@shootermarkt/db/pdf-import-types";
 import { relayToSiusData } from "@/lib/relay";
+import { syncCompetitionShots } from "@/lib/shots-sync";
+import { after } from "next/server";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
 
 // Same per-stage jsonb merge as the manual/CLI import (lib/import-commit.ts): one stage never wipes another.
@@ -168,6 +170,16 @@ export async function processCompetition(
           });
         }
       }
+    }
+
+    // Pogoci (posle odgovora, sa budžetom — spor shotgroups nikad ne zadržava upis rezultata):
+    // dok faza traje samo refs + otisak sa rang liste (bez SIUS poziva; live pogotke route povlači kad neko
+    // otvori strelca), a za završene faze povlači sve i označava ih gotovim. Zakazuje se pre ranog izlaska
+    // za nepromenjen snapshot, pa dopunjava i posle kraja meča; novi rezultati dolaze u sledećem krugu.
+    if (!relayUnits && siusId && siusData.size > 0) {
+      const shotsData = siusData;
+      after(() => syncCompetitionShots(competitionId, { siusData: shotsData, limit: 20, budgetMs: 10_000 })
+        .catch((e) => console.error("[cron] shots sync failed:", e)));
     }
 
     // if SIUS returned nothing, fall back to ISSF
