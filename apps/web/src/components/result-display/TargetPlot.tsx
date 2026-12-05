@@ -4,6 +4,7 @@ import type { Shot } from "@shootermarkt/db/schema";
 import { groupStats, ringRadiusMm, targetSpecFor, viewRadiusMm } from "@/lib/target";
 
 const RINGS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 
 /** ISSF meta u mm koordinatama (centar 0,0); SIUS y raste nagore, SVG nadole → cy = -y. */
 export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false, label }: {
@@ -39,10 +40,12 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
         return (
           <g key={n}>
             <circle r={r} className={onBlack ? "target__ring target__ring--on-black" : "target__ring"} strokeWidth={stroke} />
-            {n < 10 && (
-              <text y={-(r - spec.stepMm / 4)} fontSize={spec.stepMm * 0.32} textAnchor="middle" dominantBaseline="middle"
+            {/* Broj prstena gore, dole, levo i desno, u sredini pojasa između dva prstena. */}
+            {n < 10 && SIDES.map(([dx, dy], k) => (
+              <text key={k} x={dx * (r - spec.stepMm / 4)} y={dy * (r - spec.stepMm / 4)} fontSize={spec.stepMm * 0.32}
+                textAnchor="middle" dominantBaseline="central"
                 className={onBlack ? "target__num target__num--on-black" : "target__num"}>{n}</text>
-            )}
+            ))}
           </g>
         );
       })}
@@ -50,12 +53,12 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
         <circle r={spec.innerTenMm / 2} className="target__ring target__ring--on-black" strokeWidth={stroke} strokeDasharray={`${stroke * 4} ${stroke * 3}`} />
       )}
       {pts.map((s, i) => {
-        // Stariji pogoci bleđi, skoriji jači; poslednji prikazani ima svoju boju.
+        // Stariji pogoci bleđi, skoriji jači; poslednji prikazani je beo sa crvenim obodom.
         const latest = i === pts.length - 1;
         const age = pts.length > 1 ? i / (pts.length - 1) : 1;
         return (
-          <circle key={s.n} cx={s.x} cy={-s.y} r={spec.caliberMm / 2} strokeWidth={stroke * 2}
-            fillOpacity={latest ? 0.75 : 0.12 + 0.5 * age} strokeOpacity={latest ? 1 : 0.35 + 0.65 * age}
+          <circle key={s.n} cx={s.x} cy={-s.y} r={spec.caliberMm / 2} strokeWidth={latest ? stroke * 3 : stroke * 2}
+            fillOpacity={latest ? 0.9 : 0.15 + 0.55 * age} strokeOpacity={latest ? 1 : 0.35 + 0.65 * age}
             className={latest ? "target__hole target__hole--latest" : "target__hole"}>
             <title>{`${s.n}: ${decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
           </circle>

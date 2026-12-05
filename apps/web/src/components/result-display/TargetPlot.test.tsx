@@ -38,4 +38,10 @@ describe("TargetPlot", () => {
     expect(opacity[1]).toBeLessThan(opacity[2]);
     expect(holes.map((h) => h.classList.contains("target__hole--latest"))).toEqual([false, false, true]);
   });
+
+  it("labels each ring on all four sides", () => {
+    const { container } = render(<TargetPlot shots={[shot(1, 0, 0)]} disciplineCode="ARM" decimals />);
+    const eights = [...container.querySelectorAll("text.target__num")].filter((t) => t.textContent === "8");
+    expect(eights).toHaveLength(4);
+  });
 });

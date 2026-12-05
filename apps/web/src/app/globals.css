@@ -483,16 +483,16 @@ input.no-focus-ring:focus-visible {
   --target-black:  #0e1114;
   --target-line:   #d9dee4;
   --target-dim:    #8b95a3;
-  --target-hit:    #e5484d;
-  --target-latest: #ffd23f;
+  --target-hit:    var(--brand-primary);
+  --target-latest: #ffffff;
   --target-group:  #6cb4ff;
 }
 .target__card  { fill: var(--target-card); }
 .target__black { fill: var(--target-black); }
 .target__ring  { fill: none; stroke: var(--target-line); }
 .target__ring--on-black { stroke: var(--target-line); }
-.target__num   { fill: var(--target-line); font-weight: 600; }
+.target__num   { fill: var(--target-line); font-family: var(--font-sans), system-ui, sans-serif; font-weight: 600; }
 .target__num--on-black { fill: var(--target-dim); }
 .target__hole  { fill: var(--target-hit); stroke: var(--target-hit); }
-.target__hole--latest { fill: var(--target-latest); stroke: var(--target-latest); }
+.target__hole--latest { fill: var(--target-latest); stroke: var(--target-hit); }
 .target__group { fill: none; stroke: var(--target-group); }
