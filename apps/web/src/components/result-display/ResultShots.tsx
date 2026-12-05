@@ -79,7 +79,17 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   );
   // Dugme "prikaži" se nudi i pre učitavanja; sve ostalo samo kad pogoci postoje.
   if (!open) return toggle === "show" ? <div className="py-2">{toggleButton}</div> : stages?.length ? <div className="py-2">{toggleButton}</div> : null;
-  if (withShots.length === 0) return toggle === "show" && stages == null ? <div className="py-2">{toggleButton}</div> : null;
+  if (withShots.length === 0) {
+    // Bez dugmeta (detalji, profil) nema šta da se kaže; posle klika na "Meta" uvek odgovori.
+    if (toggle !== "show") return null;
+    const note = stages == null ? null : live ? (en ? "No shots yet." : "Još nema pogodaka.") : (en ? "No shots for this result." : "Nema pogodaka za ovaj rezultat.");
+    return (
+      <div className="flex items-center gap-2 py-2">
+        {toggleButton}
+        {note && <span className="text-xs italic text-[var(--subtle)]">{note}</span>}
+      </div>
+    );
+  }
 
   const preferred = stageSel ?? initialStage ?? "qual";
   const current = withShots.find((s) => s.stage === preferred) ?? withShots[0];

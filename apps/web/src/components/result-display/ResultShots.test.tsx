@@ -46,4 +46,19 @@ describe("ResultShots", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the button and says so when a shooter has no shots yet", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [] }) })));
+    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" toggle="show" />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /prikaži metu/i })); });
+    expect(await screen.findByText(/nema pogodaka/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /sakrij metu/i })).toBeInTheDocument();
+  });
+
+  it("says shots are coming while the shooter has not fired yet", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", shots: [], live: true }] }) })));
+    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" toggle="show" />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /prikaži metu/i })); });
+    expect(await screen.findByText(/još nema pogodaka/i)).toBeInTheDocument();
+  });
 });
