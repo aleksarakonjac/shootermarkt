@@ -17,9 +17,9 @@ export function targetSpecFor(disciplineCode: string): TargetSpec | null {
 
 export const ringRadiusMm = (s: TargetSpec, ring: number) => (s.tenMm + (10 - ring) * s.stepMm) / 2;
 
-/** Auto-zoom: najmanji ceo prsten sa radijusom ≥ extent * 1.3, ne uži od minViewRing. */
+/** Auto-zoom: najmanji ceo prsten koji obuhvata sve pogotke (extent već uključuje kalibar), ne uži od minViewRing (8). */
 export function viewRadiusMm(s: TargetSpec, extentMm: number): number {
-  const want = extentMm * 1.3;
+  const want = extentMm;
   for (let ring = s.minViewRing; ring >= 1; ring--) if (ringRadiusMm(s, ring) >= want) return ringRadiusMm(s, ring);
   return ringRadiusMm(s, 1);
 }
