@@ -1,5 +1,5 @@
 {
-  "id": "3666a77c-2f09-4f38-98ef-93ca6ee38c0e",
+  "id": "6204a814-3e7f-43cf-bfbf-802bf2dcac86",
   "prevId": "fbd7bd22-05cb-4f6e-afc2-b44aec9fb265",
   "version": "7",
   "dialect": "postgresql",
@@ -3364,6 +3364,32 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "refs": {
+          "name": "refs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "live_key": {
+          "name": "live_key",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "shots_key": {
+          "name": "shots_key",
+          "type": "varchar(120)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "complete": {
+          "name": "complete",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {},

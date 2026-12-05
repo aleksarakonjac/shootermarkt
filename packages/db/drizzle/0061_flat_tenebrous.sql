@@ -3,6 +3,10 @@ CREATE TABLE "result_shots" (
 	"stage" varchar(10) NOT NULL,
 	"shots" jsonb NOT NULL,
 	"fetched_at" timestamp DEFAULT now() NOT NULL,
+	"refs" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"live_key" varchar(120),
+	"shots_key" varchar(120),
+	"complete" boolean DEFAULT false NOT NULL,
 	CONSTRAINT "result_shots_result_id_stage_pk" PRIMARY KEY("result_id","stage")
 );
 --> statement-breakpoint

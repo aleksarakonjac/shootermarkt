@@ -2,16 +2,9 @@ import type { Shot } from "@shootermarkt/db/schema";
 
 const SIUS_API = "https://shootingsportscloud.com:8594/api/v1";
 
-/** Sve što treba za `POST /Athletes/shotgroups` za jednog strelca u jednoj pod-fazi. */
-export interface ShotRef {
-  eventId: string;
-  subEventId: string;
-  /** AthletesSeries[0].AthleteIdentifier.RunningId (ne .Identifier). */
-  runningId: string;
-  shooterGroup: string;
-  /** SIUS state pod-faze u trenutku čitanja rang liste ("Finished", "InCompetition"…). */
-  state: string;
-}
+/** Sve što treba za `POST /Athletes/shotgroups` za jednog strelca u jednoj pod-fazi (tip živi uz šemu, čuva se u result_shots.refs). */
+export type { ShotRef } from "@shootermarkt/db/schema";
+import type { ShotRef } from "@shootermarkt/db/schema";
 
 interface RawShot {
   shotId?: string | null;
