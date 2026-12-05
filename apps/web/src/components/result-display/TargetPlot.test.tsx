@@ -29,4 +29,13 @@ describe("TargetPlot", () => {
     const one = render(<TargetPlot shots={[shot(1, 0, 0)]} disciplineCode="APM" decimals={false} showGroup />);
     expect(one.container.querySelector(".target__group")).toBeNull();
   });
+
+  it("fades older shots and marks the latest one", () => {
+    const { container } = render(<TargetPlot shots={[shot(1, 0, 0), shot(2, 1, 1), shot(3, 2, 2)]} disciplineCode="ARM" decimals />);
+    const holes = [...container.querySelectorAll("circle.target__hole")];
+    const opacity = holes.map((h) => Number(h.getAttribute("fill-opacity")));
+    expect(opacity[0]).toBeLessThan(opacity[1]);
+    expect(opacity[1]).toBeLessThan(opacity[2]);
+    expect(holes.map((h) => h.classList.contains("target__hole--latest"))).toEqual([false, false, true]);
+  });
 });

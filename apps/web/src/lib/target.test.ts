@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Shot } from "@shootermarkt/db/schema";
-import { groupStats, ringRadiusMm, scoreBand, targetSpecFor, viewRadiusMm } from "./target";
+import { groupStats, ringRadiusMm, targetSpecFor, viewRadiusMm } from "./target";
 
 const airRifle = targetSpecFor("ARM")!;
 const airPistol = targetSpecFor("APW")!;
@@ -34,16 +34,5 @@ describe("groupStats", () => {
   it("needs two shots with coordinates", () => {
     expect(groupStats([shot(1, 1)])).toBeNull();
     expect(groupStats([shot(null, null), shot(null, null)])).toBeNull();
-  });
-});
-
-describe("scoreBand", () => {
-  it("colors decimal and whole scores", () => {
-    expect(scoreBand(10.5, true)).toBe("top");
-    expect(scoreBand(10.4, true)).toBe("ten");
-    expect(scoreBand(9.9, true)).toBe("nine");
-    expect(scoreBand(8.7, true)).toBe("low");
-    expect(scoreBand(10, false)).toBe("top");
-    expect(scoreBand(9, false)).toBe("nine");
   });
 });

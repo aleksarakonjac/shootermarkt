@@ -477,25 +477,22 @@ input.no-focus-ring:focus-visible {
   }
 }
 
-/* ── Meta sa pogocima (TargetPlot) — papirna meta i u tamnoj temi ───────────── */
+/* ── Meta sa pogocima (TargetPlot) — tamna meta, svetle linije, crveni pogoci ─── */
 :root {
-  --target-card: #e9ecef;
-  --target-ink:  #14181b;
-  --target-dim:  #7f8aa8;
-  --target-group: oklch(0.62 0.17 250);
-}
-html.dark {
-  --target-card: #c9ced4;
+  --target-card:   #1c2127;
+  --target-black:  #0e1114;
+  --target-line:   #d9dee4;
+  --target-dim:    #8b95a3;
+  --target-hit:    #e5484d;
+  --target-latest: #ffd23f;
+  --target-group:  #6cb4ff;
 }
 .target__card  { fill: var(--target-card); }
-.target__black { fill: var(--target-ink); }
-.target__ring  { fill: none; stroke: var(--target-ink); }
-.target__ring--on-black { stroke: var(--target-dim); }
-.target__num   { fill: var(--target-ink); font-weight: 600; }
+.target__black { fill: var(--target-black); }
+.target__ring  { fill: none; stroke: var(--target-line); }
+.target__ring--on-black { stroke: var(--target-line); }
+.target__num   { fill: var(--target-line); font-weight: 600; }
 .target__num--on-black { fill: var(--target-dim); }
-.target__hole  { stroke: var(--target-ink); fill-opacity: 0.85; }
-.target__hole--top  { fill: oklch(0.70 0.17 145); }
-.target__hole--ten  { fill: oklch(0.80 0.15 90); }
-.target__hole--nine { fill: oklch(0.72 0.16 55); }
-.target__hole--low  { fill: oklch(0.62 0.21 25); }
+.target__hole  { fill: var(--target-hit); stroke: var(--target-hit); }
+.target__hole--latest { fill: var(--target-latest); stroke: var(--target-latest); }
 .target__group { fill: none; stroke: var(--target-group); }

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Shot } from "@shootermarkt/db/schema";
-import { groupStats, ringRadiusMm, scoreBand, targetSpecFor, viewRadiusMm } from "@/lib/target";
+import { groupStats, ringRadiusMm, targetSpecFor, viewRadiusMm } from "@/lib/target";
 
 const RINGS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 
@@ -49,12 +49,18 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
       {spec.innerTenMm != null && (
         <circle r={spec.innerTenMm / 2} className="target__ring target__ring--on-black" strokeWidth={stroke} strokeDasharray={`${stroke * 4} ${stroke * 3}`} />
       )}
-      {pts.map((s) => (
-        <circle key={s.n} cx={s.x} cy={-s.y} r={spec.caliberMm / 2} strokeWidth={stroke * 1.5}
-          className={`target__hole target__hole--${scoreBand(s.s, decimals)}`}>
-          <title>{`${s.n}: ${decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
-        </circle>
-      ))}
+      {pts.map((s, i) => {
+        // Stariji pogoci bleđi, skoriji jači; poslednji prikazani ima svoju boju.
+        const latest = i === pts.length - 1;
+        const age = pts.length > 1 ? i / (pts.length - 1) : 1;
+        return (
+          <circle key={s.n} cx={s.x} cy={-s.y} r={spec.caliberMm / 2} strokeWidth={stroke * 2}
+            fillOpacity={latest ? 0.75 : 0.12 + 0.5 * age} strokeOpacity={latest ? 1 : 0.35 + 0.65 * age}
+            className={latest ? "target__hole target__hole--latest" : "target__hole"}>
+            <title>{`${s.n}: ${decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
+          </circle>
+        );
+      })}
       {group && (
         <g className="target__group" strokeWidth={stroke * 1.5}>
           <circle cx={group.mpi.x} cy={-group.mpi.y} r={group.groupMm / 2} />

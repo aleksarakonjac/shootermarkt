@@ -34,8 +34,3 @@ export function groupStats(shots: Shot[]): { mpi: { x: number; y: number }; grou
     for (let j = i + 1; j < pts.length; j++) groupMm = Math.max(groupMm, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
   return { mpi, groupMm };
 }
-
-export function scoreBand(s: number, decimals: boolean): "top" | "ten" | "nine" | "low" {
-  if (decimals) return s >= 10.5 ? "top" : s >= 10 ? "ten" : s >= 9 ? "nine" : "low";
-  return s >= 10 ? "top" : s >= 9 ? "nine" : "low";
-}

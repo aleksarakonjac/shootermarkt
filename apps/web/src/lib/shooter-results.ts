@@ -7,8 +7,10 @@ import { getShooterMixedRows, mergeCompetitionIds, mixedForShooter } from "@/lib
 import { getShooterTeamRows, teamForShooter } from "@/lib/shooter-team-results";
 
 /** Red iz `results` → red istorije (Solo je zaseban `kind`). */
-export const toIndividualHistoryRow = <T extends { id: number; disciplineCode: string }>(r: T) =>
-  ({ ...r, rowKey: `r:${r.id}`, kind: isEscSoloCode(r.disciplineCode) ? "esc" as const : "individual" as const });
+export const toIndividualHistoryRow = <T extends { id: number; disciplineCode: string; source?: string | null }>(r: T) =>
+  ({ ...r, rowKey: `r:${r.id}`, kind: isEscSoloCode(r.disciplineCode) ? "esc" as const : "individual" as const,
+    // Pojedinačne pogotke daje samo SIUS; PDF, ISSF i ručni unos ih nemaju.
+    hasShots: r.source === "sius_import" });
 
 const SHOOTER_RESULTS_PAGE_SIZE = 8;
 
@@ -74,6 +76,7 @@ export async function getShooterResultsPage(shooterId: number, cursor?: ResultsC
       finalTotal: results.finalTotal,
       finalRank: results.finalRank,
       qualDetail: results.qualDetail,
+      source: results.source,
       finalDetail: results.finalDetail,
       remarkDetails: results.remarkDetails,
       competitionId: competitions.id,

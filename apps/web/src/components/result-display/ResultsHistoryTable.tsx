@@ -37,6 +37,8 @@ export type ResultRowData = {
   /** Jedinstven ključ reda: "r:<results.id>", "m:<mixed_team_results.id>" ili "t:<team_results.id>" (id-jevi se preklapaju). */
   rowKey: string;
   kind: "individual" | "mixed" | "team" | "esc";
+  /** Rezultat iz SIUS importa — može imati pojedinačne pogotke (meta u detaljima). */
+  hasShots?: boolean;
   /** Klupska ekipa: naziv i članovi; qualRank/qualTotal reda su ekipni. */
   teamName?: string | null;
   teamMembers?: { shooterId: number | null; name: string; series: number[]; total: number; inners: number | null }[];
@@ -337,7 +339,7 @@ export function ResultsHistoryTable({ results, allLabel = "Sve", locale = "sr", 
                                       {soloFinal?.series && <SeriesLine label={r.finalRank != null && r.finalRank <= 2 ? (en ? "Gold medal match" : "Meč za zlato") : r.finalRank != null && r.finalRank <= 4 ? (en ? "Bronze medal match" : "Meč za bronzu") : en ? "Match" : "Meč"} series={soloFinal.series} total={r.finalTotal != null ? Math.round(parseFloat(r.finalTotal)) : null} />}
                                     </div>
                                   ) : (
-                                    <ResultDetailPanel qualDetail={r.qualDetail} elimDetail={r.elimDetail} elimTotal={r.elimTotal} elimRank={r.elimRank} qualRank={r.qualRank} qualScore={r.qualTotal != null ? fmtQual(r.qualTotal) : null} disciplineCode={r.disciplineCode} locale={locale} finalDetail={r.finalDetail} finalScore={r.finalTotal != null ? fmtFinal(r.finalTotal) : null} finalRank={r.finalRank} hasDecimals={qualDecimals} inners={showInners ? r.qualInners : null} eliminationHref={phaseHref("elim")} qualificationHref={phaseHref("qual")} finalHref={phaseHref("final")} resultId={r.id} />
+                                    <ResultDetailPanel qualDetail={r.qualDetail} elimDetail={r.elimDetail} elimTotal={r.elimTotal} elimRank={r.elimRank} qualRank={r.qualRank} qualScore={r.qualTotal != null ? fmtQual(r.qualTotal) : null} disciplineCode={r.disciplineCode} locale={locale} finalDetail={r.finalDetail} finalScore={r.finalTotal != null ? fmtFinal(r.finalTotal) : null} finalRank={r.finalRank} hasDecimals={qualDecimals} inners={showInners ? r.qualInners : null} eliminationHref={phaseHref("elim")} qualificationHref={phaseHref("qual")} finalHref={phaseHref("final")} resultId={r.kind === "individual" && r.hasShots ? r.id : undefined} />
                                   )}
                                 </div>
                               </div>
