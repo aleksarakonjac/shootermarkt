@@ -351,7 +351,7 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
                   </SheetSection>
                 )}
                 {sr.hasShots && sr.disciplineCode && (
-                  <SheetSection><ResultShots resultId={sr.id} disciplineCode={sr.disciplineCode} decimals locale={en ? "en" : "sr"} initialStage="final" /></SheetSection>
+                  <SheetSection><ResultShots resultId={sr.id} disciplineCode={sr.disciplineCode} decimals locale={en ? "en" : "sr"} stage="final" /></SheetSection>
                 )}
                 {sr.disciplineCode && <SheetInsights shooterId={sr.shooterId} code={sr.disciplineCode} resultId={sr.id} en={en} />}
               </SheetFrame>
@@ -580,7 +580,7 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
                         ))}
                       </div>
                       {r.hasShots && r.disciplineCode && (
-                        <ResultShots resultId={r.id} disciplineCode={r.disciplineCode} decimals locale={locale} toggle="show" initialStage="final" />
+                        <ResultShots resultId={r.id} disciplineCode={r.disciplineCode} decimals locale={locale} toggle="show" stage="final" />
                       )}
                     </motion.div>
                   )}

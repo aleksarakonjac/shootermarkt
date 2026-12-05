@@ -35,13 +35,14 @@ function offsetText(x: number, y: number, en: boolean): string {
  * - "hide" → prikazana, dugme je sakriva (profil strelca).
  * Ništa ne prikazuje dok nema pogodaka.
  */
-export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle, initialStage }: {
+export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle, stage }: {
   resultId: number;
   disciplineCode: string;
   decimals: boolean;
   locale: string;
   toggle?: "show" | "hide";
-  initialStage?: ShotStage;
+  /** Faza koju je stranica izabrala (stranica takmičenja): meta prikazuje samo nju, bez izbora faze. Bez toga (profil) nudi izbor. */
+  stage?: ShotStage;
 }) {
   const en = locale === "en";
   const drawable = targetSpecFor(disciplineCode) != null;
@@ -69,7 +70,7 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   }, [resultId, drawable, open]);
 
   if (!drawable) return null;
-  const withShots = stages?.filter((s) => s.shots.length > 0) ?? [];
+  const withShots = stages?.filter((s) => s.shots.length > 0 && (!stage || s.stage === stage)) ?? [];
   const toggleButton = toggle && (
     <button type="button" className={TOGGLE} aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
       aria-label={open ? (en ? "Hide target" : "Sakrij metu") : (en ? "Show target" : "Prikaži metu")}>
@@ -91,7 +92,7 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
     );
   }
 
-  const preferred = stageSel ?? initialStage ?? "qual";
+  const preferred = stage ?? stageSel ?? "qual";
   const current = withShots.find((s) => s.stage === preferred) ?? withShots[0];
   const groups = [...new Set(current.shots.map((s) => s.g))];
   const seriesShown = series != null && groups.includes(series) ? series : null;

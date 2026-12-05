@@ -29,6 +29,17 @@ describe("ResultShots", () => {
     expect(screen.queryByRole("img", { name: /meta/i })).not.toBeInTheDocument();
   });
 
+  it("shows only the page's stage, without stage tabs, on the competition page", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [
+      { stage: "qual", shots: [shot(1), shot(2), shot(3)], live: false },
+      { stage: "final", shots: [shot(1), shot(2)], live: false },
+    ] }) })));
+    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" stage="final" />);
+    expect(await screen.findByRole("img", { name: /meta: 2 pogodaka/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Kvalifikacije" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Finale" })).not.toBeInTheDocument();
+  });
+
   it("refreshes every 30 s while the stage is still being shot", async () => {
     vi.useFakeTimers();
     const fetchMock = stub(true);

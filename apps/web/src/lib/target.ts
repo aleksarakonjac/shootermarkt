@@ -19,7 +19,8 @@ export const ringRadiusMm = (s: TargetSpec, ring: number) => (s.tenMm + (10 - ri
 
 /** Auto-zoom: najmanji ceo prsten koji obuhvata sve pogotke (extent već uključuje kalibar), ne uži od minViewRing (8). */
 export function viewRadiusMm(s: TargetSpec, extentMm: number): number {
-  const want = extentMm;
+  // 0.01 mm tolerancije: rupa tačno na liniji (npr. 8.7 na MK meti) ne sme da otvori širi krug zbog zaokruživanja.
+  const want = extentMm - 0.01;
   for (let ring = s.minViewRing; ring >= 1; ring--) if (ringRadiusMm(s, ring) >= want) return ringRadiusMm(s, ring);
   return ringRadiusMm(s, 1);
 }

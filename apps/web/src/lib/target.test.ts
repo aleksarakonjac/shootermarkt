@@ -32,6 +32,22 @@ describe("target geometry", () => {
   });
 });
 
+describe("zoom thresholds for decimal shots", () => {
+  // Rastojanje centra rupe za decimalni skor s u prstenu N: ivica rupe dodiruje liniju N na s = N.0,
+  // svaka desetinka je (stepMm / 2) / 10 mm bliže centru. Meta ostaje na osmici dok cela rupa staje u krug 8.
+  const extentFor = (spec: ReturnType<typeof targetSpecFor> & object, s: number) => {
+    const n = Math.floor(s);
+    const d = ringRadiusMm(spec, n) + spec.caliberMm / 2 - (s - n) * (spec.stepMm / 2);
+    return d + spec.caliberMm / 2;
+  };
+  const cases: [string, number, number][] = [["R3PM", 8.7, 8.6], ["APM", 8.6, 8.5], ["ARM", 9.8, 9.7]];
+  it.each(cases)("%s stays on the 8 ring from %s and opens the 7 ring at %s", (code, fits, opens) => {
+    const spec = targetSpecFor(code)!;
+    expect(viewRadiusMm(spec, extentFor(spec, fits))).toBe(ringRadiusMm(spec, 8));
+    expect(viewRadiusMm(spec, extentFor(spec, opens))).toBe(ringRadiusMm(spec, 7));
+  });
+});
+
 describe("groupStats", () => {
   it("finds the mean point of impact and the widest spread", () => {
     expect(groupStats([shot(0, 0), shot(3, 4)])).toEqual({ mpi: { x: 1.5, y: 2 }, groupMm: 5 });
