@@ -29,4 +29,21 @@ describe("shot refs", () => {
     const [r] = (await fetchLiveSiusResults("c", ["ARWJ"])).get("ARWJ")!.qual;
     expect(r.shotRefs).toEqual([{ eventId: "e", subEventId: "q", runningId: "run-1", shooterGroup: "Junior", state: "Finished" }]);
   });
+
+  it("flags a qualification whose second part has not started yet", async () => {
+    const SERIES = { "Series-Individual": [{
+      Rank: { DisplayText: "1" }, DisplayName: "PETROVIC Ana", Nation: "SRB",
+      AthletesSeries: [{ TotalScore: 290, Series: [], AthleteIdentifier: { Identifier: "SHSRBW01012000", RunningId: "run-1" } }],
+    }] };
+    const SUBEVENTS = [
+      { RunningId: "p", Name: "Qualification Precision", State: "Finished", Hidden: false },
+      { RunningId: "r", Name: "Qualification Rapid", State: "Planned", Hidden: false },
+    ];
+    const EVENTS = [{ RunningId: "e", State: "InCompetition", Startdate: "2026-11-14T07:25:00+00:00", CompetitionEventType: { EventCode: "SPW", Name: "25m PISTOL WOMEN" } }];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const body = url.includes("/subevents") ? SUBEVENTS : url.includes("/series") ? SERIES : EVENTS;
+      return { ok: true, status: 200, json: async () => body };
+    }));
+    expect((await fetchLiveSiusResults("c", ["SPW"])).get("SPW")!.qualComplete).toBe(false);
+  });
 });

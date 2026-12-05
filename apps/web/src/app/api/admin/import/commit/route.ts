@@ -14,7 +14,7 @@ async function handlePOST(req: NextRequest) {
     const result = await commitImportReview(payload);
     // SIUS pogoci posle odgovora; greška ne sme da obori import. Ostatak preko limita dopunjava cron/backfill.
     if (payload.source === "sius_import" && result.competitionId) {
-      after(() => syncCompetitionShots(result.competitionId, { limit: 40 }).then((r) => console.log("[shots] import sync", r)).catch((e) => console.error("[shots] import sync failed", e)));
+      after(() => syncCompetitionShots(result.competitionId, { limit: 40, onlyFinished: true, budgetMs: 20_000 }).then((r) => console.log("[shots] import sync", r)).catch((e) => console.error("[shots] import sync failed", e)));
     }
     return NextResponse.json(result);
   } catch (error) {

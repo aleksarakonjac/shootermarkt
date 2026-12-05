@@ -222,6 +222,8 @@ export interface SiusLiveData {
   date?: string;
   /** Koliko mečeva te discipline takmičenje ima po SIUS rasporedu (različiti dani), i pre nego što svi počnu */
   matchCount?: number;
+  /** false dok bilo koji vidljivi kvalifikacioni deo (i Planned, npr. brza posle precizne) nije Finished. */
+  qualComplete?: boolean;
 }
 
 /** Ključ mape iz fetchLiveSiusResults: "ARM" za prvi meč, "ARM#2" za drugi… */
@@ -354,7 +356,10 @@ export async function fetchLiveSiusResults(
       const elimSubs = done.filter((s) => isElimSubEvent(s.name));
       const finalSub = done.find((s) => isFinalSubEvent(s.name));
 
-      const data: SiusLiveData = { qual: [], elim: [], final: [] };
+      const qualComplete = subEvents
+        .filter((s) => !s.hidden && !isElimSubEvent(s.name) && !isFinalSubEvent(s.name))
+        .every((s) => s.state === "Finished");
+      const data: SiusLiveData = { qual: [], elim: [], final: [], qualComplete };
 
       // Fetch ALL qual sub-events in parallel and merge (R3P has multiple relays)
       const qualResults = await Promise.all(

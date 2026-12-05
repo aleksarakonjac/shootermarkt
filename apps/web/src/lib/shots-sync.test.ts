@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SiusLiveData, SiusLiveResult } from "@shootermarkt/adapters/sius/public-adapter";
 import { matchEventName } from "@/lib/match-name";
-import { planShotTargets, type ResultCandidate } from "./shots-sync";
+import { planShotTargets, runUntil, type ResultCandidate } from "./shots-sync";
 
 const ref = (state = "Finished") => ({ eventId: "e", subEventId: "q", runningId: "run-1", shooterGroup: "Regulars", state });
 
@@ -61,5 +61,27 @@ describe("planShotTargets", () => {
   it("maps finals and elimination rounds to their own stage", () => {
     const targets = planShotTargets(new Map([["ARW", data({ qual: [], final: [siusRow()], elim: [{ round: 1, results: [siusRow()] }] })]]), [candidate()]);
     expect(targets.map((t) => t.stage).sort()).toEqual(["elim", "final"]);
+  });
+
+  it("waits for every part of a split qualification", () => {
+    expect(planShotTargets(new Map([["SPW", data({ qualComplete: false })]]), [candidate({ disciplineCode: "SPW" })], { onlyFinished: true })).toEqual([]);
+  });
+
+  it("targets a U18 result once when SIUS publishes it under two codes", () => {
+    const targets = planShotTargets(
+      new Map([["10ARU18W", data()], ["ARWJ", data()]]),
+      [candidate({ category: "mladji_junior" })],
+    );
+    expect(targets).toHaveLength(1);
+  });
+});
+
+describe("runUntil", () => {
+  it("starts no new work after the deadline", async () => {
+    const started: number[] = [];
+    const deadline = Date.now() + 30;
+    await runUntil([1, 2, 3, 4, 5, 6], 2, deadline, async (n) => { started.push(n); await new Promise((r) => setTimeout(r, 20)); });
+    expect(started.length).toBeLessThan(6);
+    expect(started.length).toBeGreaterThan(0);
   });
 });

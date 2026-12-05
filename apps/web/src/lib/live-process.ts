@@ -17,6 +17,7 @@ import { alignTeamNumbers, pairKey, teamLinkOnConflict } from "@/lib/mixed-team-
 import { isUnrankedRemark } from "@shootermarkt/db/pdf-import-types";
 import { relayToSiusData } from "@/lib/relay";
 import { syncCompetitionShots } from "@/lib/shots-sync";
+import { after } from "next/server";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
 
 // Same per-stage jsonb merge as the manual/CLI import (lib/import-commit.ts): one stage never wipes another.
@@ -171,11 +172,13 @@ export async function processCompetition(
       }
     }
 
-    // Pogoci završenih faza, iz već povučenih SIUS podataka. Radi pre upisa i pre ranog izlaska za
-    // nepromenjen snapshot: novi rezultati dobijaju pogotke u sledećem krugu, a posle kraja meča se ne zaglavi.
+    // Pogoci završenih faza, iz već povučenih SIUS podataka — posle odgovora (after), sa budžetom, da spor
+    // shotgroups endpoint nikad ne zadrži upis rezultata. Zakazuje se pre ranog izlaska za nepromenjen snapshot,
+    // pa se dopunjava i kad se rezultati više ne menjaju; novi rezultati dobijaju pogotke u sledećem krugu.
     if (!relayUnits && siusId && siusData.size > 0) {
-      await syncCompetitionShots(competitionId, { siusData, limit: 40, onlyFinished: true })
-        .catch((e) => console.error("[cron] shots sync failed:", e));
+      const shotsData = siusData;
+      after(() => syncCompetitionShots(competitionId, { siusData: shotsData, limit: 20, onlyFinished: true, budgetMs: 10_000 })
+        .catch((e) => console.error("[cron] shots sync failed:", e)));
     }
 
     // if SIUS returned nothing, fall back to ISSF
