@@ -479,7 +479,7 @@ input.no-focus-ring:focus-visible {
 
 /* ── Meta sa pogocima (TargetPlot) — tamna meta, svetle linije, sivi pogoci, poslednji brend crven ─── */
 :root {
-  --target-card:   #1c2127;
+  --target-card:   #0e1114; /* ista kao crni krug: meta je jednobojna */
   --target-black:  #0e1114;
   --target-line:   #d9dee4;
   --target-dim:    #8b95a3;
@@ -493,7 +493,8 @@ input.no-focus-ring:focus-visible {
 .target__ring  { fill: none; stroke: var(--target-line); }
 .target__ring--on-black { stroke: var(--target-line); }
 .target__num   { fill: var(--target-line); font-family: var(--font-mono), ui-monospace, monospace; font-weight: 600; }
-.target__num--on-black { fill: var(--target-dim); }
 .target__hole  { fill: var(--target-hit); stroke: var(--target-hit); }
 .target__hole--latest { fill: var(--target-latest); stroke: var(--target-latest-edge); }
 .target__group { fill: none; stroke: var(--target-group); }
+.target__shot-num { fill: var(--target-black); font-family: var(--font-mono), ui-monospace, monospace; font-weight: 700; pointer-events: none; }
+.target__shot-num--latest { fill: #ffffff; }

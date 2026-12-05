@@ -39,6 +39,13 @@ describe("TargetPlot", () => {
     expect(holes.map((h) => h.classList.contains("target__hole--latest"))).toEqual([false, false, true]);
   });
 
+  it("writes the shot number inside each hole", () => {
+    const { container } = render(<TargetPlot shots={[shot(7, 0, 0), shot(12, 1, 1)]} disciplineCode="ARM" decimals />);
+    const nums = [...container.querySelectorAll("text.target__shot-num")];
+    expect(nums.map((t) => t.textContent)).toEqual(["7", "12"]);
+    expect(nums[1].getAttribute("y")).toBe("-1");
+  });
+
   it("labels each ring on all four sides", () => {
     const { container } = render(<TargetPlot shots={[shot(1, 0, 0)]} disciplineCode="ARM" decimals />);
     const eights = [...container.querySelectorAll("text.target__num")].filter((t) => t.textContent === "8");

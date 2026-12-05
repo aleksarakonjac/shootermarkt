@@ -57,11 +57,17 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
         const latest = i === pts.length - 1;
         const age = pts.length > 1 ? i / (pts.length - 1) : 1;
         return (
-          <circle key={s.n} cx={s.x} cy={-s.y} r={spec.caliberMm / 2} strokeWidth={latest ? stroke * 3 : stroke * 2}
-            fillOpacity={latest ? 1 : 0.15 + 0.55 * age} strokeOpacity={latest ? 1 : 0.35 + 0.65 * age}
-            className={latest ? "target__hole target__hole--latest" : "target__hole"}>
-            <title>{`${s.n}: ${decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
-          </circle>
+          <g key={s.n}>
+            <circle cx={s.x} cy={-s.y} r={spec.caliberMm / 2} strokeWidth={latest ? stroke * 3 : stroke * 2}
+              fillOpacity={latest ? 1 : 0.15 + 0.55 * age} strokeOpacity={latest ? 1 : 0.35 + 0.65 * age}
+              className={latest ? "target__hole target__hole--latest" : "target__hole"}>
+              <title>{`${s.n}: ${decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
+            </circle>
+            {/* Redni broj pogotka u rupi; prati bledilo rupe. */}
+            <text x={s.x} y={-s.y} fontSize={spec.caliberMm * 0.42} textAnchor="middle" dominantBaseline="central"
+              fillOpacity={latest ? 1 : 0.45 + 0.55 * age} aria-hidden
+              className={latest ? "target__shot-num target__shot-num--latest" : "target__shot-num"}>{s.n}</text>
+          </g>
         );
       })}
       {group && (
