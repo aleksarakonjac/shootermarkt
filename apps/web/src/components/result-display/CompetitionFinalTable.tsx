@@ -363,7 +363,15 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
   const raceRows = hasDetail ? sorted.filter((r) => r.finalDetail) : [];
   const raceGaps = gapsToLeader(raceRows.map((r) => ({ id: r.id, cumulative: seriesCells(columns, r).map((c) => (c.sub ? parseFloat(c.sub) : null)) })));
   const raceSteps = columns.slice(0, raceGaps[0]?.gaps.length ?? 0).map((c) => shortSeriesLabel(localizeSeriesLabel(c.header, locale), locale));
-  const raceLines = raceRows.map((r, i) => ({ id: r.id, rank: r.finalRank, label: r.lastName, gaps: raceGaps[i].gaps }));
+  const raceTitles = columns.slice(0, raceSteps.length).map((c) => localizeSeriesLabel(c.header, locale));
+  const raceLines = raceRows.map((r, i) => {
+    const noc = r.nationality ? displayNoc(r.nationality) : null;
+    return {
+      id: r.id, rank: r.finalRank, label: r.lastName, gaps: raceGaps[i].gaps,
+      noc, alpha2: noc ? NOC_LIST.find((x) => x.noc === noc)?.alpha2 ?? null : null,
+      cells: seriesCells(columns, r).map((c) => ({ main: c.main, sub: c.sub })),
+    };
+  });
 
   return (
     <div className="flex items-start">
@@ -592,7 +600,7 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
           {en ? "Final race" : "Tok finala"} <span className="font-normal normal-case tracking-normal text-[var(--subtle)]">· {en ? "gap to the leader" : "zaostatak za vođstvom"}</span>
         </h3>
-        <FinalRaceChart steps={raceSteps} lines={raceLines} highlightId={sheet.sr?.id ?? null} onSelect={setSheetId} en={en} />
+        <FinalRaceChart steps={raceSteps} stepTitles={raceTitles} lines={raceLines} highlightId={sheet.sr?.id ?? null} onSelect={(id) => setSheetId((cur) => (cur === id ? null : id))} en={en} />
       </section>
     )}
     </div>

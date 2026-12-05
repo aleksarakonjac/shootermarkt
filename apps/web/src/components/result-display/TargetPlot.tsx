@@ -7,11 +7,13 @@ const RINGS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 
 /** ISSF meta u mm koordinatama (centar 0,0); SIUS y raste nagore, SVG nadole → cy = -y. */
-export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false, label }: {
+export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false, fill = false, label }: {
   shots: Shot[];
   disciplineCode: string;
   decimals: boolean;
   showGroup?: boolean;
+  /** Preko cele širine roditelja (panel strelca), umesto najviše 18rem. */
+  fill?: boolean;
   label?: string;
 }) {
   const spec = targetSpecFor(disciplineCode);
@@ -28,7 +30,7 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
   return (
     <svg
       viewBox={`${-R - pad} ${-R - pad} ${2 * (R + pad)} ${2 * (R + pad)}`}
-      className="target aspect-square w-full max-w-[18rem]"
+      className={`target aspect-square w-full ${fill ? "" : "max-w-[18rem]"}`}
       role="img"
       aria-label={label ?? `${pts.length} ${pts.length === 1 ? "pogodak" : "pogodaka"}`}
     >

@@ -3,9 +3,9 @@ import type { Shot } from "@shootermarkt/db/schema";
 /** ISSF meta u mm. Prečnik prstena n = tenMm + (10 - n) * stepMm. */
 export interface TargetSpec { tenMm: number; stepMm: number; blackMm: number; caliberMm: number; innerTenMm: number | null; minViewRing: number }
 
-const AIR_RIFLE: TargetSpec = { tenMm: 0.5, stepMm: 5, blackMm: 30.5, caliberMm: 4.5, innerTenMm: null, minViewRing: 9 };
-const AIR_PISTOL: TargetSpec = { tenMm: 11.5, stepMm: 16, blackMm: 59.5, caliberMm: 4.5, innerTenMm: 5.0, minViewRing: 9 };
-const SMALLBORE: TargetSpec = { tenMm: 10.4, stepMm: 16, blackMm: 112.4, caliberMm: 5.6, innerTenMm: 5.0, minViewRing: 9 };
+const AIR_RIFLE: TargetSpec = { tenMm: 0.5, stepMm: 5, blackMm: 30.5, caliberMm: 4.5, innerTenMm: null, minViewRing: 8 };
+const AIR_PISTOL: TargetSpec = { tenMm: 11.5, stepMm: 16, blackMm: 59.5, caliberMm: 4.5, innerTenMm: 5.0, minViewRing: 8 };
+const SMALLBORE: TargetSpec = { tenMm: 10.4, stepMm: 16, blackMm: 112.4, caliberMm: 5.6, innerTenMm: 5.0, minViewRing: 8 };
 
 // ponytail: 25 m i 50 m pištolj imaju druge mete — dodati spec kad zatreba, pogoci se već čuvaju.
 export function targetSpecFor(disciplineCode: string): TargetSpec | null {

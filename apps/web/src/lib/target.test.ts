@@ -13,8 +13,11 @@ describe("target geometry", () => {
     expect(ringRadiusMm(airPistol, 10)).toBe(5.75);
   });
 
-  it("zooms to the 9 ring at least, and out to the 1 ring at most", () => {
-    expect(viewRadiusMm(airRifle, 0.1)).toBe(ringRadiusMm(airRifle, 9));
+  it("zooms in no closer than the 8 ring, and out to the 1 ring at most", () => {
+    expect(viewRadiusMm(airRifle, 0.1)).toBe(ringRadiusMm(airRifle, 8));
+    expect(viewRadiusMm(airPistol, 0.1)).toBe(ringRadiusMm(airPistol, 8));
+    // Pogodak u sedmici → meta se širi preko osmice.
+    expect(viewRadiusMm(airRifle, ringRadiusMm(airRifle, 7))).toBeGreaterThan(ringRadiusMm(airRifle, 8));
     expect(viewRadiusMm(airRifle, 100)).toBe(ringRadiusMm(airRifle, 1));
   });
 

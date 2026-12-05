@@ -4,7 +4,7 @@ import { FinalRaceChart } from "./FinalRaceChart";
 
 const lines = [
   { id: 1, rank: 1, label: "PENI", gaps: [0, 0, 0] },
-  { id: 2, rank: 2, label: "RAKONJAC", gaps: [-0.2, 0, -1.5] },
+  { id: 2, rank: 2, label: "RAKONJAC", noc: "SRB", alpha2: "RS", gaps: [-0.2, 0, -1.5], cells: [{ main: "52.4", sub: "52.4" }, { main: "53.1", sub: "105.5" }, { main: "20.1", sub: "125.6" }] },
   { id: 3, rank: 3, label: "NOVAK", gaps: [-1, -2, null] },
 ];
 const steps = ["S1", "S2", "F1"];
@@ -29,6 +29,26 @@ describe("FinalRaceChart", () => {
     expect(dots).toHaveLength(3);
     // 600 px širine, 3 kolone → sredine na 100, 300, 500.
     expect(dots.map((d) => Number(d.getAttribute("cx")))).toEqual([100, 300, 500]);
+  });
+
+  it("shows the nearest dot's series, running total and shooter when the mouse is near it", () => {
+    const { container } = render(<FinalRaceChart steps={steps} stepTitles={["Klečeći", "Ležeći", "Stojeći"]} lines={lines} highlightId={null} en={false} />);
+    // 600×180, 3 kolone: treća kolona je x 400–600; RAKONJAC tamo −1.5 od raspona 2 → y ≈ 131. Ne mora tačno na tačku.
+    fireEvent.mouseMove(container.querySelector("svg")!, { clientX: 470, clientY: 120 });
+    const tip = screen.getByRole("tooltip");
+    expect(tip.textContent).toContain("RAKONJAC");
+    expect(tip.textContent).toContain("SRB");
+    expect(tip.textContent).toContain("Stojeći");
+    expect(tip.textContent).toContain("20.1");
+    expect(tip.textContent).toContain("125.6");
+  });
+
+  it("lets go of the highlight and tooltip when the mouse leaves the chart", () => {
+    const { container } = render(<FinalRaceChart steps={steps} lines={lines} highlightId={null} en={false} />);
+    fireEvent.mouseMove(container.querySelector("svg")!, { clientX: 470, clientY: 120 });
+    fireEvent.mouseLeave(container.querySelector("figure")!);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(Number(container.querySelector('polyline.race__line[data-id="1"]')!.getAttribute("stroke-opacity"))).toBe(1);
   });
 
   it("thickens the selected shooter and fades the rest", () => {

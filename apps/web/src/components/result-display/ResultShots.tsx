@@ -121,11 +121,11 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
         ))}
         {live && <span className="ml-1 text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--brand-primary)]">live</span>}
       </div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-6">
-        <TargetPlot shots={shown} disciplineCode={disciplineCode} decimals={decimals || current.stage === "final"} showGroup
+      <div className="flex flex-col gap-3">
+        <TargetPlot shots={shown} disciplineCode={disciplineCode} decimals={decimals || current.stage === "final"} showGroup fill={!toggle}
           label={`${en ? "Target" : "Meta"}: ${shown.filter((s) => s.x != null).length} ${en ? "shots" : "pogodaka"}`} />
         {stats && (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-[var(--muted)]">
             <dt>{en ? "Group centre" : "Srednja tačka"}</dt>
             <dd className="font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--ink)]">{offsetText(stats.mpi.x, stats.mpi.y, en)}</dd>
             <dt>{en ? "Group size" : "Grupa"}</dt>
