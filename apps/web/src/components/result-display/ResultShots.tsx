@@ -136,14 +136,14 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
       )}
       <div className={seriesShown != null ? "" : "mb-2"}>
         <div className={LABEL}>{en ? "Series" : "Serije"}</div>
-        <div className="flex flex-wrap items-end gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <button type="button" className={btnClass(seriesShown == null)} aria-pressed={seriesShown == null} onClick={() => { setSeries(null); setShotSel(null); }}>
             {en ? "All" : "Ceo meč"}
           </button>
           {groups.length > 1 && groups.map((g, i) => (
             <button key={g} type="button" aria-pressed={seriesShown === g} onClick={() => { setSeries(g); setShotSel(null); }}
               // Izabrana serija je jezičak koji se nastavlja u traku sa njenim pogocima ispod.
-              className={seriesShown === g ? `${BTN} rounded-b-none bg-[var(--surface-2)] pb-1.5 text-[var(--ink)]` : btnClass(false)}
+              className={seriesShown === g ? `${BTN} rounded-b-none bg-[var(--surface-2)] text-[var(--ink)]` : btnClass(false)}
               aria-label={`${en ? "Series" : "Serija"} ${i + 1}`}>
               {i + 1}
             </button>
