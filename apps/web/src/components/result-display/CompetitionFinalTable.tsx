@@ -10,7 +10,9 @@ import { displayNoc } from "@shootermarkt/db/noc-list";
 import { useRowFlash } from "./useRowFlash";
 import { ShooterAvatar } from "./ShooterAvatar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { SheetGapLine, SheetInsights } from "./SheetInsights";
+import { SheetInsights } from "./SheetInsights";
+import { FinalRaceChart } from "./FinalRaceChart";
+import { gapsToLeader } from "@/lib/final-race";
 import { ResultShots } from "./ResultShots";
 import { SheetCells, SheetFrame, SheetPanelSlot, SheetPerson, SheetPersonDesktop, SheetSection, SheetStats } from "./ResultSheet";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
@@ -332,14 +334,6 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
     const si = sheetId == null ? -1 : sorted.findIndex((r) => r.id === sheetId);
     const sr = si >= 0 ? sorted[si] : null;
     const mark = sr ? remarkLabel(sr.remark, sr.remarkDetails, remarkCodes[si]) : null;
-    // Referenca za liniju razlike: pobednik, a pobedniku drugi — kumulativi su poravnati po koloni.
-    const gapRef = sr ? sorted.find((x) => x.id !== sr.id && x.finalRank === (sr.finalRank === 1 ? 2 : 1) && x.finalDetail) ?? null : null;
-    const cum = (row: FinalResultRow) => seriesCells(columns, row).map((c) => parseFloat(c.sub));
-    const gapPoints: number[] = [];
-    if (sr && gapRef) {
-      const a = cum(sr), b = cum(gapRef);
-      for (let i = 0; i < Math.min(a.length, b.length) && !Number.isNaN(a[i]) && !Number.isNaN(b[i]); i++) gapPoints.push(Math.round((a[i] - b[i]) * 10) / 10);
-    }
     const body = sr && (
       <SheetFrame profileHref={`/strelci/${sr.shooterId}`} en={en} headerSpace={44} header={<SheetPersonDesktop firstName={sr.firstName} lastName={sr.lastName} avatarUrl={sr.avatarUrl} birthYear={sr.birthYear} nationality={sr.nationality} clubDisplay={sr.clubDisplay} en={en} />}
                 onPrev={si > 0 ? () => setSheetId(sorted[si - 1].id) : undefined}
@@ -356,11 +350,6 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
                     <SheetCells cells={seriesCells(columns, sr).filter((c) => c.main).map((c) => ({ label: localizeSeriesLabel(c.header, locale), main: c.main, sub: c.sub || undefined, best: false }))} />
                   </SheetSection>
                 )}
-                {hasDetail && gapRef && gapPoints.length >= 3 && (
-                  <SheetSection title={en ? "Gap through the final" : "Razlika kroz finale"}>
-                    <SheetGapLine points={gapPoints} refName={gapRef.lastName} en={en} />
-                  </SheetSection>
-                )}
                 {sr.hasShots && sr.disciplineCode && (
                   <SheetSection><ResultShots resultId={sr.id} disciplineCode={sr.disciplineCode} decimals locale={en ? "en" : "sr"} initialStage="final" /></SheetSection>
                 )}
@@ -370,8 +359,15 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
     return { sr, body };
   })();
 
+  // Tok finala za sve strelce: zaostatak za vođstvom posle svakog koraka (kumulativi su poravnati po koloni).
+  const raceRows = hasDetail ? sorted.filter((r) => r.finalDetail) : [];
+  const raceGaps = gapsToLeader(raceRows.map((r) => ({ id: r.id, cumulative: seriesCells(columns, r).map((c) => (c.sub ? parseFloat(c.sub) : null)) })));
+  const raceSteps = columns.slice(0, raceGaps[0]?.gaps.length ?? 0).map((c) => shortSeriesLabel(localizeSeriesLabel(c.header, locale), locale));
+  const raceLines = raceRows.map((r, i) => ({ id: r.id, rank: r.finalRank, label: r.lastName, gaps: raceGaps[i].gaps }));
+
   return (
     <div className="flex items-start">
+    <div className="min-w-0 flex-1">
     <div ref={cardRef} className={`min-w-0 flex-1 rounded-xl border border-[var(--border)] ${panelOpen ? "overflow-x-auto" : "overflow-hidden"}`}>
       {hasDetail && (
         <div className="flex items-center justify-end px-3 py-2 border-b border-[var(--border)] bg-[var(--surface)] sm:hidden">
@@ -590,6 +586,15 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
       <BottomSheet open={sheet.sr != null && !desktop} onClose={() => setSheetId(null)} label={sheet.sr ? `${sheet.sr.firstName} ${sheet.sr.lastName}` : ""}>
         {sheet.body}
       </BottomSheet>
+    </div>
+    {raceSteps.length >= 3 && raceLines.length >= 2 && (
+      <section className="mt-4 rounded-xl border border-[var(--border)] p-3 sm:p-4">
+        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+          {en ? "Final race" : "Tok finala"} <span className="font-normal normal-case tracking-normal text-[var(--subtle)]">· {en ? "gap to the leader" : "zaostatak za vođstvom"}</span>
+        </h3>
+        <FinalRaceChart steps={raceSteps} lines={raceLines} highlightId={sheet.sr?.id ?? null} onSelect={setSheetId} en={en} />
+      </section>
+    )}
     </div>
     <SheetPanelSlot open={panelOpen && sheet.sr != null} label={sheet.sr ? `${sheet.sr.firstName} ${sheet.sr.lastName}` : ""} onClose={() => setSheetId(null)} en={en}>{sheet.body}</SheetPanelSlot>
     </div>

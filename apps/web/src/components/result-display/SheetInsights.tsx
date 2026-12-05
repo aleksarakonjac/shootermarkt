@@ -129,31 +129,3 @@ export function SheetInsights({ shooterId, code, resultId, total, en }: {
     </>
   );
 }
-
-/**
- * Razlika u zbiru posle svakog hica/serije u odnosu na referentnog strelca (pobednik, ili drugi ako je ovo pobednik).
- * Pokazuje gde je finale dobijeno ili izgubljeno — sirov kumulativ je skoro prava linija i ništa ne kaže.
- */
-export function SheetGapLine({ points, refName, en }: { points: number[]; refName: string; en: boolean }) {
-  if (points.length < 3) return null;
-  const W = 300, H = 88, PAD = 6;
-  const span = Math.max(0.5, ...points.map(Math.abs));
-  const x = (i: number) => PAD + (i / (points.length - 1)) * (W - 2 * PAD);
-  const y = (v: number) => H / 2 - (v / span) * (H / 2 - PAD);
-  const last = points[points.length - 1];
-  const desc = en
-    ? `Gap to ${refName} after each step, ending at ${signed(last)}`
-    : `Razlika prema ${refName} posle svakog koraka, na kraju ${signed(last)}`;
-  return (
-    <figure className="m-0">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-24 w-full" role="img" aria-label={desc} preserveAspectRatio="none">
-        <line x1={PAD} x2={W - PAD} y1={H / 2} y2={H / 2} stroke="var(--border-strong)" strokeDasharray="3 3" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        <polyline fill="none" stroke="var(--brand-primary)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" points={points.map((v, i) => `${x(i)},${y(v)}`).join(" ")} />
-      </svg>
-      <figcaption className="mt-1 flex items-baseline justify-between gap-3 text-sm text-[var(--muted)]">
-        <span>{en ? `vs ${refName}` : `prema: ${refName}`}</span>
-        <span className={`font-semibold tabular-nums text-[var(--ink)] ${MONO}`}>{signed(last)}</span>
-      </figcaption>
-    </figure>
-  );
-}
