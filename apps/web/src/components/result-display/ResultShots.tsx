@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Target } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Target } from "lucide-react";
 import type { Shot, ShotStage } from "@shootermarkt/db/schema";
 import { groupStats, targetSpecFor } from "@/lib/target";
 import { TargetPlot } from "./TargetPlot";
@@ -21,11 +21,24 @@ const BTN = "rounded px-2 py-0.5 text-xs font-semibold tabular-nums transition-c
 const btnClass = (on: boolean) => `${BTN} ${on ? "bg-[var(--ink)] text-[var(--bg)]" : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"}`;
 const TOGGLE = "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-[var(--muted)] ring-1 ring-[var(--border)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)]";
 
-/** Pomak srednje tačke pogotka od centra, npr. "0.4 mm levo · 1.2 mm gore". */
-function offsetText(x: number, y: number, en: boolean): string {
-  const part = (v: number, neg: string, pos: string) => (Math.abs(v) < 0.05 ? null : `${Math.abs(v).toFixed(1)} mm ${v < 0 ? neg : pos}`);
-  const parts = [part(x, en ? "left" : "levo", en ? "right" : "desno"), part(y, en ? "low" : "dole", en ? "high" : "gore")].filter(Boolean);
-  return parts.length ? parts.join(" · ") : en ? "centered" : "u centru";
+/** Pomak srednje tačke pogotka od centra: strelica (ikonica) + mm, npr. [←] 0.4 mm · [↑] 1.2 mm. */
+function Offset({ x, y, en }: { x: number; y: number; en: boolean }) {
+  const parts = [
+    Math.abs(x) >= 0.05 && { Icon: x < 0 ? ArrowLeft : ArrowRight, v: x, dir: x < 0 ? (en ? "left" : "levo") : (en ? "right" : "desno") },
+    Math.abs(y) >= 0.05 && { Icon: y < 0 ? ArrowDown : ArrowUp, v: y, dir: y < 0 ? (en ? "low" : "dole") : (en ? "high" : "gore") },
+  ].filter((p): p is NonNullable<typeof p & object> => Boolean(p));
+  if (!parts.length) return <>{en ? "centered" : "u centru"}</>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2">
+      {parts.map(({ Icon, v, dir }, i) => (
+        <span key={i} className="inline-flex items-center gap-1">
+          {i > 0 && <span className="mr-1 text-[var(--subtle)]" aria-hidden>·</span>}
+          <Icon size={14} strokeWidth={2.25} aria-label={dir} />
+          {Math.abs(v).toFixed(1)} mm
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /**
@@ -50,6 +63,9 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   const [stages, setStages] = useState<Stage[] | null>(null);
   const [stageSel, setStageSel] = useState<ShotStage | null>(null);
   const [series, setSeries] = useState<number | null>(null);
+  // Izabran pogodak u seriji (dugme) i pogodak pod kursorom na meti; hover ima prednost.
+  const [shotSel, setShotSel] = useState<number | null>(null);
+  const [hoverN, setHoverN] = useState<number | null>(null);
   const live = stages?.some((s) => s.live) ?? false;
 
   useEffect(() => {
@@ -98,37 +114,65 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   const seriesShown = series != null && groups.includes(series) ? series : null;
   const shown = seriesShown == null ? current.shots : current.shots.filter((s) => s.g === seriesShown);
   const stats = groupStats(shown);
+  const activeN = hoverN ?? (shotSel != null && shown.some((s) => s.n === shotSel) ? shotSel : null);
+  const active = activeN != null ? shown.find((s) => s.n === activeN) ?? null : null;
+  const scoreText = (s: Shot) => (decimals || current.stage === "final" ? s.s.toFixed(1) : String(s.w ?? Math.floor(s.s)));
+  const LABEL = "mb-1 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--muted)]";
 
   return (
     <div className="border-t border-[var(--border)] pt-3" onClick={(e) => e.stopPropagation()}>
-      <div className="mb-2 flex flex-wrap items-center gap-1">
-        {toggleButton}
-        {toggleButton && <span className="mx-1 h-4 w-px bg-[var(--border)]" aria-hidden />}
-        {withShots.length > 1 && withShots.map((s) => (
-          <button key={s.stage} type="button" className={btnClass(s === current)} aria-pressed={s === current}
-            onClick={() => { setStageSel(s.stage); setSeries(null); }}>
-            {STAGE_LABEL[s.stage][en ? "en" : "sr"]}
+      {(toggleButton || withShots.length > 1 || live) && (
+        <div className="mb-2 flex flex-wrap items-center gap-1">
+          {toggleButton}
+          {toggleButton && withShots.length > 1 && <span className="mx-1 h-4 w-px bg-[var(--border)]" aria-hidden />}
+          {withShots.length > 1 && withShots.map((s) => (
+            <button key={s.stage} type="button" className={btnClass(s === current)} aria-pressed={s === current}
+              onClick={() => { setStageSel(s.stage); setSeries(null); setShotSel(null); }}>
+              {STAGE_LABEL[s.stage][en ? "en" : "sr"]}
+            </button>
+          ))}
+          {live && <span className="ml-1 text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--brand-primary)]">live</span>}
+        </div>
+      )}
+      <div className="mb-2">
+        <div className={LABEL}>{en ? "Series" : "Serije"}</div>
+        <div className="flex flex-wrap items-center gap-1">
+          <button type="button" className={btnClass(seriesShown == null)} aria-pressed={seriesShown == null} onClick={() => { setSeries(null); setShotSel(null); }}>
+            {en ? "All" : "Ceo meč"}
           </button>
-        ))}
-        {withShots.length > 1 && <span className="mx-1 h-4 w-px bg-[var(--border)]" aria-hidden />}
-        <button type="button" className={btnClass(seriesShown == null)} aria-pressed={seriesShown == null} onClick={() => setSeries(null)}>
-          {en ? "All" : "Ceo meč"}
-        </button>
-        {groups.length > 1 && groups.map((g, i) => (
-          <button key={g} type="button" className={btnClass(seriesShown === g)} aria-pressed={seriesShown === g} onClick={() => setSeries(g)}
-            aria-label={`${en ? "Series" : "Serija"} ${i + 1}`}>
-            {i + 1}
-          </button>
-        ))}
-        {live && <span className="ml-1 text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--brand-primary)]">live</span>}
+          {groups.length > 1 && groups.map((g, i) => (
+            <button key={g} type="button" className={btnClass(seriesShown === g)} aria-pressed={seriesShown === g} onClick={() => { setSeries(g); setShotSel(null); }}
+              aria-label={`${en ? "Series" : "Serija"} ${i + 1}`}>
+              {i + 1}
+            </button>
+          ))}
+        </div>
       </div>
+      {seriesShown != null && (
+        <div className="mb-2">
+          <div className={LABEL}>{en ? "Shots" : "Pogoci"}</div>
+          <div className="flex flex-wrap items-center gap-1">
+            {shown.map((s) => (
+              <button key={s.n} type="button" className={`${btnClass(s.n === activeN)} font-[family-name:var(--font-jetbrains-mono)]`} aria-pressed={s.n === activeN}
+                aria-label={`${en ? "Shot" : "Pogodak"} ${s.n}: ${scoreText(s)}`} onClick={() => setShotSel(shotSel === s.n ? null : s.n)}>
+                {scoreText(s)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="flex flex-col gap-3">
-        <TargetPlot shots={shown} disciplineCode={disciplineCode} decimals={decimals || current.stage === "final"} showGroup fill={!toggle}
+        <TargetPlot shots={shown} disciplineCode={disciplineCode} decimals={decimals || current.stage === "final"} showGroup fill={!toggle} activeN={activeN} onHoverShot={setHoverN}
           label={`${en ? "Target" : "Meta"}: ${shown.filter((s) => s.x != null).length} ${en ? "shots" : "pogodaka"}`} />
+        {active && (
+          <p className={`-mt-1 text-sm text-[var(--muted)]`}>
+            {en ? "Shot" : "Pogodak"} {active.n}: <span className="font-semibold tabular-nums text-[var(--ink)] font-[family-name:var(--font-jetbrains-mono)]">{scoreText(active)}</span>
+          </p>
+        )}
         {stats && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-[var(--muted)]">
             <dt>{en ? "Group centre" : "Srednja tačka"}</dt>
-            <dd className="font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--ink)]">{offsetText(stats.mpi.x, stats.mpi.y, en)}</dd>
+            <dd className="font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--ink)]"><Offset x={stats.mpi.x} y={stats.mpi.y} en={en} /></dd>
             <dt>{en ? "Group size" : "Grupa"}</dt>
             <dd className="font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--ink)]">{stats.groupMm.toFixed(1)} mm</dd>
           </dl>

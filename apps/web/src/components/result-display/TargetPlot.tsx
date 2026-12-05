@@ -1,13 +1,13 @@
 "use client";
 
 import type { Shot } from "@shootermarkt/db/schema";
-import { groupStats, ringRadiusMm, targetSpecFor, viewRadiusMm } from "@/lib/target";
+import { groupStats, nearestShot, ringRadiusMm, targetSpecFor, viewRadiusMm } from "@/lib/target";
 
 const RINGS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 
 /** ISSF meta u mm koordinatama (centar 0,0); SIUS y raste nagore, SVG nadole → cy = -y. */
-export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false, fill = false, label }: {
+export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false, fill = false, label, activeN = null, onHoverShot }: {
   shots: Shot[];
   disciplineCode: string;
   decimals: boolean;
@@ -15,6 +15,10 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
   /** Preko cele širine roditelja (panel strelca), umesto najviše 18rem. */
   fill?: boolean;
   label?: string;
+  /** Izabrani pogodak (redni broj n): crta se kao poslednji, a stvarni poslednji kao ostali. */
+  activeN?: number | null;
+  /** Hover po meti: n pogotka čiji je centar ispod kursora (precizno, ~30% kalibra), ili null. */
+  onHoverShot?: (n: number | null) => void;
 }) {
   const spec = targetSpecFor(disciplineCode);
   if (!spec) return null;
@@ -30,9 +34,16 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
   return (
     <svg
       viewBox={`${-R - pad} ${-R - pad} ${2 * (R + pad)} ${2 * (R + pad)}`}
-      className={`target aspect-square w-full ${fill ? "" : "max-w-[18rem]"}`}
+      className={`target aspect-square w-full select-none ${fill ? "" : "max-w-[18rem]"}`}
       role="img"
       aria-label={label ?? `${pts.length} ${pts.length === 1 ? "pogodak" : "pogodaka"}`}
+      onMouseMove={onHoverShot && ((e) => {
+        const inv = e.currentTarget.getScreenCTM?.()?.inverse();
+        if (!inv) return;
+        const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(inv);
+        onHoverShot(nearestShot(pts, p.x, -p.y, spec.caliberMm * 0.3));
+      })}
+      onMouseLeave={onHoverShot && (() => onHoverShot(null))}
     >
       <circle r={R + pad} className="target__card" />
       <circle r={Math.min(black, R + pad)} className="target__black" />
@@ -54,9 +65,10 @@ export function TargetPlot({ shots, disciplineCode, decimals, showGroup = false,
       {spec.innerTenMm != null && (
         <circle r={spec.innerTenMm / 2} className="target__ring target__ring--on-black" strokeWidth={stroke} strokeDasharray={`${stroke * 4} ${stroke * 3}`} />
       )}
-      {pts.map((s, i) => {
-        // Stariji pogoci bleđi, skoriji jači; poslednji prikazani je pun brend crven (ostali svetlo sivi).
-        const latest = i === pts.length - 1;
+      {/* Izabrani pogodak se crta poslednji, iznad ostalih. */}
+      {[...pts.map((s, i) => [s, i] as const)].sort(([a], [b]) => Number(a.n === activeN) - Number(b.n === activeN)).map(([s, i]) => {
+        // Stariji pogoci bleđi, skoriji jači; poslednji (ili izabrani) je pun brend crven, ostali svetlo sivi.
+        const latest = activeN != null && pts.some((p) => p.n === activeN) ? s.n === activeN : i === pts.length - 1;
         const age = pts.length > 1 ? i / (pts.length - 1) : 1;
         return (
           <g key={s.n}>

@@ -46,6 +46,13 @@ describe("TargetPlot", () => {
     expect(nums[1].getAttribute("y")).toBe("-1");
   });
 
+  it("draws the chosen shot like the latest one, and the real latest like the rest", () => {
+    const { container } = render(<TargetPlot shots={[shot(1, 0, 0), shot(2, 1, 1), shot(3, 2, 2)]} disciplineCode="ARM" decimals activeN={1} />);
+    const latest = [...container.querySelectorAll("circle.target__hole--latest")];
+    expect(latest).toHaveLength(1);
+    expect(latest[0].getAttribute("cx")).toBe("0");
+  });
+
   it("labels each ring on all four sides", () => {
     const { container } = render(<TargetPlot shots={[shot(1, 0, 0)]} disciplineCode="ARM" decimals />);
     const eights = [...container.querySelectorAll("text.target__num")].filter((t) => t.textContent === "8");

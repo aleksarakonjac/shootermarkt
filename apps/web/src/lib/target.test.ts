@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Shot } from "@shootermarkt/db/schema";
-import { groupStats, ringRadiusMm, targetSpecFor, viewRadiusMm } from "./target";
+import { groupStats, nearestShot, ringRadiusMm, targetSpecFor, viewRadiusMm } from "./target";
 
 const airRifle = targetSpecFor("ARM")!;
 const airPistol = targetSpecFor("APW")!;
@@ -56,5 +56,16 @@ describe("groupStats", () => {
   it("needs two shots with coordinates", () => {
     expect(groupStats([shot(1, 1)])).toBeNull();
     expect(groupStats([shot(null, null), shot(null, null)])).toBeNull();
+  });
+});
+
+describe("nearestShot", () => {
+  const pts = [{ ...shot(0, 0), n: 1 }, { ...shot(1, 0), n: 2 }, { ...shot(5, 5), n: 3 }];
+  it("picks the hole whose centre is closest to the pointer", () => {
+    expect(nearestShot(pts, 0.6, 0, 1)).toBe(2);
+    expect(nearestShot(pts, 0.4, 0, 1)).toBe(1);
+  });
+  it("ignores the pointer unless it is near a hole's centre", () => {
+    expect(nearestShot(pts, 3, 3, 1)).toBeNull();
   });
 });

@@ -25,6 +25,17 @@ export function viewRadiusMm(s: TargetSpec, extentMm: number): number {
   return ringRadiusMm(s, 1);
 }
 
+/** Pogodak čiji je centar najbliži tački (mm, +y gore), ako je bliže od maxMm; za precizan hover kad su rupe nagurane. */
+export function nearestShot(shots: Shot[], x: number, y: number, maxMm: number): number | null {
+  let best: { n: number; d: number } | null = null;
+  for (const s of shots) {
+    if (s.x == null || s.y == null) continue;
+    const d = Math.hypot(s.x - x, s.y - y);
+    if (d <= maxMm && (!best || d < best.d)) best = { n: s.n, d };
+  }
+  return best?.n ?? null;
+}
+
 /** Srednja tačka pogotka i najveće rastojanje centar–centar; null za < 2 pogotka sa koordinatama. */
 export function groupStats(shots: Shot[]): { mpi: { x: number; y: number }; groupMm: number } | null {
   const pts = shots.filter((s): s is Shot & { x: number; y: number } => s.x != null && s.y != null);
