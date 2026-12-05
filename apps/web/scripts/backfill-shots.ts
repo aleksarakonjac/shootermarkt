@@ -40,7 +40,7 @@ async function main() {
     .where(competitionId ? eq(competitions.id, competitionId) : isNotNull(competitions.siusId))
     .orderBy(desc(competitions.date));
 
-  const total = { planned: 0, fetched: 0, empty: 0, skipped: 0, errors: 0 };
+  const total = { planned: 0, refsUpdated: 0, fetched: 0, empty: 0, skipped: 0, errors: 0 };
   for (const [i, c] of comps.entries()) {
     try {
       const r = await syncCompetitionShots(c.id, { force, dryRun, limit });

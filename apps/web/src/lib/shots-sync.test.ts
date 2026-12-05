@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SiusLiveData, SiusLiveResult } from "@shootermarkt/adapters/sius/public-adapter";
 import { matchEventName } from "@/lib/match-name";
-import { planShotTargets, runUntil, type ResultCandidate } from "./shots-sync";
+import { liveKey, planShotTargets, runUntil, type ResultCandidate } from "./shots-sync";
 
 const ref = (state = "Finished") => ({ eventId: "e", subEventId: "q", runningId: "run-1", shooterGroup: "Regulars", state });
 
@@ -20,7 +20,9 @@ const data = (over: Partial<SiusLiveData> = {}): SiusLiveData => ({ qual: [siusR
 
 describe("planShotTargets", () => {
   it("links a qualification row to the result of the same ISSF athlete", () => {
-    expect(planShotTargets(new Map([["ARW", data()]]), [candidate()])).toEqual([{ resultId: 10, stage: "qual", refs: [ref()] }]);
+    expect(planShotTargets(new Map([["ARW", data()]]), [candidate()])).toEqual([
+      { resultId: 10, stage: "qual", refs: [ref()], liveKey: liveKey(siusRow()), finished: true },
+    ]);
   });
 
   it("puts second-day shots on the second match, not the first", () => {
@@ -49,9 +51,9 @@ describe("planShotTargets", () => {
     expect(targets.map((t) => t.resultId)).toEqual([10]);
   });
 
-  it("waits for a sub-event to finish when asked to", () => {
+  it("marks a stage still being shot as not finished", () => {
     const live = data({ qual: [siusRow({ shotRefs: [ref("InCompetition")] })] });
-    expect(planShotTargets(new Map([["ARW", live]]), [candidate()], { onlyFinished: true })).toEqual([]);
+    expect(planShotTargets(new Map([["ARW", live]]), [candidate()]).map((t) => t.finished)).toEqual([false]);
   });
 
   it("ignores relay rows that carry no shot refs", () => {
@@ -63,8 +65,9 @@ describe("planShotTargets", () => {
     expect(targets.map((t) => t.stage).sort()).toEqual(["elim", "final"]);
   });
 
-  it("waits for every part of a split qualification", () => {
-    expect(planShotTargets(new Map([["SPW", data({ qualComplete: false })]]), [candidate({ disciplineCode: "SPW" })], { onlyFinished: true })).toEqual([]);
+  it("keeps a split qualification unfinished until every part is done", () => {
+    const targets = planShotTargets(new Map([["SPW", data({ qualComplete: false })]]), [candidate({ disciplineCode: "SPW" })]);
+    expect(targets.map((t) => t.finished)).toEqual([false]);
   });
 
   it("targets a U18 result once when SIUS publishes it under two codes", () => {
@@ -83,5 +86,13 @@ describe("runUntil", () => {
     await runUntil([1, 2, 3, 4, 5, 6], 2, deadline, async (n) => { started.push(n); await new Promise((r) => setTimeout(r, 20)); });
     expect(started.length).toBeLessThan(6);
     expect(started.length).toBeGreaterThan(0);
+  });
+});
+
+describe("liveKey", () => {
+  it("changes when a shot adds to the score, and stays put otherwise", () => {
+    const before = siusRow({ total: 312.4, series: [104.1, 104.2, 104.1] });
+    expect(liveKey(before)).toBe(liveKey(siusRow({ total: 312.4, series: [104.1, 104.2, 104.1] })));
+    expect(liveKey(before)).not.toBe(liveKey(siusRow({ total: 322.9, series: [104.1, 104.2, 104.1, 10.5] })));
   });
 });

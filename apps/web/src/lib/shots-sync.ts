@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
 import { competitionEvents, competitions, disciplines, results, resultShots, shooters, type ShotStage } from "@shootermarkt/db/schema";
 import { matchAthlete } from "@shootermarkt/db/name-match";
@@ -22,7 +22,23 @@ export interface ResultCandidate {
   previousFirstNames?: string[] | null;
 }
 
-export interface ShotTarget { resultId: number; stage: ShotStage; refs: ShotRef[] }
+export interface ShotTarget {
+  resultId: number;
+  stage: ShotStage;
+  refs: ShotRef[];
+  /** Otisak strelca sa rang liste — menja se sa svakim pogotkom koji live-fetch vidi. */
+  liveKey: string;
+  /** Sve pod-faze gotove (za kvalifikaciju i svi delovi) — pogoci se mogu povući konačno. */
+  finished: boolean;
+}
+
+/**
+ * Otisak strelca sa SIUS rang liste: zbir | serije | unutrašnje desetke.
+ * ponytail: promašaj (0) ga ne menja — taj pogodak se vidi tek sa sledećim ili na kraju faze.
+ */
+export function liveKey(r: SiusLiveResult): string {
+  return `${r.total}|${r.series.join(",")}|${r.inners ?? ""}`.slice(0, 120);
+}
 
 /**
  * SIUS podaci + rezultati takmičenja u bazi → koje pogotke povući i gde ih upisati.
@@ -32,7 +48,6 @@ export interface ShotTarget { resultId: number; stage: ShotStage; refs: ShotRef[
 export function planShotTargets(
   siusData: Map<string, SiusLiveData>,
   candidates: ResultCandidate[],
-  opts: { onlyFinished?: boolean } = {},
 ): ShotTarget[] {
   const out: ShotTarget[] = [];
   // Kao cron: rezultat čita prvi svoj SIUS kod koji postoji (U18 može biti i pod 10ARU18W i pod ARWJ).
@@ -46,19 +61,20 @@ export function planShotTargets(
     const matchPool = pool.map((c) => ({ ...c, id: c.shooterId }));
 
     const add = (r: SiusLiveResult, stage: ShotStage) => {
-      const refs = (r.shotRefs ?? []).filter((ref) => !opts.onlyFinished || ref.state === "Finished");
-      if (refs.length === 0 || refs.length !== (r.shotRefs ?? []).length) return;
+      const refs = r.shotRefs ?? [];
+      if (refs.length === 0) return;
       const m = matchAthlete(r.siusAthleteId, r.firstName, r.lastName, r.nation, matchPool);
       if (m.kind !== "exact") return;
       // Imenjak u istoj listi: ako bi i bez izabranog strelca bilo exact poklapanje, ne znamo čiji su pogoci.
       if (matchAthlete(r.siusAthleteId, r.firstName, r.lastName, r.nation, matchPool.filter((c) => c.id !== m.id)).kind === "exact") return;
       const hits = pool.filter((c) => c.shooterId === m.id);
       if (hits.length !== 1) return;
-      out.push({ resultId: hits[0].resultId, stage, refs });
+      // Podeljena kvalifikacija (25 m precizna + brza): nije gotova dok svi delovi nisu gotovi.
+      const finished = refs.every((ref) => ref.state === "Finished") && (stage !== "qual" || data.qualComplete !== false);
+      out.push({ resultId: hits[0].resultId, stage, refs, liveKey: liveKey(r), finished });
     };
 
-    // Podeljena kvalifikacija (25 m precizna + brza): bez pogodaka dok svi delovi nisu gotovi.
-    if (!opts.onlyFinished || data.qualComplete !== false) for (const r of data.qual) add(r, "qual");
+    for (const r of data.qual) add(r, "qual");
     for (const round of data.elim) for (const r of round.results) add(r, "elim");
     for (const r of data.final) add(r, "final");
   }
@@ -95,50 +111,71 @@ export async function runUntil<T>(items: T[], concurrency: number, deadlineAt: n
   }));
 }
 
-export interface ShotSyncResult { planned: number; fetched: number; empty: number; skipped: number; errors: number }
+export interface ShotSyncResult { planned: number; refsUpdated: number; fetched: number; empty: number; skipped: number; errors: number }
+
+/** Povuci pogotke sa SIUS-a za sve refove jednog rezultata i spoji ih (precizna + brza, bez duplikata). */
+export async function fetchShotsForRefs(siusId: string, refs: ShotRef[]) {
+  return mergeShotGroups(await Promise.all(refs.map((ref) => fetchSiusShots(siusId, ref))));
+}
 
 /**
- * Povlači SIUS pogotke za rezultate takmičenja i upisuje ih u result_shots.
- * Preskače rezultate koji već imaju red za tu fazu (osim uz force), radi najviše `limit` po pozivu —
- * sledeći poziv nastavlja. Prazan odgovor se upisuje kao [] da se ne pokušava stalno.
+ * Za rezultate takmičenja:
+ * 1. upisuje refs + live_key (otisak sa rang liste) gde su se promenili — bez SIUS poziva; route ih
+ *    koristi da live pogotke povuče tek kad neko otvori strelca;
+ * 2. za završene faze koje još nisu `complete` povlači pogotke i označava ih gotovim — najviše
+ *    `limit` po pozivu i u okviru `budgetMs`, sledeći poziv nastavlja. Prazan odgovor je takođe gotov.
  */
 export async function syncCompetitionShots(
   competitionId: number,
-  opts: { siusData?: Map<string, SiusLiveData>; limit?: number; force?: boolean; onlyFinished?: boolean; dryRun?: boolean; /** Ukupan budžet u ms; posle njega se ne počinju novi strelci. */ budgetMs?: number } = {},
+  opts: { siusData?: Map<string, SiusLiveData>; limit?: number; force?: boolean; dryRun?: boolean; /** Ukupan budžet u ms; posle njega se ne počinju novi strelci. */ budgetMs?: number } = {},
 ): Promise<ShotSyncResult> {
-  const stats: ShotSyncResult = { planned: 0, fetched: 0, empty: 0, skipped: 0, errors: 0 };
+  const stats: ShotSyncResult = { planned: 0, refsUpdated: 0, fetched: 0, empty: 0, skipped: 0, errors: 0 };
   const deadlineAt = opts.budgetMs != null ? Date.now() + opts.budgetMs : Infinity;
   const [comp] = await db.select({ siusId: competitions.siusId }).from(competitions).where(eq(competitions.id, competitionId));
   if (!comp?.siusId) return stats;
+  const siusId = comp.siusId;
 
   const candidates = await loadCandidates(competitionId);
   if (candidates.length === 0) return stats;
 
   const siusData = opts.siusData ?? await fetchLiveSiusResults(
-    comp.siusId,
+    siusId,
     [...new Set(candidates.flatMap((c) => siusEventCodes(c.disciplineCode, c.category)))],
   );
 
-  let targets = planShotTargets(siusData, candidates, { onlyFinished: opts.onlyFinished });
+  const targets = planShotTargets(siusData, candidates);
   stats.planned = targets.length;
-  if (!opts.force && targets.length > 0) {
-    const have = await db
-      .select({ resultId: resultShots.resultId, stage: resultShots.stage })
-      .from(resultShots)
-      .where(inArray(resultShots.resultId, [...new Set(targets.map((t) => t.resultId))]));
-    const done = new Set(have.map((h) => `${h.resultId}|${h.stage}`));
-    targets = targets.filter((t) => !done.has(`${t.resultId}|${t.stage}`));
-  }
-  stats.skipped = stats.planned - targets.length;
-  if (opts.limit !== undefined) targets = targets.slice(0, opts.limit);
+  if (targets.length === 0) return stats;
+
+  const have = await db
+    .select({ resultId: resultShots.resultId, stage: resultShots.stage, liveKey: resultShots.liveKey, complete: resultShots.complete })
+    .from(resultShots)
+    .where(inArray(resultShots.resultId, [...new Set(targets.map((t) => t.resultId))]));
+  const existing = new Map(have.map((h) => [`${h.resultId}|${h.stage}`, h]));
+  const keyOf = (t: ShotTarget) => `${t.resultId}|${t.stage}`;
+
+  const changed = targets.filter((t) => existing.get(keyOf(t))?.liveKey !== t.liveKey);
+  let toFetch = targets.filter((t) => t.finished && (opts.force || !existing.get(keyOf(t))?.complete));
+  stats.skipped = targets.filter((t) => existing.get(keyOf(t))?.complete && !opts.force).length;
+  stats.refsUpdated = changed.length;
+  if (opts.limit !== undefined) toFetch = toFetch.slice(0, opts.limit);
   if (opts.dryRun) return stats;
 
-  await runUntil(targets, 4, deadlineAt, async (t) => {
+  if (changed.length > 0) {
+    await db.insert(resultShots)
+      .values(changed.map((t) => ({ resultId: t.resultId, stage: t.stage, shots: [], refs: t.refs, liveKey: t.liveKey })))
+      .onConflictDoUpdate({
+        target: [resultShots.resultId, resultShots.stage],
+        set: { refs: sql`excluded.refs`, liveKey: sql`excluded.live_key` },
+      });
+  }
+
+  await runUntil(toFetch, 4, deadlineAt, async (t) => {
     try {
-      const shots = mergeShotGroups(await Promise.all(t.refs.map((ref) => fetchSiusShots(comp.siusId!, ref))));
-      await db.insert(resultShots)
-        .values({ resultId: t.resultId, stage: t.stage, shots })
-        .onConflictDoUpdate({ target: [resultShots.resultId, resultShots.stage], set: { shots, fetchedAt: new Date() } });
+      const shots = await fetchShotsForRefs(siusId, t.refs);
+      await db.update(resultShots)
+        .set({ shots, shotsKey: t.liveKey, complete: true, fetchedAt: new Date() })
+        .where(and(eq(resultShots.resultId, t.resultId), eq(resultShots.stage, t.stage)));
       if (shots.length) stats.fetched++;
       else stats.empty++;
     } catch (e) {

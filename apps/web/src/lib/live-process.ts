@@ -172,12 +172,13 @@ export async function processCompetition(
       }
     }
 
-    // Pogoci završenih faza, iz već povučenih SIUS podataka — posle odgovora (after), sa budžetom, da spor
-    // shotgroups endpoint nikad ne zadrži upis rezultata. Zakazuje se pre ranog izlaska za nepromenjen snapshot,
-    // pa se dopunjava i kad se rezultati više ne menjaju; novi rezultati dobijaju pogotke u sledećem krugu.
+    // Pogoci (posle odgovora, sa budžetom — spor shotgroups nikad ne zadržava upis rezultata):
+    // dok faza traje samo refs + otisak sa rang liste (bez SIUS poziva; live pogotke route povlači kad neko
+    // otvori strelca), a za završene faze povlači sve i označava ih gotovim. Zakazuje se pre ranog izlaska
+    // za nepromenjen snapshot, pa dopunjava i posle kraja meča; novi rezultati dolaze u sledećem krugu.
     if (!relayUnits && siusId && siusData.size > 0) {
       const shotsData = siusData;
-      after(() => syncCompetitionShots(competitionId, { siusData: shotsData, limit: 20, onlyFinished: true, budgetMs: 10_000 })
+      after(() => syncCompetitionShots(competitionId, { siusData: shotsData, limit: 20, budgetMs: 10_000 })
         .catch((e) => console.error("[cron] shots sync failed:", e)));
     }
 
