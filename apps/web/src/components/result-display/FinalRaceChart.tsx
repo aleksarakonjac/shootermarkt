@@ -131,12 +131,12 @@ export function FinalRaceChart({ steps, stepTitles, lines, highlightId, onSelect
             </div>
           );
         })()}
-        <span className={`pointer-events-none absolute right-1 top-0 text-[0.65rem] text-[var(--subtle)] ${MONO}`}>0.0</span>
-        <span className={`pointer-events-none absolute bottom-0 right-1 text-[0.65rem] text-[var(--subtle)] ${MONO}`}>{fmtGap(-span)}</span>
+        <span className={`pointer-events-none absolute right-1 top-0 text-xs font-medium text-[var(--muted)] ${MONO}`}>0.0</span>
+        <span className={`pointer-events-none absolute bottom-0 right-1 text-xs font-medium text-[var(--muted)] ${MONO}`}>{fmtGap(-span)}</span>
       </div>
-      <div className="relative mt-1 h-4" aria-hidden>
+      <div className="relative mt-1.5 h-5" aria-hidden>
         {steps.map((s, i) => (i % labelEvery === 0 || i === n - 1) && (
-          <span key={i} className={`absolute -translate-x-1/2 text-[0.65rem] text-[var(--subtle)] ${MONO}`} style={{ left: `${xPct(i) * 100}%` }}>{s}</span>
+          <span key={i} className={`absolute -translate-x-1/2 text-xs font-medium text-[var(--muted)] ${MONO}`} style={{ left: `${xPct(i) * 100}%` }}>{s}</span>
         ))}
       </div>
       <figcaption className="mt-3 flex flex-wrap gap-1">
