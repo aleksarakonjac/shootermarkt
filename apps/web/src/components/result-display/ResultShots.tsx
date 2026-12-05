@@ -17,7 +17,7 @@ const STAGE_LABEL: Record<ShotStage, { sr: string; en: string }> = {
 /** Dok faza traje, meta se osvežava; route pita SIUS samo kad rang lista pokaže nov pogodak. */
 const LIVE_REFRESH_MS = 30_000;
 
-const BTN = "rounded px-2 py-0.5 text-xs font-semibold tabular-nums transition-colors";
+const BTN = "rounded-md px-2.5 py-1 text-sm font-semibold tabular-nums transition-colors";
 const btnClass = (on: boolean) => `${BTN} ${on ? "bg-[var(--ink)] text-[var(--bg)]" : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"}`;
 const TOGGLE = "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-[var(--muted)] ring-1 ring-[var(--border)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)]";
 
