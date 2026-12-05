@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { syncCompetitionShots } from "@/lib/shots-sync";
 import { CommitValidationError, commitImportReview } from "@/lib/import-commit";
 import type { CommitPayload } from "@shootermarkt/db/pdf-import-types";
 import { requireAdmin } from "@/lib/admin-auth";
@@ -9,7 +10,13 @@ async function handlePOST(req: NextRequest) {
   if (denied) return denied;
 
   try {
-    return NextResponse.json(await commitImportReview((await req.json()) as CommitPayload));
+    const payload = (await req.json()) as CommitPayload;
+    const result = await commitImportReview(payload);
+    // SIUS pogoci posle odgovora; greška ne sme da obori import. Ostatak preko limita dopunjava cron/backfill.
+    if (payload.source === "sius_import" && result.competitionId) {
+      after(() => syncCompetitionShots(result.competitionId, { limit: 40 }).then((r) => console.log("[shots] import sync", r)).catch((e) => console.error("[shots] import sync failed", e)));
+    }
+    return NextResponse.json(result);
   } catch (error) {
     if (error instanceof CommitValidationError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
