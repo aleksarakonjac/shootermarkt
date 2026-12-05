@@ -1,5 +1,6 @@
 import {
   pgTable,
+  primaryKey,
   serial,
   varchar,
   text,
@@ -612,6 +613,24 @@ export const results = pgTable(
       t.category
     ).nullsNotDistinct(),
   ]
+);
+
+// ── Result Shots ─────────────────────────────────────────────────────────────
+// Pojedinačni pogoci sa SIUS javnog API-ja, jedan red po rezultatu i fazi. Odvojeno od `results`
+// da rang/forma upiti ne vuku koordinate. Prazan niz = SIUS nije vratio pogotke (ne pokušavaj ponovo bez force).
+export type ShotStage = "qual" | "final" | "elim";
+/** n redni broj, g grupa/serija (od 0), s decimalni skor, w ceo prsten, i inner ten, x/y mm od centra (+y gore), t UTC. */
+export type Shot = { n: number; g: number; s: number; w: number | null; i: boolean; x: number | null; y: number | null; t: string | null };
+
+export const resultShots = pgTable(
+  "result_shots",
+  {
+    resultId: integer("result_id").notNull().references(() => results.id, { onDelete: "cascade" }),
+    stage: varchar("stage", { length: 10 }).$type<ShotStage>().notNull(),
+    shots: jsonb("shots").$type<Shot[]>().notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.resultId, t.stage] })]
 );
 
 // ── Competition Awards ───────────────────────────────────────────────────────
