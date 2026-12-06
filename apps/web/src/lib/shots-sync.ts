@@ -3,6 +3,7 @@ import { db } from "@shootermarkt/db";
 import { competitionEvents, competitions, disciplines, results, resultShots, shooters, type ShotStage } from "@shootermarkt/db/schema";
 import { matchAthlete } from "@shootermarkt/db/name-match";
 import { fetchLiveSiusResults, parseSiusMatchKey, type SiusLiveData, type SiusLiveResult } from "@shootermarkt/adapters/sius/public-adapter";
+import { purgeShotsCache } from "@/lib/shots-cache";
 import { fetchSiusShots, mergeShotGroups, type ShotRef } from "@shootermarkt/adapters/sius/shots";
 import { matchEventName } from "@/lib/match-name";
 import { siusEventCodes } from "@/lib/sius-event-code";
@@ -111,7 +112,21 @@ export async function runUntil<T>(items: T[], concurrency: number, deadlineAt: n
   }));
 }
 
-export interface ShotSyncResult { planned: number; refsUpdated: number; fetched: number; empty: number; skipped: number; errors: number }
+/**
+ * Faze za povlačenje pogodaka: završene a još ne `complete`, i `complete` čiji se otisak sa rang liste promenio
+ * (SIUS ispravka posle kraja). `force` povlači sve završene.
+ */
+export function stagesToFetch<T extends Pick<ShotTarget, "resultId" | "stage" | "finished" | "liveKey">>(
+  targets: T[], existing: Map<string, { liveKey: string | null; complete: boolean }>, force: boolean,
+): T[] {
+  return targets.filter((t) => {
+    if (!t.finished) return false;
+    const row = existing.get(`${t.resultId}|${t.stage}`);
+    return force || !row?.complete || row.liveKey !== t.liveKey;
+  });
+}
+
+export interface ShotSyncResult { planned: number; refsUpdated: number; fetched: number; empty: number; skipped: number; errors: number; /** Keš obrisan na CDN-u (false van Vercel-a). */ purged?: boolean }
 
 /** Povuci pogotke sa SIUS-a za sve refove jednog rezultata i spoji ih (precizna + brza, bez duplikata). */
 export async function fetchShotsForRefs(siusId: string, refs: ShotRef[]) {
@@ -155,8 +170,8 @@ export async function syncCompetitionShots(
   const keyOf = (t: ShotTarget) => `${t.resultId}|${t.stage}`;
 
   const changed = targets.filter((t) => existing.get(keyOf(t))?.liveKey !== t.liveKey);
-  let toFetch = targets.filter((t) => t.finished && (opts.force || !existing.get(keyOf(t))?.complete));
-  stats.skipped = targets.filter((t) => existing.get(keyOf(t))?.complete && !opts.force).length;
+  let toFetch = stagesToFetch(targets, existing, !!opts.force);
+  stats.skipped = targets.filter((t) => t.finished).length - toFetch.length;
   stats.refsUpdated = changed.length;
   if (opts.limit !== undefined) toFetch = toFetch.slice(0, opts.limit);
   if (opts.dryRun) return stats;
@@ -183,5 +198,7 @@ export async function syncCompetitionShots(
       console.error(`[shots] result ${t.resultId}/${t.stage}:`, e);
     }
   });
+  // Upisani pogoci → keširani odgovori ovog takmičenja (CDN, godinu dana) se brišu.
+  if (stats.fetched + stats.empty > 0) stats.purged = await purgeShotsCache(competitionId).catch((e) => { console.error("[shots] purge failed", e); return false; });
   return stats;
 }

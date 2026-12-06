@@ -46,6 +46,8 @@ async function main() {
       const r = await syncCompetitionShots(c.id, { force, dryRun, limit });
       for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += r[k];
       console.log(`[${i + 1}/${comps.length}] #${c.id} ${c.date} ${c.name}: planned ${r.planned}, fetched ${r.fetched}, empty ${r.empty}, skipped ${r.skipped}, errors ${r.errors}`);
+      // Skripta nije Vercel funkcija: keširani odgovori ovog takmičenja se ne brišu sami.
+      if (r.fetched + r.empty > 0 && !r.purged) console.log(`    CDN keš: vercel cache dangerously-delete --tag shots-comp-${c.id}`);
     } catch (e) {
       total.errors++;
       console.error(`[${i + 1}/${comps.length}] #${c.id} ${c.name}: ${e instanceof Error ? e.message : e}`);

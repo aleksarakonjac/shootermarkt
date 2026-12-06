@@ -16,12 +16,12 @@ export interface ResultShotsStage { stage: ShotStage; shots: Shot[]; /** Faza jo
  * Pogoci jednog rezultata po fazi. Završene faze iz baze; faza u toku se povlači sa SIUS-a samo kad
  * se otisak promenio od poslednjeg povlačenja, i rezultat se upisuje da ga sledeći gledaoci čitaju iz baze.
  */
-export async function loadResultShots(resultId: number): Promise<ResultShotsStage[]> {
+export async function loadResultShots(resultId: number): Promise<{ competitionId: number | null; stages: ResultShotsStage[] }> {
   const rows = await db
     .select({
       stage: resultShots.stage, shots: resultShots.shots, refs: resultShots.refs,
       liveKey: resultShots.liveKey, shotsKey: resultShots.shotsKey, complete: resultShots.complete,
-      siusId: competitions.siusId,
+      siusId: competitions.siusId, competitionId: competitions.id,
     })
     .from(resultShots)
     .innerJoin(results, eq(results.id, resultShots.resultId))
@@ -44,7 +44,10 @@ export async function loadResultShots(resultId: number): Promise<ResultShotsStag
     return { stage: row.stage, shots, live: !row.complete };
   }));
 
-  return stages
-    .filter((s) => s.shots.length > 0 || s.live)
-    .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage));
+  return {
+    competitionId: rows[0]?.competitionId ?? null,
+    stages: stages
+      .filter((s) => s.shots.length > 0 || s.live)
+      .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage)),
+  };
 }

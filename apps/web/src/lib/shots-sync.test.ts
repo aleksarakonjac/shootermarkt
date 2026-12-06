@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SiusLiveData, SiusLiveResult } from "@shootermarkt/adapters/sius/public-adapter";
 import { matchEventName } from "@/lib/match-name";
-import { liveKey, planShotTargets, runUntil, type ResultCandidate } from "./shots-sync";
+import { liveKey, planShotTargets, runUntil, stagesToFetch, type ResultCandidate } from "./shots-sync";
 
 const ref = (state = "Finished") => ({ eventId: "e", subEventId: "q", runningId: "run-1", shooterGroup: "Regulars", state });
 
@@ -94,5 +94,20 @@ describe("liveKey", () => {
     const before = siusRow({ total: 312.4, series: [104.1, 104.2, 104.1] });
     expect(liveKey(before)).toBe(liveKey(siusRow({ total: 312.4, series: [104.1, 104.2, 104.1] })));
     expect(liveKey(before)).not.toBe(liveKey(siusRow({ total: 322.9, series: [104.1, 104.2, 104.1, 10.5] })));
+  });
+});
+
+describe("stagesToFetch", () => {
+  const t = (over: Partial<{ resultId: number; stage: "qual" | "final"; finished: boolean; liveKey: string }> = {}) =>
+    ({ resultId: 1, stage: "qual" as const, finished: true, liveKey: "630|105|", refs: [], ...over });
+
+  it("fetches finished stages that are not complete yet, and skips complete ones", () => {
+    const have = new Map([["2|qual", { liveKey: "630|105|", complete: true }]]);
+    expect(stagesToFetch([t(), t({ resultId: 2 }), t({ resultId: 3, finished: false })], have, false).map((x) => x.resultId)).toEqual([1]);
+  });
+
+  it("fetches a complete stage again when SIUS corrected it after the end", () => {
+    const have = new Map([["1|qual", { liveKey: "629|105|", complete: true }]]);
+    expect(stagesToFetch([t()], have, false)).toHaveLength(1);
   });
 });
