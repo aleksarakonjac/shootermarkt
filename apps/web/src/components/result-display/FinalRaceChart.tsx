@@ -160,7 +160,7 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
             </div>
           );
         })()}
-        <span className={`pointer-events-none absolute right-1 top-0 text-xs font-medium text-[var(--muted)] ${MONO}`}>0.0</span>
+        <span className={`pointer-events-none absolute right-1 top-0 hidden text-xs sm:inline font-medium text-[var(--muted)] ${MONO}`}>0.0</span>
         <span className={`pointer-events-none absolute bottom-0 right-1 text-xs font-medium text-[var(--muted)] ${MONO}`}>{fmtGap(-span)}</span>
       </div>
       <div className="relative mt-1.5 h-5" aria-hidden>
