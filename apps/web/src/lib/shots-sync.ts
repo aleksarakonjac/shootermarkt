@@ -185,12 +185,14 @@ export async function syncCompetitionShots(
       });
   }
 
+  const written: number[] = [];
   await runUntil(toFetch, 4, deadlineAt, async (t) => {
     try {
       const shots = await fetchShotsForRefs(siusId, t.refs);
       await db.update(resultShots)
         .set({ shots, shotsKey: t.liveKey, complete: true, fetchedAt: new Date() })
         .where(and(eq(resultShots.resultId, t.resultId), eq(resultShots.stage, t.stage)));
+      written.push(t.resultId);
       if (shots.length) stats.fetched++;
       else stats.empty++;
     } catch (e) {
@@ -198,7 +200,7 @@ export async function syncCompetitionShots(
       console.error(`[shots] result ${t.resultId}/${t.stage}:`, e);
     }
   });
-  // Upisani pogoci → keširani odgovori ovog takmičenja (CDN, godinu dana) se brišu.
-  if (stats.fetched + stats.empty > 0) stats.purged = await purgeShotsCache(competitionId).catch((e) => { console.error("[shots] purge failed", e); return false; });
+  // Upisani pogoci → brišu se keširani odgovori (CDN, godinu dana) samo tih rezultata.
+  if (written.length) stats.purged = await purgeShotsCache(written).catch((e) => { console.error("[shots] purge failed", e); return false; });
   return stats;
 }
