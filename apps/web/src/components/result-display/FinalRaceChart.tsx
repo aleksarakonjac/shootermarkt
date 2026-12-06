@@ -99,7 +99,7 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
 
   return (
     <figure className="m-0" onMouseLeave={clear}>
-      <div ref={boxRef} className="relative h-52">
+      <div ref={boxRef} className="relative -mx-2.5 h-52 sm:mx-0">
         <svg viewBox={`0 0 ${W} ${H}`} className={`block h-full w-full ${!phone && onSelect && dot ? "cursor-pointer" : ""}`} role="img"
           style={phone ? { touchAction: "pan-y" } : undefined}
           {...(phone
@@ -163,7 +163,7 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
         <span className={`pointer-events-none absolute right-1 top-0 hidden text-xs sm:inline font-medium text-[var(--muted)] ${MONO}`}>0.0</span>
         <span className={`pointer-events-none absolute bottom-0 right-1 text-xs font-medium text-[var(--muted)] ${MONO}`}>{fmtGap(-span)}</span>
       </div>
-      <div className="relative mt-1.5 h-5" aria-hidden>
+      <div className="relative -mx-2.5 mt-1.5 h-5 sm:mx-0" aria-hidden>
         {axisLabels.map((s, i) => (i % labelEvery === 0 || i === n - 1) && (
           <span key={i} className={`absolute -translate-x-1/2 whitespace-nowrap text-xs font-medium ${phone && i === readI ? "text-[var(--ink)]" : "text-[var(--muted)]"} ${MONO}`} style={{ left: `${xPct(i) * 100}%` }}>{s}</span>
         ))}
@@ -175,16 +175,23 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
         return (
           <div role="status" aria-live="polite" className="mt-3 rounded-lg bg-[var(--surface-2)] px-3 py-2.5">
             <p className="mb-1.5 text-xs font-semibold text-[var(--ink)]">{(stepTitles ?? steps)[readI]}</p>
+            <div aria-hidden className={`grid grid-cols-[1.25rem_0.5rem_1fr_2.5rem_3.25rem_3.25rem] gap-x-1.5 px-1 pb-0.5 text-[0.65rem] text-[var(--subtle)] ${MONO}`}>
+              <span /><span /><span />
+              <span className="text-right">{en ? "Ser." : "Ser."}</span>
+              <span className="text-right">Σ</span>
+              <span className="text-right">{en ? "Gap" : "Zaost."}</span>
+            </div>
             <ol className={`grid gap-y-0.5 text-xs tabular-nums ${MONO}`}>
               {rows.map((l, k) => {
                 const g = l.gaps[readI];
                 const dim = g == null || (focus != null && l.id !== focus);
                 return (
-                  <li key={l.id} data-race-row={l.id} className={`grid grid-cols-[1.25rem_0.5rem_1fr_auto_4rem] items-center gap-x-1.5 rounded px-1 py-0.5 ${l.id === focus ? "bg-[var(--bg)] font-semibold text-[var(--ink)]" : dim ? "text-[var(--subtle)]" : "text-[var(--muted)]"}`}>
+                  <li key={l.id} data-race-row={l.id} className={`grid grid-cols-[1.25rem_0.5rem_1fr_2.5rem_3.25rem_3.25rem] items-center gap-x-1.5 rounded px-1 py-0.5 ${l.id === focus ? "bg-[var(--bg)] font-semibold text-[var(--ink)]" : dim ? "text-[var(--subtle)]" : "text-[var(--muted)]"}`}>
                     <span className="text-right">{g == null ? "" : `${k + 1}.`}</span>
                     <span className="h-2 w-2 rounded-full" style={{ background: l.color, opacity: dim ? 0.4 : 1 }} aria-hidden />
                     <span className={`truncate font-[family-name:var(--font-sans)] ${dim ? "" : "text-[var(--ink)]"}`}>{l.label}</span>
-                    <span>{g == null ? "" : l.cells?.[readI]?.main ?? ""}</span>
+                    <span className="text-right">{g == null ? "" : l.cells?.[readI]?.main ?? ""}</span>
+                    <span className="text-right">{g == null ? "" : l.cells?.[readI]?.sub ?? ""}</span>
                     <span className="text-right">{g == null ? (en ? "out" : "ispao") : g === 0 ? (en ? "leader" : "vodeći") : fmtGap(g)}</span>
                   </li>
                 );

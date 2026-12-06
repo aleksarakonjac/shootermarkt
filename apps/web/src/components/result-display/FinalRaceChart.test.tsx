@@ -84,6 +84,8 @@ describe("FinalRaceChart", () => {
       expect(card.querySelector('[data-race-row="3"]')!.textContent).toContain("ispao");
       expect(card.textContent).toContain("vodeći");
       expect(card.textContent).toContain("−1.5");
+      // Kumulativ u toj koloni (RAKONJAC posle trećeg koraka).
+      expect(card.querySelector('[data-race-row="2"]')!.textContent).toContain("125.6");
     });
 
     it("moves the card to the step under the finger", () => {
