@@ -53,7 +53,7 @@ export function planShotTargets(
   const out: ShotTarget[] = [];
   // Kao cron: rezultat čita prvi svoj SIUS kod koji postoji (U18 može biti i pod 10ARU18W i pod ARWJ).
   const present = new Set([...siusData.keys()].map((k) => parseSiusMatchKey(k).eventCode));
-  const codeFor = (c: ResultCandidate) => siusEventCodes(c.disciplineCode, c.category).find((code) => present.has(code));
+  const codeFor = (c: ResultCandidate) => shotEventCodes(c.disciplineCode, c.category).find((code) => present.has(code));
   for (const [key, data] of siusData) {
     const { eventCode, match } = parseSiusMatchKey(key);
     const eventName = (data.matchCount ?? 1) > 1 && data.date ? matchEventName(match, data.date) : null;
@@ -61,25 +61,48 @@ export function planShotTargets(
     if (pool.length === 0) continue;
     const matchPool = pool.map((c) => ({ ...c, id: c.shooterId }));
 
+    const taken = new Set<string>();
+    // Pogoci idu strelcu iz baze; država je samo provera, pa se, kad SIUS navodi drugu (promena reprezentacije),
+    // traži i bez nje — ali samo kad je ime jedinstveno u listi (imenjak iz druge države bi bio "exact" bez nje).
+    const exactIn = (r: SiusLiveResult, list: typeof matchPool) => {
+      for (const noc of [r.nation, null]) {
+        const m = matchAthlete(r.siusAthleteId, r.firstName, r.lastName, noc, list);
+        if (m.kind === "exact") return { m, noc };
+      }
+      return null;
+    };
     const add = (r: SiusLiveResult, stage: ShotStage) => {
       const refs = r.shotRefs ?? [];
       if (refs.length === 0) return;
-      const m = matchAthlete(r.siusAthleteId, r.firstName, r.lastName, r.nation, matchPool);
-      if (m.kind !== "exact") return;
+      const found = exactIn(r, matchPool);
+      if (!found) return;
+      const { m, noc } = found;
       // Imenjak u istoj listi: ako bi i bez izabranog strelca bilo exact poklapanje, ne znamo čiji su pogoci.
-      if (matchAthlete(r.siusAthleteId, r.firstName, r.lastName, r.nation, matchPool.filter((c) => c.id !== m.id)).kind === "exact") return;
+      if (matchAthlete(r.siusAthleteId, r.firstName, r.lastName, noc, matchPool.filter((c) => c.id !== m.id)).kind === "exact") return;
       const hits = pool.filter((c) => c.shooterId === m.id);
       if (hits.length !== 1) return;
+      // SIUS ume da navede strelca i rangiranog i bez ranga (DNS kopija): prvi (rangirani) dobija pogotke.
+      const key = `${hits[0].resultId}|${stage}`;
+      if (taken.has(key)) return;
+      taken.add(key);
       // Podeljena kvalifikacija (25 m precizna + brza): nije gotova dok svi delovi nisu gotovi.
       const finished = refs.every((ref) => ref.state === "Finished") && (stage !== "qual" || data.qualComplete !== false);
       out.push({ resultId: hits[0].resultId, stage, refs, liveKey: liveKey(r), finished });
     };
 
-    for (const r of data.qual) add(r, "qual");
+    const rankedFirst = (rows: SiusLiveResult[]) => [...rows].sort((a, b) => Number(a.rank == null) - Number(b.rank == null));
+    for (const r of rankedFirst(data.qual)) add(r, "qual");
     for (const round of data.elim) for (const r of round.results) add(r, "elim");
-    for (const r of data.final) add(r, "final");
+    for (const r of rankedFirst(data.final)) add(r, "final");
   }
   return out;
+}
+
+/** SIUS kodovi za pogotke: kao siusEventCodes, plus ESC Solo (SOLOARM → ARM-ECH-SOLO, junior ARMJ-ECH-SOLO). */
+export function shotEventCodes(disciplineCode: string, category: string): string[] {
+  const solo = disciplineCode.match(/^SOLO(A[RP][MW])$/);
+  if (solo) return category === "senior" || category === "junior" ? [`${solo[1]}${category === "junior" ? "J" : ""}-ECH-SOLO`] : [];
+  return siusEventCodes(disciplineCode, category);
 }
 
 async function loadCandidates(competitionId: number): Promise<ResultCandidate[]> {
@@ -155,7 +178,9 @@ export async function syncCompetitionShots(
 
   const siusData = opts.siusData ?? await fetchLiveSiusResults(
     siusId,
-    [...new Set(candidates.flatMap((c) => siusEventCodes(c.disciplineCode, c.category)))],
+    [...new Set(candidates.flatMap((c) => shotEventCodes(c.disciplineCode, c.category)))],
+    // I strelci koje SIUS ne rangira (status bez ranga), pa im pogoci ipak postoje.
+    { includeUnranked: true },
   );
 
   const targets = planShotTargets(siusData, candidates);

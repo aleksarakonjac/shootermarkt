@@ -46,4 +46,32 @@ describe("shot refs", () => {
     }));
     expect((await fetchLiveSiusResults("c", ["SPW"])).get("SPW")!.qualComplete).toBe(false);
   });
+
+  it("reads ESC Solo parts as one qualification and both medal matches as the final", async () => {
+    const athlete = (run: string, name: string) => ({
+      Rank: { DisplayText: "1" }, DisplayName: name, Nation: "SRB",
+      AthletesSeries: [{ TotalScore: 300, Series: [], AthleteIdentifier: { Identifier: `SH${run}`, RunningId: run } }],
+    });
+    const BY_SUB: Record<string, unknown> = {
+      p1: { "Series-Individual": [athlete("a", "PETROVIC Ana"), athlete("b", "JOVIC Mina")] },
+      p2: { "Series-Individual": [athlete("a", "PETROVIC Ana")] },
+      gold: { "Series-Individual": [athlete("a", "PETROVIC Ana")] },
+      bronze: { "Series-Individual": [athlete("b", "JOVIC Mina")] },
+    };
+    const SUBEVENTS = [
+      { RunningId: "p1", Name: "Qualification Part 1", State: "Finished", Hidden: false },
+      { RunningId: "p2", Name: "Qualification Part 2", State: "Finished", Hidden: false },
+      { RunningId: "gold", Name: "Gold Medal Match", State: "Finished", Hidden: false },
+      { RunningId: "bronze", Name: "Bronze Medal Match", State: "Finished", Hidden: false },
+    ];
+    const EVENTS = [{ RunningId: "e", State: "Finished", Startdate: "2026-08-01T07:00:00+00:00", CompetitionEventType: { EventCode: "ARM-ECH-SOLO", Name: "SOLO" } }];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const sub = url.match(/subEventId=([^&]+)/)?.[1];
+      const body = url.includes("/subevents") ? SUBEVENTS : sub ? BY_SUB[sub] : EVENTS;
+      return { ok: true, status: 200, json: async () => body };
+    }));
+    const d = (await fetchLiveSiusResults("c", ["ARM-ECH-SOLO"])).get("ARM-ECH-SOLO")!;
+    expect(d.qual.find((r) => r.lastName === "PETROVIC")?.shotRefs?.map((r) => r.subEventId)).toEqual(["p1", "p2"]);
+    expect(d.final.map((r) => [r.lastName, r.shotRefs?.[0].subEventId])).toEqual([["PETROVIC", "gold"], ["JOVIC", "bronze"]]);
+  });
 });

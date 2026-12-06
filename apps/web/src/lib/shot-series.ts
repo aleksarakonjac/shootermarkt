@@ -9,7 +9,7 @@ const HIT_FINALS = new Set(["SPW", "SPM", "RFPM"]);
  * discipline (jedino pravilo, `qualHasDecimals`).
  */
 export const shotScoresDecimal = (disciplineCode: string, stage: ShotStage): boolean =>
-  stage === "final" ? !HIT_FINALS.has(disciplineCode) : qualHasDecimals(disciplineCode);
+  stage === "final" ? !HIT_FINALS.has(disciplineCode) : qualHasDecimals(disciplineCode.replace(/^SOLO/, ""));
 
 export type Position = "kneeling" | "prone" | "standing";
 

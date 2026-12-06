@@ -19,7 +19,9 @@ const RAPID_FIRE: TargetSpec = { tenMm: 100, stepMm: 80, blackMm: 500, caliberMm
 // ponytail: 300 m kalibar varira (6–8 mm); 8 mm je ISSF merač, pa rupa može biti malo šira od stvarne.
 const RIFLE_300: TargetSpec = { tenMm: 100, stepMm: 100, blackMm: 600, caliberMm: 8, innerTenMm: 50, minViewRing: 8, lowestRing: 1 };
 
-export function targetSpecFor(disciplineCode: string): TargetSpec | null {
+export function targetSpecFor(code: string): TargetSpec | null {
+  // ESC Solo (SOLOARM…) gađa na istoj meti kao disciplina.
+  const disciplineCode = code.replace(/^SOLO/, "");
   if (/^AR[MW]$/.test(disciplineCode)) return AIR_RIFLE;
   if (/^AP[MW]$/.test(disciplineCode)) return AIR_PISTOL;
   if (/^(R3P|RPR)[MW]$/.test(disciplineCode)) return SMALLBORE;

@@ -351,13 +351,15 @@ export async function fetchLiveSiusResults(
       const evOpts = { ...opts, shooterGroup: groupFor(event.eventCode) };
       const done = subEvents.filter((s) => s.state !== "Planned");
       // Qual: visible only (avoid hidden aggregated/combined sub-events)
-      const qualSubs = done.filter((s) => !s.hidden && !isElimSubEvent(s.name) && !isFinalSubEvent(s.name));
+      // ESC Solo: "Gold/Bronze Medal Match" su finale (oba meča u istu listu), "Qualification Part 1/2" kvalifikacija.
+      const medalSubs = done.filter((s) => /medal match/i.test(s.name));
+      const qualSubs = done.filter((s) => !s.hidden && !isElimSubEvent(s.name) && !isFinalSubEvent(s.name) && !medalSubs.includes(s));
       // Elim/final: include hidden (SIUS sometimes marks these as hidden)
       const elimSubs = done.filter((s) => isElimSubEvent(s.name));
       const finalSub = done.find((s) => isFinalSubEvent(s.name));
 
       const qualComplete = subEvents
-        .filter((s) => !s.hidden && !isElimSubEvent(s.name) && !isFinalSubEvent(s.name))
+        .filter((s) => !s.hidden && !isElimSubEvent(s.name) && !isFinalSubEvent(s.name) && !/medal match/i.test(s.name))
         .every((s) => s.state === "Finished");
       const data: SiusLiveData = { qual: [], elim: [], final: [], qualComplete };
 
@@ -387,6 +389,9 @@ export async function fetchLiveSiusResults(
         try {
           data.final = await fetchSiusSeries(compUuid, event.runningId, finalSub.runningId, { ...evOpts, state: finalSub.state });
         } catch { /* ignore */ }
+      }
+      for (const sub of medalSubs) {
+        data.final.push(...await fetchSiusSeries(compUuid, event.runningId, sub.runningId, { ...evOpts, state: sub.state }).catch(() => []));
       }
 
       if (data.qual.length > 0 || data.elim.length > 0 || data.final.length > 0) {

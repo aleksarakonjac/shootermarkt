@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SiusLiveData, SiusLiveResult } from "@shootermarkt/adapters/sius/public-adapter";
 import { matchEventName } from "@/lib/match-name";
-import { liveKey, planShotTargets, runUntil, stagesToFetch, type ResultCandidate } from "./shots-sync";
+import { liveKey, planShotTargets, runUntil, shotEventCodes, stagesToFetch, type ResultCandidate } from "./shots-sync";
 
 const ref = (state = "Finished") => ({ eventId: "e", subEventId: "q", runningId: "run-1", shooterGroup: "Regulars", state });
 
@@ -49,6 +49,28 @@ describe("planShotTargets", () => {
   it("gives junior-list shots to the junior result", () => {
     const targets = planShotTargets(new Map([["ARWJ", data()]]), [candidate({ category: "junior" })]);
     expect(targets.map((t) => t.resultId)).toEqual([10]);
+  });
+
+  it("matches a shooter whose nation SIUS lists differently, by name alone", () => {
+    const row = siusRow({ siusAthleteId: null, nation: "ARU" });
+    const targets = planShotTargets(new Map([["ARW", data({ qual: [row] })]]), [candidate({ issfId: null, nationality: "CUW" })]);
+    expect(targets.map((t) => t.resultId)).toEqual([10]);
+  });
+
+  it("does not match by name alone when two shooters of that name are in the list", () => {
+    const row = siusRow({ siusAthleteId: null, nation: "ARU" });
+    const targets = planShotTargets(new Map([["ARW", data({ qual: [row] })]]), [
+      candidate({ resultId: 10, shooterId: 1, issfId: null, nationality: "CUW" }),
+      candidate({ resultId: 11, shooterId: 2, issfId: null, nationality: "NED" }),
+    ]);
+    expect(targets).toEqual([]);
+  });
+
+  it("prefers the ranked row when SIUS also lists the shooter unranked", () => {
+    const ranked = siusRow({ total: 567, shotRefs: [{ ...ref(), subEventId: "ranked" }] });
+    const unranked = siusRow({ rank: null, total: 0, siusAthleteId: "SHSRBW01012000", shotRefs: [{ ...ref(), subEventId: "unranked" }] });
+    const targets = planShotTargets(new Map([["ARW", data({ qual: [unranked, ranked] })]]), [candidate()]);
+    expect(targets.map((t) => t.refs[0].subEventId)).toEqual(["ranked"]);
   });
 
   it("marks a stage still being shot as not finished", () => {
@@ -109,5 +131,18 @@ describe("stagesToFetch", () => {
   it("fetches a complete stage again when SIUS corrected it after the end", () => {
     const have = new Map([["1|qual", { liveKey: "629|105|", complete: true }]]);
     expect(stagesToFetch([t()], have, false)).toHaveLength(1);
+  });
+});
+
+describe("shotEventCodes", () => {
+  it("maps ESC Solo results to the SIUS solo events", () => {
+    expect(shotEventCodes("SOLOARM", "senior")).toEqual(["ARM-ECH-SOLO"]);
+    expect(shotEventCodes("SOLOAPW", "junior")).toEqual(["APWJ-ECH-SOLO"]);
+    expect(shotEventCodes("ARW", "junior")).toEqual(["ARWJ"]);
+  });
+
+  it("plans solo shots like any other event", () => {
+    const targets = planShotTargets(new Map([["ARM-ECH-SOLO", data()]]), [candidate({ disciplineCode: "SOLOARM" })]);
+    expect(targets.map((t) => t.resultId)).toEqual([10]);
   });
 });

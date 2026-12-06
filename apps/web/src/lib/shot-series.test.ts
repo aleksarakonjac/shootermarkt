@@ -53,6 +53,8 @@ describe("seriesGroups", () => {
 describe("shotScoresDecimal", () => {
   it("follows the discipline's qualification scoring; finals are decimal except 25m hit finals", () => {
     expect(shotScoresDecimal("ARM", "qual")).toBe(true);
+    expect(shotScoresDecimal("SOLOARW", "qual")).toBe(true);
+    expect(shotScoresDecimal("SOLOAPM", "qual")).toBe(false);
     expect(shotScoresDecimal("RPRW", "elim")).toBe(true);
     expect(shotScoresDecimal("R3PM", "qual")).toBe(false);
     expect(shotScoresDecimal("R3PM", "elim")).toBe(false);

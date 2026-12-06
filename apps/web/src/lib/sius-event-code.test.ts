@@ -14,9 +14,13 @@ describe("siusEventCodes", () => {
     expect(siusEventCodes("APM", "kadet")).toEqual(["10APU16M"]);
   });
 
+  it("reads U18 25/50 m results from the junior list, as the import does on U18 championships", () => {
+    expect(siusEventCodes("R3PW", "mladji_junior")).toEqual(["R3PWJ"]);
+    expect(siusEventCodes("SPW", "mladji_junior")).toEqual(["SPWJ"]);
+  });
+
   it("returns no codes for categories SIUS has no own event for, instead of the senior event", () => {
     expect(siusEventCodes("R3PM", "kadet")).toEqual([]);
-    expect(siusEventCodes("R3PW", "mladji_junior")).toEqual([]);
     expect(siusEventCodes("ARM", "pionir")).toEqual([]);
     expect(siusEventCodes("APW", "master")).toEqual([]);
     expect(siusEventCodes("ARM", "mladji_senior")).toEqual([]);

@@ -29,6 +29,7 @@ describe("target geometry", () => {
     expect(targetSpecFor("R3PM")?.caliberMm).toBe(5.6);
     expect(targetSpecFor("STR300")?.caliberMm).toBe(8);
     expect(targetSpecFor("XYZ")).toBeNull();
+    expect(targetSpecFor("SOLOARM")).toEqual(airRifle);
   });
 });
 

@@ -10,6 +10,8 @@ export function siusEventCodes(disciplineCode: string, category: string): string
   if (category === "junior") return [`${disciplineCode}J`];
   const youth = disciplineCode.match(/^(AR|AP)([MW])$/);
   if (youth && category === "mladji_junior") return [`10${youth[1]}U18${youth[2]}`, `${disciplineCode}J`];
+  // 25/50 m U18 nema sopstveni kod: U18 prvenstva ih objavljuju pod J (uvoz ih tamo prevodi u mlađe juniore).
+  if (category === "mladji_junior") return [`${disciplineCode}J`];
   if (youth && category === "kadet") return [`10${youth[1]}U16${youth[2]}`];
   return [];
 }
