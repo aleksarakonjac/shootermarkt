@@ -211,7 +211,7 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
         </div>
       </div>
       {seriesShown != null && (
-        <div className="mb-2 rounded-md bg-[var(--surface-2)] p-1.5" role="group" aria-label={en ? "Shots" : "Pogoci"}>
+        <div className={`mb-2 rounded-md bg-[var(--surface-2)] p-1.5 ${groups[groups.length - 1]?.key === seriesShown ? "rounded-tr-none" : ""}`} role="group" aria-label={en ? "Shots" : "Pogoci"}>
           <div className="grid grid-cols-5 gap-1">
             {shown.map((s) => (
               <button key={s.n} type="button" className={`${BTN} font-[family-name:var(--font-jetbrains-mono)] ${s.n === activeN ? "bg-[var(--ink)] text-[var(--bg)]" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--ink)]"}`} aria-pressed={s.n === activeN}
