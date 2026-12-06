@@ -659,7 +659,7 @@ function ShooterSheetBody({ r, leaderTotal, cutoffTotal, rank, groups, grouped, 
     ...(total != null && cutoffTotal != null ? [{ label: en ? "To final" : "Do finala", value: gap(total - cutoffTotal) }] : []),
   ];
   return (
-    <SheetFrame profileHref={`/strelci/${r.shooterId}`} onPrev={onPrev} onNext={onNext} en={en} headerSpace={44} header={<SheetPersonDesktop firstName={r.firstName} lastName={r.lastName} avatarUrl={r.avatarUrl} birthYear={r.birthYear} nationality={r.nationality} clubDisplay={r.clubDisplay} en={en} />}>
+    <SheetFrame profileHref={`/strelci/${r.shooterId}`} onPrev={onPrev} onNext={onNext} en={en} headerSpace={44} header={<SheetPersonDesktop profileHref={`/strelci/${r.shooterId}`} firstName={r.firstName} lastName={r.lastName} avatarUrl={r.avatarUrl} birthYear={r.birthYear} nationality={r.nationality} clubDisplay={r.clubDisplay} en={en} />}>
       <div className="sm:hidden">
         <SheetPerson firstName={r.firstName} lastName={r.lastName} avatarUrl={r.avatarUrl} birthYear={r.birthYear} nationality={r.nationality} clubDisplay={r.clubDisplay} en={en} />
       </div>

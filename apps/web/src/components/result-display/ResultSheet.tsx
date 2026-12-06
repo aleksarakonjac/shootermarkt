@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Link } from "@/i18n/navigation";
+import { ArrowUpRight } from "lucide-react";
 import { NOC_LIST } from "@/components/ui/NocDropdown";
 import { displayNoc } from "@shootermarkt/db/noc-list";
 import { ShooterAvatar } from "./ShooterAvatar";
@@ -60,8 +61,9 @@ export function SheetStickyBar({ title }: { title: string }) {
  * SheetFrame `header`), so the scrollbar starts below it. Its in-flow slot is the collapsed height (44px); the expanded
  * part overlays the top of the scroll area, which reserves the difference with `headerSpace`.
  */
-export function SheetPersonDesktop({ firstName, lastName, avatarUrl, birthYear, nationality, clubDisplay, en }: {
+export function SheetPersonDesktop({ firstName, lastName, avatarUrl, birthYear, nationality, clubDisplay, profileHref, en }: {
   firstName: string; lastName: string; avatarUrl?: string | null; birthYear?: number | null; nationality?: string | null; clubDisplay?: string | null;
+  profileHref?: string;
   en: boolean;
 }) {
   return (
@@ -75,6 +77,12 @@ export function SheetPersonDesktop({ firstName, lastName, avatarUrl, birthYear, 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <h2 aria-live="polite" aria-label={`${lastName} ${firstName}`} className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 font-semibold leading-tight text-[var(--ink)]" style={{ fontSize: "calc(18px - 4px * var(--p, 0))" }}><span className="max-w-full truncate">{lastName}</span><span className="max-w-full truncate">{firstName}</span></h2>
+            {profileHref && (
+              <Link href={profileHref} aria-label={en ? `${lastName} ${firstName} – shooter profile` : `${lastName} ${firstName} – profil strelca`} title={en ? "Shooter profile" : "Profil strelca"}
+                className="-m-1 shrink-0 rounded-md p-1 text-[var(--subtle)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--brand-primary)]">
+                <ArrowUpRight aria-hidden className="h-[1.1em] w-[1.1em]" style={{ fontSize: "calc(18px - 4px * var(--p, 0))" }} />
+              </Link>
+            )}
             <span className="flex shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs" style={{ opacity: "calc(var(--p, 0) * 1.6 - 0.6)", maxWidth: "calc(var(--p, 0) * 110px)" }}><NocChip nationality={nationality} />{birthYear != null && <span className={`text-[var(--muted)] ${MONO}`}>{birthYear}</span>}</span>
           </div>
           <div className="overflow-hidden text-sm text-[var(--muted)]" style={{ maxHeight: "calc(40px * (1 - var(--p, 0)))", opacity: "calc(1 - var(--p, 0) * 1.8)" }}>

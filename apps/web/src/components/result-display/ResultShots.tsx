@@ -138,7 +138,7 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   const activeN = hoverN ?? (shotSel != null && shown.some((s) => s.n === shotSel) ? shotSel : null);
   const active = activeN != null ? shown.find((s) => s.n === activeN) ?? null : null;
   // Izabran pogodak: levo/desno susedni, gore/dole pogodak ispod/iznad u redu od 5 (kao u traci).
-  // Izabrana serija bez pogotka: levo/desno susedna serija, dole prvi pogodak.
+  // Izabrana serija bez pogotka: levo/desno susedna serija, dole prvi pogodak; gore iz prvog reda pogodaka vraća ovde.
   const COLS = 5;
   keyRef.current = (e) => {
     if (seriesShown == null) return false;
@@ -149,6 +149,8 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
       if (step == null) return false;
       const next = shown[pi + step];
       if (next) { setShotSel(next.n); setHoverN(null); }
+      // Iz prvog reda gore: nazad na red serija.
+      else if (e.key === "ArrowUp") setShotSel(null);
       return true;
     }
     if (e.key === "ArrowDown" && shown.length) { setShotSel(shown[0].n); return true; }

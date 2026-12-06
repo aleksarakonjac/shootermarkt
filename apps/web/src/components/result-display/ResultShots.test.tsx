@@ -85,6 +85,11 @@ describe("ResultShots", () => {
     fireEvent.keyDown(document, { key: "ArrowRight" });
     fireEvent.keyDown(document, { key: "ArrowUp" });
     expect(pressed()).toBe("Pogodak 11: 10");
+    // Iz prvog reda pogodaka strelica gore vraća na red serija, pa levo/desno menja seriju.
+    fireEvent.keyDown(document, { key: "ArrowUp" });
+    expect(pressed()).toBeUndefined();
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    expect(screen.getByRole("button", { name: "Serija 1" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("shows whole-number shot scores in 3P qualification", async () => {

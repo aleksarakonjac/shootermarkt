@@ -335,7 +335,7 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
     const sr = si >= 0 ? sorted[si] : null;
     const mark = sr ? remarkLabel(sr.remark, sr.remarkDetails, remarkCodes[si]) : null;
     const body = sr && (
-      <SheetFrame profileHref={`/strelci/${sr.shooterId}`} en={en} headerSpace={44} header={<SheetPersonDesktop firstName={sr.firstName} lastName={sr.lastName} avatarUrl={sr.avatarUrl} birthYear={sr.birthYear} nationality={sr.nationality} clubDisplay={sr.clubDisplay} en={en} />}
+      <SheetFrame profileHref={`/strelci/${sr.shooterId}`} en={en} headerSpace={44} header={<SheetPersonDesktop profileHref={`/strelci/${sr.shooterId}`} firstName={sr.firstName} lastName={sr.lastName} avatarUrl={sr.avatarUrl} birthYear={sr.birthYear} nationality={sr.nationality} clubDisplay={sr.clubDisplay} en={en} />}
                 onPrev={si > 0 ? () => setSheetId(sorted[si - 1].id) : undefined}
                 onNext={si < sorted.length - 1 ? () => setSheetId(sorted[si + 1].id) : undefined}>
                 <div className="sm:hidden"><SheetPerson firstName={sr.firstName} lastName={sr.lastName} avatarUrl={sr.avatarUrl} birthYear={sr.birthYear} nationality={sr.nationality} clubDisplay={sr.clubDisplay} en={en} /></div>
