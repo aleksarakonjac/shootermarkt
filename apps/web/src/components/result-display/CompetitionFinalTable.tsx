@@ -363,7 +363,21 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
   const raceRows = hasDetail ? sorted.filter((r) => r.finalDetail) : [];
   const raceGaps = gapsToLeader(raceRows.map((r) => ({ id: r.id, cumulative: seriesCells(columns, r).map((c) => (c.sub ? parseFloat(c.sub) : null)) })));
   const raceSteps = columns.slice(0, raceGaps[0]?.gaps.length ?? 0).map((c) => shortSeriesLabel(localizeSeriesLabel(c.header, locale), locale));
-  const raceTitles = columns.slice(0, raceSteps.length).map((c) => localizeSeriesLabel(c.header, locale));
+  const raceTitles = columns.slice(0, raceSteps.length).map((c) => {
+    const t = localizeSeriesLabel(c.header, locale);
+    return /^\d+[–-]\d+$/.test(t) ? `${en ? "Shots" : "Hici"} ${t}` : t;
+  });
+  // Osa na telefonu: stav → početno slovo ("Stojeći 1" → "S1"), raspon hitaca → poslednji hitac ("11–12" → "12");
+  // posle stavova pojedinačni hici "S1".. su samo brojevi, da se ne mešaju sa "S1" stojećeg. Pun naziv je u kartici ispod grafika.
+  const positional = raceTitles.some((t) => /^\p{L}{3,}(?: \d+)?$/u.test(t));
+  const raceCompact = raceTitles.map((t) => {
+    const pos = t.match(/^(\p{L})\p{L}{2,}(?: (\d+))?$/u);
+    if (pos) return pos[1].toUpperCase() + (pos[2] ?? "");
+    const range = t.match(/\d+[–-](\d+)$/);
+    if (range) return range[1];
+    const single = t.match(/^S(\d+)$/);
+    return single && positional ? single[1] : t;
+  });
   const raceLines = raceRows.map((r, i) => {
     const noc = r.nationality ? displayNoc(r.nationality) : null;
     return {
@@ -600,7 +614,7 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
           {en ? "Final race" : "Tok finala"} <span className="font-normal normal-case tracking-normal text-[var(--subtle)]">· {en ? "gap to the leader" : "zaostatak za vođstvom"}</span>
         </h3>
-        <FinalRaceChart steps={raceSteps} stepTitles={raceTitles} lines={raceLines} highlightId={sheet.sr?.id ?? null} onSelect={(id) => setSheetId((cur) => (cur === id ? null : id))} en={en} />
+        <FinalRaceChart steps={raceSteps} compactSteps={raceCompact} stepTitles={raceTitles} lines={raceLines} highlightId={sheet.sr?.id ?? null} onSelect={(id) => setSheetId((cur) => (cur === id ? null : id))} en={en} />
       </section>
     )}
     </div>

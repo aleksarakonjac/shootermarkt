@@ -24,8 +24,10 @@ const fmtGap = (v: number) => (v === 0 ? "0.0" : `−${Math.abs(v).toFixed(1)}`)
  * Tok finala: zaostatak svakog strelca za vođstvom posle svakog koraka (vodeći je na nuli, na vrhu).
  * `highlightId` (otvoren panel strelca) ili prelaz preko legende podebljava jednu liniju, ostale blede.
  */
-export function FinalRaceChart({ steps, stepTitles, lines, highlightId, onSelect, en }: {
+export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlightId, onSelect, en }: {
   steps: string[];
+  /** Kraće oznake koraka za osu na telefonu ("K", "S1"); podrazumevano `steps`. */
+  compactSteps?: string[];
   /** Pun naziv koraka za tooltip (npr. "Klečeći 1"); podrazumevano isto što i `steps`. */
   stepTitles?: string[];
   lines: RaceChartLine[];
@@ -35,6 +37,20 @@ export function FinalRaceChart({ steps, stepTitles, lines, highlightId, onSelect
 }) {
   const [hoverId, setHoverId] = useState<number | null>(null);
   const [dot, setDot] = useState<{ id: number; i: number } | null>(null);
+  // Telefon (ispod sm): nema hovera. Prst prevlači kursor kroz kolone, kartica ispod daje poredak u toj koloni;
+  // legenda samo ističe strelca (ponovni tap skida), bez otvaranja panela.
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const mq = typeof window !== "undefined" ? window.matchMedia?.("(min-width: 640px)") : undefined;
+    if (!mq) return;
+    setWide(mq.matches);
+    const on = (e: MediaQueryListEvent) => setWide(e.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  const phone = !wide;
+  const [pinId, setPinId] = useState<number | null>(null);
+  const [scrubI, setScrubI] = useState<number | null>(null);
   // Crta se u stvarnim pikselima (ne razvučen viewBox), da tačke ostanu okrugle.
   const boxRef = useRef<HTMLDivElement>(null);
   const [{ W, H }, setSize] = useState({ W: 600, H: 180 });
@@ -45,7 +61,7 @@ export function FinalRaceChart({ steps, stepTitles, lines, highlightId, onSelect
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const focus = hoverId ?? highlightId;
+  const focus = phone ? pinId ?? highlightId : hoverId ?? highlightId;
   const n = steps.length;
   if (n < 2 || lines.length < 2) return null;
 
@@ -56,13 +72,20 @@ export function FinalRaceChart({ steps, stepTitles, lines, highlightId, onSelect
   const lastGap = (l: RaceChartLine) => [...l.gaps].reverse().find((g): g is number => g != null) ?? null;
   // Izdvojena linija se crta poslednja, da bude iznad ostalih.
   const ordered = lines.map((l, i) => ({ ...l, color: colorFor(l.rank, i) })).sort((a, b) => Number(a.id === focus) - Number(b.id === focus));
-  const labelEvery = n > 12 ? 2 : 1;
+  const axisLabels = phone && compactSteps?.length === n ? compactSteps : steps;
+  const labelEvery = n > (phone ? 9 : 12) ? 2 : 1;
+  const colAt = (clientX: number, r: DOMRect) => Math.min(n - 1, Math.max(0, Math.floor(((clientX - r.left) / W) * n)));
+  const scrub = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.type === "pointermove" && e.pointerType === "mouse" && e.buttons === 0) return;
+    setScrubI(colAt(e.clientX, e.currentTarget.getBoundingClientRect()));
+  };
+  const readI = scrubI ?? n - 1;
   const clear = () => { setHoverId(null); setDot(null); };
   // Hover hvata celu kolonu ispod kursora: najbliža tačka po visini, do NEAR_PX daleko.
   const NEAR_PX = 48;
   const track = (e: React.MouseEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const i = Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / W) * n)));
+    const i = colAt(e.clientX, r);
     const py = e.clientY - r.top;
     let best: { id: number; d: number } | null = null;
     for (const l of lines) {
@@ -76,9 +99,12 @@ export function FinalRaceChart({ steps, stepTitles, lines, highlightId, onSelect
 
   return (
     <figure className="m-0" onMouseLeave={clear}>
-      <div ref={boxRef} className="relative h-44 sm:h-52">
-        <svg viewBox={`0 0 ${W} ${H}`} className={`block h-full w-full ${onSelect && dot ? "cursor-pointer" : ""}`} role="img"
-          onMouseMove={track} onMouseLeave={clear} onClick={() => dot && onSelect?.(dot.id)}
+      <div ref={boxRef} className="relative h-52">
+        <svg viewBox={`0 0 ${W} ${H}`} className={`block h-full w-full ${!phone && onSelect && dot ? "cursor-pointer" : ""}`} role="img"
+          style={phone ? { touchAction: "pan-y" } : undefined}
+          {...(phone
+            ? { onPointerDown: scrub, onPointerMove: scrub }
+            : { onMouseMove: track, onMouseLeave: clear, onClick: () => dot && onSelect?.(dot.id) })}
           aria-label={en ? "Gap to the leader after each step of the final, for every finalist" : "Zaostatak za vođstvom posle svakog koraka finala, za sve finaliste"}>
           {[0, 0.5, 1].map((f) => (
             <line key={f} x1={PAD} x2={W - PAD} y1={PAD + f * (H - 2 * PAD)} y2={PAD + f * (H - 2 * PAD)} stroke="var(--border)"
@@ -87,6 +113,9 @@ export function FinalRaceChart({ steps, stepTitles, lines, highlightId, onSelect
           {steps.slice(1).map((_, i) => (
             <line key={i} className="race__divider" x1={((i + 1) / n) * W} x2={((i + 1) / n) * W} y1={0} y2={H} stroke="var(--border)" strokeWidth="1" />
           ))}
+          {phone && (
+            <line className="race__cursor" x1={xPct(readI) * W} x2={xPct(readI) * W} y1={0} y2={H} stroke="var(--ink)" strokeOpacity={0.35} strokeWidth="1.5" strokeDasharray="3 3" />
+          )}
           {ordered.map((l) => {
             const points = l.gaps.flatMap((g, i) => (g == null ? [] : [`${xPct(i) * W},${y(g)}`])).join(" ");
             const on = focus == null || l.id === focus;
@@ -104,7 +133,7 @@ export function FinalRaceChart({ steps, stepTitles, lines, highlightId, onSelect
           })}
         </svg>
         {(() => {
-          const l = dot && ordered.find((x) => x.id === dot.id);
+          const l = phone || !dot ? null : ordered.find((x) => x.id === dot.id);
           const g = l?.gaps[dot!.i];
           if (!l || g == null) return null;
           const cell = l.cells?.[dot!.i];
@@ -135,17 +164,47 @@ export function FinalRaceChart({ steps, stepTitles, lines, highlightId, onSelect
         <span className={`pointer-events-none absolute bottom-0 right-1 text-xs font-medium text-[var(--muted)] ${MONO}`}>{fmtGap(-span)}</span>
       </div>
       <div className="relative mt-1.5 h-5" aria-hidden>
-        {steps.map((s, i) => (i % labelEvery === 0 || i === n - 1) && (
-          <span key={i} className={`absolute -translate-x-1/2 text-xs font-medium text-[var(--muted)] ${MONO}`} style={{ left: `${xPct(i) * 100}%` }}>{s}</span>
+        {axisLabels.map((s, i) => (i % labelEvery === 0 || i === n - 1) && (
+          <span key={i} className={`absolute -translate-x-1/2 whitespace-nowrap text-xs font-medium ${phone && i === readI ? "text-[var(--ink)]" : "text-[var(--muted)]"} ${MONO}`} style={{ left: `${xPct(i) * 100}%` }}>{s}</span>
         ))}
       </div>
+      {phone && (() => {
+        // Poredak u koloni pod kursorom: vodeći prvi; ispali ostaju na dnu, pa kartica ne menja visinu dok prst klizi.
+        const at = (l: RaceChartLine) => l.gaps[readI] ?? -Infinity;
+        const rows = [...ordered].sort((a, b) => at(b) - at(a) || (a.rank ?? 99) - (b.rank ?? 99));
+        return (
+          <div role="status" aria-live="polite" className="mt-3 rounded-lg bg-[var(--surface-2)] px-3 py-2.5">
+            <p className="mb-1.5 text-xs font-semibold text-[var(--ink)]">{(stepTitles ?? steps)[readI]}</p>
+            <ol className={`grid gap-y-0.5 text-xs tabular-nums ${MONO}`}>
+              {rows.map((l, k) => {
+                const g = l.gaps[readI];
+                const dim = g == null || (focus != null && l.id !== focus);
+                return (
+                  <li key={l.id} data-race-row={l.id} className={`grid grid-cols-[1.25rem_0.5rem_1fr_auto_4rem] items-center gap-x-1.5 rounded px-1 py-0.5 ${l.id === focus ? "bg-[var(--bg)] font-semibold text-[var(--ink)]" : dim ? "text-[var(--subtle)]" : "text-[var(--muted)]"}`}>
+                    <span className="text-right">{g == null ? "" : `${k + 1}.`}</span>
+                    <span className="h-2 w-2 rounded-full" style={{ background: l.color, opacity: dim ? 0.4 : 1 }} aria-hidden />
+                    <span className={`truncate font-[family-name:var(--font-sans)] ${dim ? "" : "text-[var(--ink)]"}`}>{l.label}</span>
+                    <span>{g == null ? "" : l.cells?.[readI]?.main ?? ""}</span>
+                    <span className="text-right">{g == null ? (en ? "out" : "ispao") : g === 0 ? (en ? "leader" : "vodeći") : fmtGap(g)}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        );
+      })()}
       <figcaption className="mt-3 flex flex-wrap gap-1">
         {[...lines].map((l, i) => ({ ...l, color: colorFor(l.rank, i) })).map((l) => {
           const g = lastGap(l);
           return (
             <button key={l.id} type="button" aria-pressed={l.id === focus}
-              onMouseEnter={() => setHoverId(l.id)} onMouseLeave={() => setHoverId(null)} onFocus={(e) => e.currentTarget.matches(":focus-visible") && setHoverId(l.id)} onBlur={() => setHoverId(null)}
-              onClick={() => onSelect?.(l.id)}
+              {...(phone
+                ? { onClick: () => setPinId((cur) => (cur === l.id ? null : l.id)) }
+                : {
+                    onMouseEnter: () => setHoverId(l.id), onMouseLeave: () => setHoverId(null),
+                    onFocus: (e: React.FocusEvent<HTMLButtonElement>) => e.currentTarget.matches(":focus-visible") && setHoverId(l.id), onBlur: () => setHoverId(null),
+                    onClick: () => onSelect?.(l.id),
+                  })}
               className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors hover:bg-[var(--surface-2)] ${l.id === focus ? "bg-[var(--surface-2)] text-[var(--ink)]" : focus != null ? "text-[var(--subtle)]" : "text-[var(--muted)]"}`}>
               <span className="h-0.5 w-3.5 rounded-full" style={{ background: l.color, height: l.id === focus ? 3 : 2 }} aria-hidden />
               <span className={`tabular-nums ${MONO}`}>{l.rank ?? "–"}.</span>

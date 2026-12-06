@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FinalRaceChart } from "./FinalRaceChart";
 
 const lines = [
@@ -67,5 +67,50 @@ describe("FinalRaceChart", () => {
     expect(Number(container.querySelector('polyline.race__line[data-id="1"]')!.getAttribute("stroke-opacity"))).toBeLessThan(1);
     fireEvent.click(novak);
     expect(onSelect).toHaveBeenCalledWith(3);
+  });
+
+  describe("on a phone", () => {
+    const phone = () => vi.stubGlobal("matchMedia", (q: string) => ({ matches: !q.includes("min-width"), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("shows the standings at the last step in a card below the chart, leader first", () => {
+      phone();
+      render(<FinalRaceChart steps={steps} stepTitles={["Klečeći", "Ležeći", "Stojeći"]} lines={lines} highlightId={null} en={false} />);
+      const card = screen.getByRole("status");
+      expect(card.textContent).toContain("Stojeći");
+      const names = [...card.querySelectorAll("[data-race-row]")].map((r) => r.getAttribute("data-race-row"));
+      // Ispali u toj koloni ostaju na dnu (stalna visina kartice dok prst klizi).
+      expect(names).toEqual(["1", "2", "3"]);
+      expect(card.querySelector('[data-race-row="3"]')!.textContent).toContain("ispao");
+      expect(card.textContent).toContain("vodeći");
+      expect(card.textContent).toContain("−1.5");
+    });
+
+    it("moves the card to the step under the finger", () => {
+      phone();
+      const { container } = render(<FinalRaceChart steps={steps} stepTitles={["Klečeći", "Ležeći", "Stojeći"]} lines={lines} highlightId={null} en={false} />);
+      fireEvent.pointerDown(container.querySelector("svg")!, { clientX: 50, clientY: 20, pointerType: "touch" });
+      expect(screen.getByRole("status").textContent).toContain("Klečeći");
+      expect(container.querySelector("line.race__cursor")).not.toBeNull();
+    });
+
+    it("toggles a shooter's focus from the legend instead of opening the panel", () => {
+      phone();
+      const onSelect = vi.fn();
+      const { container } = render(<FinalRaceChart steps={steps} lines={lines} highlightId={null} onSelect={onSelect} en={false} />);
+      const novak = screen.getByRole("button", { name: /NOVAK/ });
+      fireEvent.click(novak);
+      expect(novak.getAttribute("aria-pressed")).toBe("true");
+      expect(Number(container.querySelector('polyline.race__line[data-id="1"]')!.getAttribute("stroke-opacity"))).toBeLessThan(1);
+      fireEvent.click(novak);
+      expect(novak.getAttribute("aria-pressed")).toBe("false");
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("uses the compact step labels on the axis", () => {
+      phone();
+      render(<FinalRaceChart steps={steps} compactSteps={["K", "P", "S"]} lines={lines} highlightId={null} en={false} />);
+      expect(screen.getByText("K")).toBeInTheDocument();
+    });
   });
 });
