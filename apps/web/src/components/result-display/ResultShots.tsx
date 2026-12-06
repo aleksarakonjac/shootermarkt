@@ -69,6 +69,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
   // Izabran pogodak u seriji (dugme) i pogodak pod kursorom na meti; hover ima prednost.
   const [shotSel, setShotSel] = useState<number | null>(null);
   const [hoverN, setHoverN] = useState<number | null>(null);
+  // Klik ne fokusira dugme u Safariju i Firefoxu (Mac), pa fokus uvek postavljamo mi (setFocusKey) i posle klika.
   // Strelice rade samo kad je fokus u ovoj komponenti (posle klika na seriju/pogodak), pa ne otimaju skrol stranice
   // i ne pomeraju drugu otvorenu metu. Posle pomeraja fokus prelazi na novo izabrano dugme.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -221,7 +222,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
             {en ? "All" : "Sve"}
           </button>
           {groups.length > 1 && groups.map((g, i) => (
-            <button key={g.key} type="button" data-nav={`series-${g.key}`} aria-pressed={seriesShown === g.key} onClick={() => { setSeries(g.key); setShotSel(null); }}
+            <button key={g.key} type="button" data-nav={`series-${g.key}`} aria-pressed={seriesShown === g.key} onClick={() => { setSeries(g.key); setShotSel(null); setFocusKey(`series-${g.key}`); }}
               // Izabrana serija je jezičak koji se nastavlja u traku sa njenim pogocima ispod.
               className={`${seriesShown === g.key ? `${BTN} rounded-b-none bg-[var(--surface-2)] text-[var(--ink)]` : btnClass(false)} !px-1`}
               style={{ gridRow: captions.length ? 2 : 1, gridColumn: i + 2 }} title={g.title} aria-label={g.title}>
@@ -235,7 +236,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
           <div className="grid grid-cols-5 gap-1">
             {shown.map((s) => (
               <button key={s.n} type="button" data-nav={`shot-${s.n}`} className={`${BTN} font-[family-name:var(--font-jetbrains-mono)] ${s.n === activeN ? "bg-[var(--ink)] text-[var(--bg)]" : hits ? (isHit(s) ? "font-semibold text-[var(--ink)] hover:bg-[var(--bg)]" : "text-[var(--subtle)] line-through hover:bg-[var(--bg)]") : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--ink)]"}`} aria-pressed={s.n === activeN}
-                aria-label={`${en ? "Shot" : "Pogodak"} ${s.n}: ${scoreText(s)}${hits ? `, ${hitWord(s)}` : ""}`} onClick={() => setShotSel(shotSel === s.n ? null : s.n)}>
+                aria-label={`${en ? "Shot" : "Pogodak"} ${s.n}: ${scoreText(s)}${hits ? `, ${hitWord(s)}` : ""}`} onClick={() => { setShotSel(shotSel === s.n ? null : s.n); setFocusKey(`shot-${s.n}`); }}>
                 {scoreText(s)}
               </button>
             ))}

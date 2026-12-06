@@ -93,6 +93,22 @@ describe("ResultShots", () => {
     expect(screen.getByRole("img", { name: /meta: 3 pogodaka/i })).toBeInTheDocument();
   });
 
+  it("puts focus on the series or shot that was clicked, so arrow keys work where a click does not focus (Safari, Firefox)", async () => {
+    let n = 0;
+    const shots = [10, 10].flatMap((size, g) => Array.from({ length: size }, () => ({ ...shot(++n), g })));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", shots, live: false }] }) })));
+    render(<ResultShots resultId={7} disciplineCode="APM" locale="sr" />);
+    // fireEvent.click ne fokusira dugme, kao ni klik u Safariju: fokus mora da postavi komponenta.
+    fireEvent.click(await screen.findByRole("button", { name: "Serija 2" }));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Serija 2");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Serija 1");
+    fireEvent.click(screen.getByRole("button", { name: /^Pogodak 3:/ }));
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Pogodak 3:/);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Pogodak 4:/);
+  });
+
   it("moves between series and shots with the arrow keys, up/down by a row of five", async () => {
     let n = 0;
     const shots = [10, 10].flatMap((size, g) => Array.from({ length: size }, () => ({ ...shot(++n), g })));
