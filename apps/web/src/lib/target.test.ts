@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Shot } from "@shootermarkt/db/schema";
-import { groupStats, nearestShot, ringRadiusMm, targetSpecFor, viewRadiusMm } from "./target";
+import { groupStats, nearestShot, ringRadiusMm, targetSpecFor, targetsFor, viewRadiusMm, type TargetSpec } from "./target";
 
 const airRifle = targetSpecFor("ARM")!;
 const airPistol = targetSpecFor("APW")!;
@@ -27,8 +27,56 @@ describe("target geometry", () => {
   it("picks a target only for disciplines it can draw", () => {
     expect(targetSpecFor("ARW")).toEqual(airRifle);
     expect(targetSpecFor("R3PM")?.caliberMm).toBe(5.6);
-    expect(targetSpecFor("SPM")).toBeNull();
-    expect(targetSpecFor("R3P300M")).toBeNull();
+    expect(targetSpecFor("STR300")?.caliberMm).toBe(8);
+    expect(targetSpecFor("XYZ")).toBeNull();
+  });
+});
+
+describe("25 m, 50 m and 300 m targets", () => {
+  const precision = targetSpecFor("FPM")!;
+  const rapid = targetSpecFor("RFPM")!;
+  const big = targetSpecFor("R3P300M")!;
+  // Prsten koji SIUS daje: najveći čiji krug dodiruje rupa (ivica rupe, ne centar).
+  const ringAt = (s: TargetSpec, x: number, y: number) => {
+    const edge = Math.hypot(x, y) - s.caliberMm / 2;
+    for (let n = 10; n >= s.lowestRing; n--) if (ringRadiusMm(s, n) >= edge) return n;
+    return 0;
+  };
+
+  it("sizes the rings like the ISSF drawings", () => {
+    expect([ringRadiusMm(precision, 10), ringRadiusMm(precision, 1), precision.blackMm]).toEqual([25, 250, 200]);
+    expect([ringRadiusMm(rapid, 10), ringRadiusMm(rapid, 5), rapid.lowestRing, rapid.blackMm]).toEqual([50, 250, 5, 500]);
+    expect([ringRadiusMm(big, 10), ringRadiusMm(big, 1), big.blackMm, big.innerTenMm]).toEqual([50, 500, 600, 50]);
+  });
+
+  it("scores real SIUS shots in the ring SIUS gave them", () => {
+    expect(ringAt(precision, 45.76, 12.59)).toBe(9); // SPW precizna, 9
+    expect(ringAt(precision, 69.39, -31.56)).toBe(8); // FPM, 8
+    expect(ringAt(rapid, -147.97, -54.73)).toBe(7); // SPW brza, 7
+    expect(ringAt(rapid, -135.92, -84.02)).toBe(7); // RFPM, 7
+  });
+
+  it("opens the rapid fire target no wider than its 5 ring", () => {
+    expect(viewRadiusMm(rapid, 400)).toBe(250);
+  });
+
+  const at = (n: number): Shot => ({ ...shot(0, 0), n });
+  it("splits sport pistol qualification into the precision and the rapid stage", () => {
+    const parts = targetsFor("SPW", "qual", [at(29), at(30), at(31)]);
+    expect(parts.map((p) => [p.stage, p.spec, p.shots.map((s) => s.n)])).toEqual([
+      ["precision", precision, [29, 30]],
+      ["rapid", rapid, [31]],
+    ]);
+    expect(targetsFor("SPM", "qual", [at(1)]).map((p) => p.stage)).toEqual(["precision"]);
+    expect(targetsFor("SPM", "qual", [at(40)]).map((p) => p.stage)).toEqual(["rapid"]);
+  });
+
+  it("uses one target for every other match", () => {
+    expect(targetsFor("SPW", "final", [at(1)])).toEqual([{ stage: null, spec: rapid, shots: [at(1)] }]);
+    expect(targetsFor("RFPM", "qual", [at(1)])[0].spec).toBe(rapid);
+    expect(targetsFor("FPW", "qual", [at(1)])[0].spec).toBe(precision);
+    expect(targetsFor("ARM", "qual", [at(1)])[0].spec).toBe(airRifle);
+    expect(targetsFor("XYZ", "qual", [at(1)])).toEqual([]);
   });
 });
 

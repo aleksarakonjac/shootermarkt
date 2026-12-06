@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Target } from "lucide-react";
 import type { Shot, ShotStage } from "@shootermarkt/db/schema";
-import { groupStats, targetSpecFor } from "@/lib/target";
+import { groupStats, targetSpecFor, targetsFor } from "@/lib/target";
 import { TargetPlot } from "./TargetPlot";
 import { POSITION_NAME, seriesGroups, shotScoresDecimal } from "@/lib/shot-series";
 
@@ -42,6 +42,8 @@ function Offset({ x, y, en }: { x: number; y: number; en: boolean }) {
     </span>
   );
 }
+
+const FIRE_STAGE = { precision: { sr: "Precizna paljba", en: "Precision" }, rapid: { sr: "Brza paljba", en: "Rapid fire" } } as const;
 
 /**
  * Meta sa pogocima rezultata. `toggle`:
@@ -132,7 +134,9 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
     if (last?.position === g.position && last.start + last.span === i + 2) last.span++;
     else captions.push({ position: g.position, start: i + 2, span: 1 });
   });
-  const stats = groupStats(shown);
+  // Sport pištolj: precizna i brza paljba su različite mete; grupa/centar imaju smisla samo na jednoj meti.
+  const parts = targetsFor(disciplineCode, current.stage, shown);
+  const stats = parts.length === 1 ? groupStats(parts[0].shots) : null;
   const activeN = hoverN ?? (shotSel != null && shown.some((s) => s.n === shotSel) ? shotSel : null);
   const active = activeN != null ? shown.find((s) => s.n === activeN) ?? null : null;
   // Izabran pogodak: levo/desno susedni, gore/dole pogodak ispod/iznad u redu od 5 (kao u traci).
@@ -223,8 +227,15 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
         </div>
       )}
       <div className="flex flex-col gap-3">
-        <TargetPlot shots={shown} disciplineCode={disciplineCode} decimals={decimalScores} showGroup fill={!toggle} activeN={activeN} onHoverShot={setHoverN}
-          label={`${en ? "Target" : "Meta"}: ${shown.filter((s) => s.x != null).length} ${en ? "shots" : "pogodaka"}`} />
+        <div className={`grid gap-3 ${parts.length > 1 ? "sm:grid-cols-2" : ""}`}>
+          {parts.map((p) => (
+            <figure key={p.stage ?? "main"} className="m-0">
+              {p.stage && <figcaption className={`${LABEL} mb-1`}>{FIRE_STAGE[p.stage][en ? "en" : "sr"]}</figcaption>}
+              <TargetPlot shots={p.shots} spec={p.spec} decimals={decimalScores} showGroup fill={!toggle} activeN={activeN} onHoverShot={setHoverN}
+                label={`${p.stage ? FIRE_STAGE[p.stage][en ? "en" : "sr"] : en ? "Target" : "Meta"}: ${p.shots.filter((s) => s.x != null).length} ${en ? "shots" : "pogodaka"}`} />
+            </figure>
+          ))}
+        </div>
         {(lineGroup || active) && (
           // Levo serija (izabrana, ili ona u kojoj je pogodak), desno pogodak.
           <div data-testid="shot-line" className="-mt-1 flex items-baseline justify-between gap-3 text-sm text-[var(--muted)]">

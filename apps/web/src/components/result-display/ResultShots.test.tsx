@@ -54,6 +54,17 @@ describe("ResultShots", () => {
     expect(latest.getAttribute("cx")).toBe(String(shot(3).x));
   });
 
+  it("shows sport pistol precision and rapid fire on their own targets", async () => {
+    const shots = Array.from({ length: 40 }, (_, i) => ({ ...shot(i + 1), g: Math.floor(i / 10), w: 9, s: 9 }));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", shots, live: false }] }) })));
+    render(<ResultShots resultId={7} disciplineCode="SPW" locale="sr" />);
+    expect(await screen.findByRole("img", { name: "Precizna paljba: 30 pogodaka" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Brza paljba: 10 pogodaka" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Serija 4" }));
+    expect(screen.queryByRole("img", { name: /Precizna/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Srednja tačka")).toBeInTheDocument();
+  });
+
   it("names 3P final series by position and groups the elimination shots", async () => {
     const sizes = [10, 10, 5, 5, 1, 1, 1];
     let n = 0;
