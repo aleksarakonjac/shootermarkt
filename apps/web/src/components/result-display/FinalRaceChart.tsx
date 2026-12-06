@@ -206,7 +206,7 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
                     onClick: () => onSelect?.(l.id),
                   })}
               className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors hover:bg-[var(--surface-2)] ${l.id === focus ? "bg-[var(--surface-2)] text-[var(--ink)]" : focus != null ? "text-[var(--subtle)]" : "text-[var(--muted)]"}`}>
-              <span className="h-0.5 w-3.5 rounded-full" style={{ background: l.color, height: l.id === focus ? 3 : 2 }} aria-hidden />
+              <span className="w-4 rounded-full" style={{ background: l.color, height: l.id === focus ? 5 : 4 }} aria-hidden />
               <span className={`tabular-nums ${MONO}`}>{l.rank ?? "–"}.</span>
               <span className="font-semibold">{l.label}</span>
               {g != null && g !== 0 && <span className={`tabular-nums text-[var(--subtle)] ${MONO}`}>{fmtGap(g)}</span>}
