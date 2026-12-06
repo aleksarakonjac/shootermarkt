@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Shot } from "@shootermarkt/db/schema";
-import { groupStats, nearestShot, ringRadiusMm, targetSpecFor, targetsFor, viewRadiusMm, type TargetSpec } from "./target";
+import { groupStats, nearestShot, ringRadiusMm, shotScore, targetSpecFor, targetsFor, viewRadiusMm, type TargetSpec } from "./target";
 
 const airRifle = targetSpecFor("ARM")!;
 const airPistol = targetSpecFor("APW")!;
@@ -116,5 +116,18 @@ describe("nearestShot", () => {
   });
   it("ignores the pointer unless it is near a hole's centre", () => {
     expect(nearestShot(pts, 3, 3, 1)).toBeNull();
+  });
+});
+
+describe("shotScore", () => {
+  it("reads the decimal score from where the hole is, like SIUS", () => {
+    expect(shotScore(airRifle, 0, 0)).toBe(10.9);
+    // Ivica rupe tačno na liniji desetke = 10.0; desetinku dalje 9.9.
+    expect(shotScore(airRifle, 2.5, 0)).toBe(10);
+    expect(shotScore(airRifle, 2.75, 0)).toBe(9.9);
+    const rapid = targetSpecFor("RFPM")!;
+    expect(shotScore(rapid, -14.57, 1.53)).toBe(10.9);
+    expect(shotScore(rapid, -0.82, 40.53)).toBe(10.3);
+    expect(shotScore(rapid, 400, 0)).toBe(0);
   });
 });

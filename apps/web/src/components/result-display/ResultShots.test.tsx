@@ -65,6 +65,21 @@ describe("ResultShots", () => {
     expect(screen.getByText("Srednja tačka")).toBeInTheDocument();
   });
 
+  it("shows hit finals with each shot's decimal value and whether it hit", async () => {
+    const shots = [
+      { n: 1, g: 0, s: 1, w: 1, i: false, x: -14.57, y: 1.53, t: null },
+      { n: 2, g: 0, s: 0, w: 0, i: false, x: 46.82, y: -68.89, t: null },
+      { n: 3, g: 1, s: 1, w: 1, i: false, x: -0.82, y: 40.53, t: null },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "final", shots, live: false }] }) })));
+    const { container } = render(<ResultShots resultId={7} disciplineCode="RFPM" locale="sr" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Serija 1" }));
+    expect(screen.getByRole("button", { name: "Pogodak 1: 10.9, pogođen" })).toHaveTextContent("10.9");
+    expect(screen.getByRole("button", { name: "Pogodak 2: 9.2, promašaj" })).toHaveTextContent("9.2");
+    expect(screen.getByTestId("shot-line")).toHaveTextContent("Serija 1: 1/2");
+    expect(container.querySelectorAll("circle.target__hole--miss")).toHaveLength(1);
+  });
+
   it("names 3P final series by position and groups the elimination shots", async () => {
     const sizes = [10, 10, 5, 5, 1, 1, 1];
     let n = 0;

@@ -11,6 +11,18 @@ const HIT_FINALS = new Set(["SPW", "SPM", "RFPM"]);
 export const shotScoresDecimal = (disciplineCode: string, stage: ShotStage): boolean =>
   stage === "final" ? !HIT_FINALS.has(disciplineCode) : qualHasDecimals(disciplineCode.replace(/^SOLO/, ""));
 
+/**
+ * Faze koje SIUS boduje kao pogodak (1) / promašaj (0): 25m finala (granica 10.2 sport pištolj, 9.7 brza paljba)
+ * i ESC Solo mečevi za medalju (granicu ne znamo, pa samo SIUS odlučuje). null = obično bodovanje.
+ */
+export function hitScoring(disciplineCode: string, stage: ShotStage): { threshold: number | null } | null {
+  if (stage !== "final") return null;
+  if (disciplineCode === "RFPM") return { threshold: 9.7 };
+  if (HIT_FINALS.has(disciplineCode)) return { threshold: 10.2 };
+  if (disciplineCode.startsWith("SOLO")) return { threshold: null };
+  return null;
+}
+
 export type Position = "kneeling" | "prone" | "standing";
 
 /** Grupa pogodaka za izbor serije na meti: jedna ili više SIUS grupa (g). */

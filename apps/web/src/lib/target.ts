@@ -48,6 +48,16 @@ export function targetsFor(disciplineCode: string, stage: ShotStage, shots: Shot
   return parts.filter((p) => p.shots.length > 0);
 }
 
+/**
+ * Decimalni skor iz položaja rupe (kao SIUS): svaka desetinka je 1/10 širine prstena, mereno od ivice rupe;
+ * najviše 10.9, van najnižeg prstena 0. Za finala koja SIUS boduje samo pogodak/promašaj (0/1).
+ */
+export function shotScore(spec: TargetSpec, x: number, y: number): number {
+  const edge = Math.hypot(x, y) - spec.caliberMm / 2;
+  const v = Math.min(10.9, Math.floor((10 + (spec.tenMm / 2 - edge) / (spec.stepMm / 2)) * 10 + 1e-6) / 10);
+  return v < spec.lowestRing ? 0 : v;
+}
+
 export const ringRadiusMm = (s: TargetSpec, ring: number) => (s.tenMm + (10 - ring) * s.stepMm) / 2;
 
 /** Auto-zoom: najmanji ceo prsten koji obuhvata sve pogotke (extent već uključuje kalibar), ne uži od minViewRing (8). */

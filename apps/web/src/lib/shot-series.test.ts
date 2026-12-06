@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Shot } from "@shootermarkt/db/schema";
-import { seriesGroups, shotScoresDecimal } from "./shot-series";
+import { hitScoring, seriesGroups, shotScoresDecimal } from "./shot-series";
 
 /** Pogoci po grupama: sizes[i] pogodaka u grupi i. */
 const shotsIn = (sizes: number[]): Shot[] =>
@@ -65,5 +65,16 @@ describe("shotScoresDecimal", () => {
     expect(shotScoresDecimal("SPW", "final")).toBe(false);
     expect(shotScoresDecimal("SPM", "final")).toBe(false);
     expect(shotScoresDecimal("RFPM", "final")).toBe(false);
+  });
+});
+
+describe("hitScoring", () => {
+  it("knows the stages SIUS scores as hit or miss, with the ISSF threshold where there is one", () => {
+    expect(hitScoring("RFPM", "final")).toEqual({ threshold: 9.7 });
+    expect(hitScoring("SPW", "final")).toEqual({ threshold: 10.2 });
+    expect(hitScoring("SOLOARM", "final")).toEqual({ threshold: null });
+    expect(hitScoring("SPW", "qual")).toBeNull();
+    expect(hitScoring("SOLOARM", "qual")).toBeNull();
+    expect(hitScoring("ARM", "final")).toBeNull();
   });
 });

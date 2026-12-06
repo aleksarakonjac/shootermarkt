@@ -9,10 +9,14 @@ const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 const VERTICAL = [[0, -1], [0, 1]] as const;
 
 /** ISSF meta u mm koordinatama (centar 0,0); SIUS y raste nagore, SVG nadole → cy = -y. */
-export function TargetPlot({ shots, spec, decimals, showGroup = false, fill = false, label, activeN = null, onHoverShot }: {
+export function TargetPlot({ shots, spec, decimals, scoreLabel, isMiss, showGroup = false, fill = false, label, activeN = null, onHoverShot }: {
   shots: Shot[];
   spec: TargetSpec;
   decimals: boolean;
+  /** Tekst skora u tooltipu umesto s/w (finala na pogodak/promašaj). */
+  scoreLabel?: (s: Shot) => string;
+  /** Promašaj u finalu na pogotke: rupa se crta prazna (samo obod). */
+  isMiss?: (s: Shot) => boolean;
   showGroup?: boolean;
   /** Preko cele širine roditelja (panel strelca), umesto najviše 18rem. */
   fill?: boolean;
@@ -79,17 +83,18 @@ export function TargetPlot({ shots, spec, decimals, showGroup = false, fill = fa
         // Stariji pogoci bleđi, skoriji jači; poslednji (ili izabrani) je pun brend crven, ostali svetlo sivi.
         const latest = activeN != null && pts.some((p) => p.n === activeN) ? s.n === activeN : i === pts.length - 1;
         const age = pts.length > 1 ? i / (pts.length - 1) : 1;
+        const miss = isMiss?.(s) ?? false;
         return (
           <g key={s.n}>
             <circle cx={s.x} cy={-s.y} r={hole} strokeWidth={latest ? stroke * 3 : stroke * 2}
               fillOpacity={latest ? 1 : 0.15 + 0.55 * age} strokeOpacity={latest ? 1 : 0.35 + 0.65 * age}
-              className={latest ? "target__hole target__hole--latest" : "target__hole"}>
-              <title>{`${s.n}: ${decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
+              className={`target__hole${latest ? " target__hole--latest" : ""}${miss ? " target__hole--miss" : ""}`}>
+              <title>{`${s.n}: ${scoreLabel ? scoreLabel(s) : decimals ? s.s.toFixed(1) : s.w ?? Math.floor(s.s)}`}</title>
             </circle>
             {/* Redni broj pogotka u rupi; prati bledilo rupe. */}
             <text x={s.x} y={-s.y} fontSize={hole * 0.6} textAnchor="middle" dominantBaseline="central"
               fillOpacity={latest ? 1 : 0.45 + 0.55 * age} aria-hidden
-              className={latest ? "target__shot-num target__shot-num--latest" : "target__shot-num"}>{s.n}</text>
+              className={`target__shot-num${latest ? " target__shot-num--latest" : ""}${miss ? " target__shot-num--miss" : ""}`}>{s.n}</text>
           </g>
         );
       })}

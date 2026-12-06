@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Target } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Target, X } from "lucide-react";
 import type { Shot, ShotStage } from "@shootermarkt/db/schema";
-import { groupStats, targetSpecFor, targetsFor } from "@/lib/target";
+import { groupStats, shotScore, targetSpecFor, targetsFor } from "@/lib/target";
 import { TargetPlot } from "./TargetPlot";
-import { POSITION_NAME, seriesGroups, shotScoresDecimal } from "@/lib/shot-series";
+import { hitScoring, POSITION_NAME, seriesGroups, shotScoresDecimal } from "@/lib/shot-series";
 
 type Stage = { stage: ShotStage; shots: Shot[]; live?: boolean };
 
@@ -167,8 +167,24 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
     return true;
   };
   const decimalScores = shotScoresDecimal(disciplineCode, current.stage);
-  const scoreText = (s: Shot) => (decimalScores ? s.s.toFixed(1) : String(s.w ?? Math.floor(s.s)));
+  // Finala na pogodak/promašaj: SIUS daje samo 1/0, a vrednost se čita iz položaja rupe. Odluka ostaje SIUS-ova:
+  // na samoj granici (koordinate su zaokružene) vrednost se pomera na stranu koju je SIUS presudio.
+  const hits = hitScoring(disciplineCode, current.stage);
+  const hitSpec = targetSpecFor(disciplineCode);
+  const isHit = (s: Shot) => s.s > 0;
+  const hitValue = (s: Shot): string | null => {
+    if (!hits || !hitSpec || s.x == null || s.y == null) return null;
+    const v = shotScore(hitSpec, s.x, s.y);
+    const t = hits.threshold;
+    return (t == null ? v : isHit(s) ? Math.max(v, t) : Math.min(v, Math.round(t * 10 - 1) / 10)).toFixed(1);
+  };
+  const scoreText = (s: Shot) => hits ? hitValue(s) ?? (isHit(s) ? "✓" : "✗") : decimalScores ? s.s.toFixed(1) : String(s.w ?? Math.floor(s.s));
+  const hitWord = (s: Shot) => (isHit(s) ? (en ? "hit" : "pogođen") : en ? "miss" : "promašaj");
   const seriesValue = (g: { gs: number[] }) => {
+    if (hits) {
+      const inSeries = current.shots.filter((s) => g.gs.includes(s.g));
+      return `${inSeries.filter(isHit).length}/${inSeries.length}`;
+    }
     const sum = current.shots.filter((s) => g.gs.includes(s.g)).reduce((a, s) => a + (decimalScores ? s.s : s.w ?? Math.floor(s.s)), 0);
     return decimalScores ? sum.toFixed(1) : String(sum);
   };
@@ -218,8 +234,8 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
         <div className={`mb-2 rounded-md bg-[var(--surface-2)] p-1.5 ${groups[groups.length - 1]?.key === seriesShown ? "rounded-tr-none" : ""}`} role="group" aria-label={en ? "Shots" : "Pogoci"}>
           <div className="grid grid-cols-5 gap-1">
             {shown.map((s) => (
-              <button key={s.n} type="button" data-nav={`shot-${s.n}`} className={`${BTN} font-[family-name:var(--font-jetbrains-mono)] ${s.n === activeN ? "bg-[var(--ink)] text-[var(--bg)]" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--ink)]"}`} aria-pressed={s.n === activeN}
-                aria-label={`${en ? "Shot" : "Pogodak"} ${s.n}: ${scoreText(s)}`} onClick={() => setShotSel(shotSel === s.n ? null : s.n)}>
+              <button key={s.n} type="button" data-nav={`shot-${s.n}`} className={`${BTN} font-[family-name:var(--font-jetbrains-mono)] ${s.n === activeN ? "bg-[var(--ink)] text-[var(--bg)]" : hits ? (isHit(s) ? "font-semibold text-[var(--ink)] hover:bg-[var(--bg)]" : "text-[var(--subtle)] line-through hover:bg-[var(--bg)]") : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--ink)]"}`} aria-pressed={s.n === activeN}
+                aria-label={`${en ? "Shot" : "Pogodak"} ${s.n}: ${scoreText(s)}${hits ? `, ${hitWord(s)}` : ""}`} onClick={() => setShotSel(shotSel === s.n ? null : s.n)}>
                 {scoreText(s)}
               </button>
             ))}
@@ -231,7 +247,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
           {parts.map((p) => (
             <figure key={p.stage ?? "main"} className="m-0">
               {p.stage && <figcaption className={`${LABEL} mb-1`}>{FIRE_STAGE[p.stage][en ? "en" : "sr"]}</figcaption>}
-              <TargetPlot shots={p.shots} spec={p.spec} decimals={decimalScores} showGroup fill={!toggle} activeN={activeN} onHoverShot={setHoverN}
+              <TargetPlot shots={p.shots} spec={p.spec} decimals={decimalScores} scoreLabel={hits ? (s) => `${scoreText(s)} ${hitWord(s)}` : undefined} isMiss={hits ? (s) => !isHit(s) : undefined} showGroup fill={!toggle} activeN={activeN} onHoverShot={setHoverN}
                 label={`${p.stage ? FIRE_STAGE[p.stage][en ? "en" : "sr"] : en ? "Target" : "Meta"}: ${p.shots.filter((s) => s.x != null).length} ${en ? "shots" : "pogodaka"}`} />
             </figure>
           ))}
@@ -242,7 +258,13 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
             {lineGroup ? (
               <p>{/^\d+$/.test(lineGroup.label) ? `${en ? "Series" : "Serija"} ${lineGroup.label}` : lineGroup.title}: <span className={VALUE}>{seriesValue(lineGroup)}</span></p>
             ) : <span />}
-            {active && <p>{en ? "Shot" : "Pogodak"} {active.n}: <span className={VALUE}>{scoreText(active)}</span></p>}
+            {active && (
+              <p className="inline-flex items-baseline gap-1">{en ? "Shot" : "Pogodak"} {active.n}: <span className={VALUE}>{scoreText(active)}</span>
+                {hits && (isHit(active)
+                  ? <Check size={14} strokeWidth={3} className="self-center text-[var(--brand-primary)]" aria-label={hitWord(active)} />
+                  : <X size={14} strokeWidth={3} className="self-center text-[var(--subtle)]" aria-label={hitWord(active)} />)}
+              </p>
+            )}
           </div>
         )}
         {stats && (
