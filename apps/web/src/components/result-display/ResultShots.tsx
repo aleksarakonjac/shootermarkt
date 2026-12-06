@@ -189,9 +189,9 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
       <div className={seriesShown != null ? "" : "mb-2"}>
         <div className={LABEL}>{en ? "Series" : "Serije"}</div>
         {/* Jedan red jednakih kolona: ne lomi se u uskom panelu, pa jezičak serije uvek naleže na traku. */}
-        <div className="grid gap-x-0.5 gap-y-0.5" style={{ gridTemplateColumns: `repeat(${(groups.length > 1 ? groups.length : 0) + 1}, minmax(0, 1fr))` }}>
+        <div className="grid gap-x-0.5 gap-y-0.5" style={{ gridTemplateColumns: groups.length > 1 ? `auto repeat(${groups.length}, minmax(0, 1fr))` : "auto" }}>
           {groups.length > 1 && captions.map((c) => (
-            <span key={c.start} className="truncate text-center text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--subtle)]"
+            <span key={c.start} className="truncate text-center text-[0.6rem] font-semibold uppercase text-[var(--subtle)]"
               style={{ gridRow: 1, gridColumn: `${c.start} / span ${c.span}` }}>
               {POSITION_NAME[c.position][en ? "en" : "sr"]}
             </span>

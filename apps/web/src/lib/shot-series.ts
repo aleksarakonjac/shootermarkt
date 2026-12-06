@@ -65,7 +65,8 @@ export function seriesGroups(disciplineCode: string, stage: ShotStage, shots: Sh
   if (elim.length) {
     groups.push({
       key: `elim-${elim[0]}`,
-      label: "Elim.",
+      // Nastavlja numeraciju serija; da je eliminacija kaže natpis/tooltip.
+      label: String(regular.length + 1),
       title: positions ? `${POSITION_NAME.standing[lang]} – ${elimTitle}` : en ? "Elimination" : "Eliminacija",
       position: positions ? "standing" : undefined,
       gs: elim,

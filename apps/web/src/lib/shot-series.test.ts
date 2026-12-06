@@ -24,7 +24,7 @@ describe("seriesGroups", () => {
   it("merges the 3P final elimination shots into one standing group", () => {
     const groups = seriesGroups("R3PW", "final", shotsIn([10, 10, 5, 5, 1, 1, 1, 1]), true);
     expect(groups.map((g) => [g.position, g.label])).toEqual([
-      ["kneeling", "1"], ["prone", "2"], ["standing", "3"], ["standing", "4"], ["standing", "Elim."],
+      ["kneeling", "1"], ["prone", "2"], ["standing", "3"], ["standing", "4"], ["standing", "5"],
     ]);
     expect(groups[4].gs).toEqual([4, 5, 6, 7]);
     expect(groups[4].title).toBe("Standing – elimination");
