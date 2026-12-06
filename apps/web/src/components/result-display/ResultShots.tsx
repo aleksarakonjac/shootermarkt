@@ -235,10 +235,11 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
           </div>
         )}
         {stats && (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-[var(--muted)]">
-            <dt>{en ? "Group centre" : "Srednja tačka"}</dt>
+          // U proširenom redu tabele (toggle) sve u jednom redu; u panelu dva reda poravnata kao tabela.
+          <dl className={toggle ? "flex flex-wrap items-center gap-x-1.5 gap-y-1 whitespace-nowrap text-xs text-[var(--muted)]" : "grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-[var(--muted)]"}>
+            <dt>{toggle ? (en ? "Centre" : "Centar") : en ? "Group centre" : "Srednja tačka"}</dt>
             <dd className="font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--ink)]"><Offset x={stats.mpi.x} y={stats.mpi.y} en={en} /></dd>
-            <dt>{en ? "Group size" : "Grupa"}</dt>
+            <dt className={toggle ? "ml-2.5" : ""}>{toggle ? (en ? "Size" : "Grupa") : en ? "Group size" : "Grupa"}</dt>
             <dd className="font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--ink)]">{stats.groupMm.toFixed(1)} mm</dd>
           </dl>
         )}
