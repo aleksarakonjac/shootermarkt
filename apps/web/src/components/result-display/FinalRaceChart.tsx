@@ -175,7 +175,7 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
         return (
           <div role="status" aria-live="polite" className="mt-3 rounded-lg bg-[var(--surface-2)] px-3 py-2.5">
             <p className="mb-1.5 text-xs font-semibold text-[var(--ink)]">{(stepTitles ?? steps)[readI]}</p>
-            <div aria-hidden className={`grid grid-cols-[1.25rem_0.5rem_1fr_2.5rem_3.25rem_3.25rem] gap-x-1.5 px-1 pb-0.5 text-[0.65rem] text-[var(--subtle)] ${MONO}`}>
+            <div aria-hidden className={`grid grid-cols-[1.25rem_1rem_1fr_2.5rem_3.25rem_3.25rem] gap-x-1.5 px-1 pb-0.5 text-[0.65rem] text-[var(--subtle)] ${MONO}`}>
               <span /><span /><span />
               {/* Pun naziv; sme da preliva u susednu (praznu) kolonu imena. */}
               <span className="whitespace-nowrap text-right">{en ? "Series" : "Serija"}</span>
@@ -187,13 +187,18 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
                 const g = l.gaps[readI];
                 const dim = g == null || (focus != null && l.id !== focus);
                 return (
-                  <li key={l.id} data-race-row={l.id} className={`grid grid-cols-[1.25rem_0.5rem_1fr_2.5rem_3.25rem_3.25rem] items-center gap-x-1.5 rounded px-1 py-0.5 ${l.id === focus ? "bg-[var(--bg)] font-semibold text-[var(--ink)]" : dim ? "text-[var(--subtle)]" : "text-[var(--muted)]"}`}>
-                    <span className="text-right">{g == null ? "" : `${k + 1}.`}</span>
-                    <span className="h-2 w-2 rounded-full" style={{ background: l.color, opacity: dim ? 0.4 : 1 }} aria-hidden />
+                  <li key={l.id} data-race-row={l.id}>
+                   {/* Na telefonu nema legende: red kartice je i legenda — tap ističe strelca, ponovni tap skida. */}
+                   <button type="button" aria-pressed={l.id === focus} onClick={() => setPinId((cur) => (cur === l.id ? null : l.id))}
+                    className={`grid w-full grid-cols-[1.25rem_1rem_1fr_2.5rem_3.25rem_3.25rem] items-center gap-x-1.5 rounded px-1 py-0.5 text-left ${l.id === focus ? "bg-[var(--bg)] font-semibold text-[var(--ink)]" : dim ? "text-[var(--subtle)]" : "text-[var(--muted)]"}`}>
+                    {/* Ispali: konačno mesto u finalu. */}
+                    <span className="text-right">{g == null ? (l.rank != null ? `${l.rank}.` : "") : `${k + 1}.`}</span>
+                    <span className="w-4 rounded-full" style={{ background: l.color, height: l.id === focus ? 5 : 4, opacity: dim && l.id !== focus ? 0.4 : 1 }} aria-hidden />
                     <span className={`truncate font-[family-name:var(--font-sans)] ${dim ? "" : "text-[var(--ink)]"}`}>{l.label}</span>
                     <span className="text-right">{g == null ? "" : l.cells?.[readI]?.main ?? ""}</span>
                     <span className="text-right">{g == null ? "" : l.cells?.[readI]?.sub ?? ""}</span>
                     <span className="text-right">{g == null ? (en ? "out" : "ispao") : g === 0 ? (en ? "leader" : "vodeći") : fmtGap(g)}</span>
+                   </button>
                   </li>
                 );
               })}
@@ -201,18 +206,13 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
           </div>
         );
       })()}
-      <figcaption className="mt-3 flex flex-wrap gap-1">
+      {!phone && <figcaption className="mt-3 flex flex-wrap gap-1">
         {[...lines].map((l, i) => ({ ...l, color: colorFor(l.rank, i) })).map((l) => {
           const g = lastGap(l);
           return (
             <button key={l.id} type="button" aria-pressed={l.id === focus}
-              {...(phone
-                ? { onClick: () => setPinId((cur) => (cur === l.id ? null : l.id)) }
-                : {
-                    onMouseEnter: () => setHoverId(l.id), onMouseLeave: () => setHoverId(null),
-                    onFocus: (e: React.FocusEvent<HTMLButtonElement>) => e.currentTarget.matches(":focus-visible") && setHoverId(l.id), onBlur: () => setHoverId(null),
-                    onClick: () => onSelect?.(l.id),
-                  })}
+              onMouseEnter={() => setHoverId(l.id)} onMouseLeave={() => setHoverId(null)} onFocus={(e) => e.currentTarget.matches(":focus-visible") && setHoverId(l.id)} onBlur={() => setHoverId(null)}
+              onClick={() => onSelect?.(l.id)}
               className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors hover:bg-[var(--surface-2)] ${l.id === focus ? "bg-[var(--surface-2)] text-[var(--ink)]" : focus != null ? "text-[var(--subtle)]" : "text-[var(--muted)]"}`}>
               <span className="w-4 rounded-full" style={{ background: l.color, height: l.id === focus ? 5 : 4 }} aria-hidden />
               <span className={`tabular-nums ${MONO}`}>{l.rank ?? "–"}.</span>
@@ -221,7 +221,7 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
             </button>
           );
         })}
-      </figcaption>
+      </figcaption>}
     </figure>
   );
 }

@@ -82,6 +82,8 @@ describe("FinalRaceChart", () => {
       // Ispali u toj koloni ostaju na dnu (stalna visina kartice dok prst klizi).
       expect(names).toEqual(["1", "2", "3"]);
       expect(card.querySelector('[data-race-row="3"]')!.textContent).toContain("ispao");
+      // Ispali nose svoje konačno mesto.
+      expect(card.querySelector('[data-race-row="3"]')!.textContent).toMatch(/^3\./);
       expect(card.textContent).toContain("vodeći");
       expect(card.textContent).toContain("−1.5");
       // Kumulativ u toj koloni (RAKONJAC posle trećeg koraka).
@@ -96,10 +98,11 @@ describe("FinalRaceChart", () => {
       expect(container.querySelector("line.race__cursor")).not.toBeNull();
     });
 
-    it("toggles a shooter's focus from the legend instead of opening the panel", () => {
+    it("drops the legend and toggles a shooter's focus from the card rows instead of opening the panel", () => {
       phone();
       const onSelect = vi.fn();
       const { container } = render(<FinalRaceChart steps={steps} lines={lines} highlightId={null} onSelect={onSelect} en={false} />);
+      expect(container.querySelector("figcaption")).toBeNull();
       const novak = screen.getByRole("button", { name: /NOVAK/ });
       fireEvent.click(novak);
       expect(novak.getAttribute("aria-pressed")).toBe("true");
