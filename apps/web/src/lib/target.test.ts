@@ -99,12 +99,18 @@ describe("zoom thresholds for decimal shots", () => {
 
 describe("groupStats", () => {
   it("finds the mean point of impact and the widest spread", () => {
-    expect(groupStats([shot(0, 0), shot(3, 4)])).toEqual({ mpi: { x: 1.5, y: 2 }, groupMm: 5 });
+    expect(groupStats([shot(0, 0), shot(3, 4)], 4.5)).toEqual({ mpi: { x: 1.5, y: 2 }, groupMm: 9.5 });
+  });
+
+  it("asymmetric group: circle around the MPI encloses every hole edge", () => {
+    const shots = [shot(0, 0), shot(0, 0), shot(0, 0), shot(10, 0)];
+    const g = groupStats(shots, 4.5)!;
+    for (const p of shots) expect(Math.hypot(p.x! - g.mpi.x, p.y! - g.mpi.y) + 2.25).toBeLessThanOrEqual(g.groupMm / 2 + 1e-9);
   });
 
   it("needs two shots with coordinates", () => {
-    expect(groupStats([shot(1, 1)])).toBeNull();
-    expect(groupStats([shot(null, null), shot(null, null)])).toBeNull();
+    expect(groupStats([shot(1, 1)], 4.5)).toBeNull();
+    expect(groupStats([shot(null, null), shot(null, null)], 4.5)).toBeNull();
   });
 });
 

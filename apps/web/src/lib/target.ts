@@ -79,13 +79,15 @@ export function nearestShot(shots: Shot[], x: number, y: number, maxMm: number):
   return best?.n ?? null;
 }
 
-/** Srednja tačka pogotka i najveće rastojanje centar–centar; null za < 2 pogotka sa koordinatama. */
-export function groupStats(shots: Shot[]): { mpi: { x: number; y: number }; groupMm: number } | null {
+/**
+ * Srednja tačka pogotka (MPI) i prečnik kruga oko nje koji obuhvata spoljne ivice svih rupa:
+ * 2 × (najdalji centar od MPI + polovina kalibra). Kod asimetrične grupe krug viri na lakoj strani, ali nijedna rupa ne viri iz njega.
+ * null za < 2 pogotka sa koordinatama.
+ */
+export function groupStats(shots: Shot[], caliberMm: number): { mpi: { x: number; y: number }; groupMm: number } | null {
   const pts = shots.filter((s): s is Shot & { x: number; y: number } => s.x != null && s.y != null);
   if (pts.length < 2) return null;
   const mpi = { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length };
-  let groupMm = 0;
-  for (let i = 0; i < pts.length; i++)
-    for (let j = i + 1; j < pts.length; j++) groupMm = Math.max(groupMm, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
-  return { mpi, groupMm };
+  const farthest = Math.max(...pts.map((p) => Math.hypot(p.x - mpi.x, p.y - mpi.y)));
+  return { mpi, groupMm: 2 * farthest + caliberMm };
 }

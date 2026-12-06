@@ -137,7 +137,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
   });
   // Sport pištolj: precizna i brza paljba su različite mete; grupa/centar imaju smisla samo na jednoj meti.
   const parts = targetsFor(disciplineCode, current.stage, shown);
-  const stats = parts.length === 1 ? groupStats(parts[0].shots) : null;
+  const stats = parts.length === 1 ? groupStats(parts[0].shots, parts[0].spec.caliberMm) : null;
   const activeN = hoverN ?? (shotSel != null && shown.some((s) => s.n === shotSel) ? shotSel : null);
   const active = activeN != null ? shown.find((s) => s.n === activeN) ?? null : null;
   // Izabran pogodak: levo/desno susedni, gore/dole pogodak ispod/iznad u redu od 5 (kao u traci).

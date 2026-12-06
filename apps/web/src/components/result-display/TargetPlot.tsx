@@ -32,7 +32,7 @@ export function TargetPlot({ shots, spec, decimals, scoreLabel, isMiss, showGrou
   const pad = R * 0.06;
   const stroke = R / 160;
   const black = spec.blackMm / 2;
-  const group = showGroup ? groupStats(pts) : null;
+  const group = showGroup ? groupStats(pts, spec.caliberMm) : null;
   // ponytail: na 25 m i 300 m prava rupa je ~2% osmice (nečitljiv broj); crta se bar 1/24 radijusa osmice, pa je
   // tamo veća nego u stvarnosti. Vazdušne i MK mete ostaju u pravoj veličini.
   const hole = Math.max(spec.caliberMm / 2, ringRadiusMm(spec, 8) / 24);
