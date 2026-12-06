@@ -177,7 +177,8 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
             <p className="mb-1.5 text-xs font-semibold text-[var(--ink)]">{(stepTitles ?? steps)[readI]}</p>
             <div aria-hidden className={`grid grid-cols-[1.25rem_0.5rem_1fr_2.5rem_3.25rem_3.25rem] gap-x-1.5 px-1 pb-0.5 text-[0.65rem] text-[var(--subtle)] ${MONO}`}>
               <span /><span /><span />
-              <span className="text-right">{en ? "Ser." : "Ser."}</span>
+              {/* Pun naziv; sme da preliva u susednu (praznu) kolonu imena. */}
+              <span className="whitespace-nowrap text-right">{en ? "Series" : "Serija"}</span>
               <span className="text-right">Σ</span>
               <span className="text-right">{en ? "Gap" : "Zaost."}</span>
             </div>
