@@ -202,7 +202,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
           ))}
           <button type="button" className={`${btnClass(seriesShown == null)} !px-1.5`} style={{ gridRow: captions.length ? 2 : 1, gridColumn: 1 }}
             aria-pressed={seriesShown == null} onClick={() => { setSeries(null); setShotSel(null); }}>
-            {en ? "All" : "Ceo meč"}
+            {en ? "All" : "Sve"}
           </button>
           {groups.length > 1 && groups.map((g, i) => (
             <button key={g.key} type="button" data-nav={`series-${g.key}`} aria-pressed={seriesShown === g.key} onClick={() => { setSeries(g.key); setShotSel(null); }}
