@@ -672,15 +672,21 @@ function ShooterSheetBody({ r, leaderTotal, cutoffTotal, rank, groups, grouped, 
       {r.olympicQuota && <OlympicQuotaNote name={fullName} noc={r.nationality ? displayNoc(r.nationality) : null} disciplineCode={r.disciplineCode ?? undefined} />}
       {groups.length > 0 && (
         <SheetSection>
-          {seriesGroups.map((g, gi) => {
-            const filled = g.values.filter((v): v is number => v != null);
-            const subtotal = grouped && filled.length ? fmt(Math.round(filled.reduce((a, b) => a + b, 0) * 10) / 10) : undefined;
-            return (
-              <SheetGroup key={gi} label={grouped ? g.label : undefined} subtotal={subtotal}>
-                <SheetCells cells={g.values.map((v, vi) => ({ label: grouped ? undefined : `S${vi + 1}`, main: v != null ? fmt(v) : "\u2014", best: v != null && v === g.bestValue }))} />
-              </SheetGroup>
-            );
-          })}
+          {/* Grupisane serije (stavovi, faze) stoje u jednom redu, svaka grupa širine po broju svojih serija. */}
+          <div className={grouped ? "flex gap-2" : "contents"}>
+            {seriesGroups.map((g, gi) => {
+              const filled = g.values.filter((v): v is number => v != null);
+              const subtotal = grouped && filled.length ? fmt(Math.round(filled.reduce((a, b) => a + b, 0) * 10) / 10) : undefined;
+              return (
+                <div key={gi} className={grouped ? "min-w-0" : "contents"} style={grouped ? { flex: `${g.values.length} 1 0` } : undefined}>
+                  <SheetGroup label={grouped ? g.label : undefined} subtotal={subtotal} compact={grouped}>
+                    <SheetCells cols={grouped ? g.values.length : undefined}
+                      cells={g.values.map((v, vi) => ({ label: grouped ? undefined : `S${vi + 1}`, main: v != null ? fmt(v) : "\u2014", best: v != null && v === g.bestValue }))} />
+                  </SheetGroup>
+                </div>
+              );
+            })}
+          </div>
         </SheetSection>
       )}
       {allValues.length >= 2 && (

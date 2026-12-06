@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Target } from "lucide-react";
 import type { Shot, ShotStage } from "@shootermarkt/db/schema";
 import { groupStats, targetSpecFor } from "@/lib/target";
 import { TargetPlot } from "./TargetPlot";
+import { POSITION_NAME, seriesGroups } from "@/lib/shot-series";
 
 type Stage = { stage: ShotStage; shots: Shot[]; live?: boolean };
 
@@ -62,10 +63,21 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   const [open, setOpen] = useState(toggle !== "show");
   const [stages, setStages] = useState<Stage[] | null>(null);
   const [stageSel, setStageSel] = useState<ShotStage | null>(null);
-  const [series, setSeries] = useState<number | null>(null);
+  const [series, setSeries] = useState<string | null>(null);
   // Izabran pogodak u seriji (dugme) i pogodak pod kursorom na meti; hover ima prednost.
   const [shotSel, setShotSel] = useState<number | null>(null);
   const [hoverN, setHoverN] = useState<number | null>(null);
+  // Strelice na tastaturi: rukovalac se osvežava svakim renderom (vidi trenutne serije/pogotke), osluškivač je jedan.
+  const keyRef = useRef<(e: KeyboardEvent) => boolean>(() => false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if ((e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (keyRef.current(e)) e.preventDefault();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const live = stages?.some((s) => s.live) ?? false;
 
   useEffect(() => {
@@ -110,13 +122,45 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
 
   const preferred = stage ?? stageSel ?? "qual";
   const current = withShots.find((s) => s.stage === preferred) ?? withShots[0];
-  const groups = [...new Set(current.shots.map((s) => s.g))];
-  const seriesShown = series != null && groups.includes(series) ? series : null;
-  const shown = seriesShown == null ? current.shots : current.shots.filter((s) => s.g === seriesShown);
+  const groups = seriesGroups(disciplineCode, current.stage, current.shots, en);
+  const seriesGroup = groups.find((g) => g.key === series) ?? null;
+  const seriesShown = seriesGroup?.key ?? null;
+  const shown = seriesGroup == null ? current.shots : current.shots.filter((s) => seriesGroup.gs.includes(s.g));
+  // Natpisi stavova (trostav) iznad svojih dugmadi: uzastopne serije istog stava dele jedan natpis.
+  const captions: { position: keyof typeof POSITION_NAME; start: number; span: number }[] = [];
+  groups.forEach((g, i) => {
+    if (!g.position) return;
+    const last = captions[captions.length - 1];
+    if (last?.position === g.position && last.start + last.span === i + 2) last.span++;
+    else captions.push({ position: g.position, start: i + 2, span: 1 });
+  });
   const stats = groupStats(shown);
   const activeN = hoverN ?? (shotSel != null && shown.some((s) => s.n === shotSel) ? shotSel : null);
   const active = activeN != null ? shown.find((s) => s.n === activeN) ?? null : null;
-  const scoreText = (s: Shot) => (decimals || current.stage === "final" ? s.s.toFixed(1) : String(s.w ?? Math.floor(s.s)));
+  // Izabran pogodak: levo/desno susedni, gore/dole pogodak ispod/iznad u redu od 5 (kao u traci).
+  // Izabrana serija bez pogotka: levo/desno susedna serija, dole prvi pogodak.
+  const COLS = 5;
+  keyRef.current = (e) => {
+    if (seriesShown == null) return false;
+    const si = groups.findIndex((g) => g.key === seriesShown);
+    const pi = shotSel != null ? shown.findIndex((s) => s.n === shotSel) : -1;
+    if (pi >= 0) {
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS }[e.key];
+      if (step == null) return false;
+      const next = shown[pi + step];
+      if (next) { setShotSel(next.n); setHoverN(null); }
+      return true;
+    }
+    if (e.key === "ArrowDown" && shown.length) { setShotSel(shown[0].n); return true; }
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step == null) return false;
+    const g = groups[si + step];
+    if (g) { setSeries(g.key); setShotSel(null); }
+    return true;
+  };
+  // Decimalno samo gde se meč tako boduje: finale, i kvalifikacija/eliminacija vazdušne puške. Trostav i pištolj su celobrojni.
+  const decimalScores = current.stage === "final" || (decimals && !/^R3P/.test(disciplineCode));
+  const scoreText = (s: Shot) => (decimalScores ? s.s.toFixed(1) : String(s.w ?? Math.floor(s.s)));
   const LABEL = "mb-1 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--muted)]";
 
   return (
@@ -137,16 +181,23 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
       <div className={seriesShown != null ? "" : "mb-2"}>
         <div className={LABEL}>{en ? "Series" : "Serije"}</div>
         {/* Jedan red jednakih kolona: ne lomi se u uskom panelu, pa jezičak serije uvek naleže na traku. */}
-        <div className="grid auto-cols-fr grid-flow-col gap-0.5">
-          <button type="button" className={`${btnClass(seriesShown == null)} !px-1.5`} aria-pressed={seriesShown == null} onClick={() => { setSeries(null); setShotSel(null); }}>
+        <div className="grid gap-x-0.5 gap-y-0.5" style={{ gridTemplateColumns: `repeat(${(groups.length > 1 ? groups.length : 0) + 1}, minmax(0, 1fr))` }}>
+          {groups.length > 1 && captions.map((c) => (
+            <span key={c.start} className="truncate text-center text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--subtle)]"
+              style={{ gridRow: 1, gridColumn: `${c.start} / span ${c.span}` }}>
+              {POSITION_NAME[c.position][en ? "en" : "sr"]}
+            </span>
+          ))}
+          <button type="button" className={`${btnClass(seriesShown == null)} !px-1.5`} style={{ gridRow: captions.length ? 2 : 1, gridColumn: 1 }}
+            aria-pressed={seriesShown == null} onClick={() => { setSeries(null); setShotSel(null); }}>
             {en ? "All" : "Ceo meč"}
           </button>
           {groups.length > 1 && groups.map((g, i) => (
-            <button key={g} type="button" aria-pressed={seriesShown === g} onClick={() => { setSeries(g); setShotSel(null); }}
+            <button key={g.key} type="button" aria-pressed={seriesShown === g.key} onClick={() => { setSeries(g.key); setShotSel(null); }}
               // Izabrana serija je jezičak koji se nastavlja u traku sa njenim pogocima ispod.
-              className={`${seriesShown === g ? `${BTN} rounded-b-none bg-[var(--surface-2)] text-[var(--ink)]` : btnClass(false)} !px-1`}
-              aria-label={`${en ? "Series" : "Serija"} ${i + 1}`}>
-              {i + 1}
+              className={`${seriesShown === g.key ? `${BTN} rounded-b-none bg-[var(--surface-2)] text-[var(--ink)]` : btnClass(false)} !px-1`}
+              style={{ gridRow: captions.length ? 2 : 1, gridColumn: i + 2 }} title={g.title} aria-label={g.title}>
+              {g.label}
             </button>
           ))}
         </div>
@@ -164,7 +215,7 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
         </div>
       )}
       <div className="flex flex-col gap-3">
-        <TargetPlot shots={shown} disciplineCode={disciplineCode} decimals={decimals || current.stage === "final"} showGroup fill={!toggle} activeN={activeN} onHoverShot={setHoverN}
+        <TargetPlot shots={shown} disciplineCode={disciplineCode} decimals={decimalScores} showGroup fill={!toggle} activeN={activeN} onHoverShot={setHoverN}
           label={`${en ? "Target" : "Meta"}: ${shown.filter((s) => s.x != null).length} ${en ? "shots" : "pogodaka"}`} />
         {active && (
           <p className={`-mt-1 text-sm text-[var(--muted)]`}>

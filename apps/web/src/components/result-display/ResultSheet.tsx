@@ -115,9 +115,9 @@ export function SheetSection({ title, children }: { title?: string; children: Re
 /** One compact series chip: optional label, main value. `sub` (e.g. running total) is plain text OUTSIDE the box so it never reads as another series. */
 export type SheetCellData = { label?: string; main: string; sub?: string; best?: boolean };
 
-export function SheetCells({ cells, min = "3.5rem" }: { cells: SheetCellData[]; min?: string }) {
+export function SheetCells({ cells, min = "3.5rem", cols }: { cells: SheetCellData[]; min?: string; cols?: number }) {
   return (
-    <div className="grid gap-x-1.5 gap-y-1" style={{ gridTemplateColumns: cells.length <= 6 ? "repeat(3, minmax(0, 1fr))" : `repeat(auto-fit, minmax(${min}, 1fr))` }}>
+    <div className="grid gap-x-1.5 gap-y-1" style={{ gridTemplateColumns: cols ? `repeat(${cols}, minmax(0, 1fr))` : cells.length <= 6 ? "repeat(3, minmax(0, 1fr))" : `repeat(auto-fit, minmax(${min}, 1fr))` }}>
       {cells.map((c, i) => (
         <div key={i} className="text-center">
           <div className={`rounded-md bg-[var(--surface)] px-1 py-1.5 sm:px-0.5 ring-1 ${c.best ? "ring-2 ring-[var(--brand-primary)]" : "ring-[var(--border-strong)]"}`}>
@@ -133,12 +133,13 @@ export function SheetCells({ cells, min = "3.5rem" }: { cells: SheetCellData[]; 
 }
 
 /** Labeled block of series with its subtotal as bold plain text on the header row (stance in 3P, phase in sport pistol, member in mixed). */
-export function SheetGroup({ label, subtotal, sub, children }: { label?: string; subtotal?: string; sub?: string; children: ReactNode }) {
+export function SheetGroup({ label, subtotal, sub, compact, children }: { label?: string; subtotal?: string; sub?: string; compact?: boolean; children: ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       {(label || subtotal) && (
-        <div className="mb-1.5 flex items-baseline justify-between gap-3 border-b border-[var(--border)] pb-1">
-          <p className="text-sm font-semibold text-[var(--muted)]">{label}</p>
+        <div className={`mb-1.5 flex items-baseline justify-between border-b border-[var(--border)] pb-1 ${compact ? "gap-1" : "gap-3"}`}>
+          {/* compact: grupe stoje jedna do druge (stavovi u jednom redu), pa natpis kao mala oznaka iznad serija. */}
+          <p className={compact ? "truncate text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--muted)]" : "text-sm font-semibold text-[var(--muted)]"}>{label}</p>
           {subtotal && (
             <p className={`text-lg sm:text-base font-bold tabular-nums text-[var(--ink)] ${MONO}`}>
               {subtotal}{sub && <span className="ml-2 text-sm font-normal text-[var(--muted)]">{sub}</span>}

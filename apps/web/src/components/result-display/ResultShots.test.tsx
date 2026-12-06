@@ -54,6 +54,46 @@ describe("ResultShots", () => {
     expect(latest.getAttribute("cx")).toBe(String(shot(3).x));
   });
 
+  it("names 3P final series by position and groups the elimination shots", async () => {
+    const sizes = [10, 10, 5, 5, 1, 1, 1];
+    let n = 0;
+    const shots = sizes.flatMap((size, g) => Array.from({ length: size }, () => ({ ...shot(++n), g })));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "final", shots, live: false }] }) })));
+    render(<ResultShots resultId={7} disciplineCode="R3PM" decimals locale="sr" stage="final" />);
+    expect(await screen.findByText("Klečeći")).toBeInTheDocument();
+    expect(screen.getByText("Stojeći")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stojeći – eliminacija" }));
+    expect(screen.getAllByRole("button", { name: /^pogodak \d+/i })).toHaveLength(3);
+    expect(screen.getByRole("img", { name: /meta: 3 pogodaka/i })).toBeInTheDocument();
+  });
+
+  it("moves between series and shots with the arrow keys, up/down by a row of five", async () => {
+    let n = 0;
+    const shots = [10, 10].flatMap((size, g) => Array.from({ length: size }, () => ({ ...shot(++n), g })));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", shots, live: false }] }) })));
+    render(<ResultShots resultId={7} disciplineCode="APM" decimals={false} locale="sr" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Serija 1" }));
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(screen.getByRole("button", { name: "Serija 2" }).getAttribute("aria-pressed")).toBe("true");
+    const pressed = () => screen.getAllByRole("button", { name: /^pogodak/i }).find((b) => b.getAttribute("aria-pressed") === "true")?.getAttribute("aria-label");
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    expect(pressed()).toMatch(/^Pogodak 11:/);
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    expect(pressed()).toMatch(/^Pogodak 16:/);
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    expect(pressed()).toMatch(/^Pogodak 15:/);
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    fireEvent.keyDown(document, { key: "ArrowUp" });
+    expect(pressed()).toBe("Pogodak 11: 10");
+  });
+
+  it("shows whole-number shot scores in 3P qualification", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", live: false, shots: [shot(1), { ...shot(2), g: 1 }] }] }) })));
+    render(<ResultShots resultId={7} disciplineCode="R3PM" decimals locale="sr" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Serija 1" }));
+    expect(screen.getByRole("button", { name: /pogodak 1/i }).textContent).toBe("10");
+  });
+
   it("refreshes every 30 s while the stage is still being shot", async () => {
     vi.useFakeTimers();
     const fetchMock = stub(true);
