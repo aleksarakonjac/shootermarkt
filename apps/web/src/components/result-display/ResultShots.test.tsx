@@ -99,6 +99,18 @@ describe("ResultShots", () => {
     expect(screen.getByRole("button", { name: /pogodak 1/i }).textContent).toBe("10");
   });
 
+  it("shows the picked series' value on the left and the shot's on the right below the target", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", live: false, shots: [
+      { ...shot(1), g: 0, s: 10.1 }, { ...shot(2), g: 0, s: 9.4 }, { ...shot(3), g: 1, s: 10.6 }, { ...shot(4), g: 1, s: 10.2 },
+    ] }] }) })));
+    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Serija 2" }));
+    const line = () => screen.getByTestId("shot-line").textContent;
+    expect(line()).toBe("Serija 2: 20.8");
+    fireEvent.click(screen.getByRole("button", { name: /pogodak 3/i }));
+    expect(line()).toBe("Serija 2: 20.8Pogodak 3: 10.6");
+  });
+
   it("refreshes every 30 s while the stage is still being shot", async () => {
     vi.useFakeTimers();
     const fetchMock = stub(true);

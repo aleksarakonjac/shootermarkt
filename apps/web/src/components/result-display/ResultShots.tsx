@@ -18,6 +18,7 @@ const STAGE_LABEL: Record<ShotStage, { sr: string; en: string }> = {
 /** Dok faza traje, meta se osvežava; route pita SIUS samo kad rang lista pokaže nov pogodak. */
 const LIVE_REFRESH_MS = 30_000;
 
+const VALUE = "font-semibold tabular-nums text-[var(--ink)] font-[family-name:var(--font-jetbrains-mono)]";
 const BTN = "rounded-md px-2.5 py-1 text-sm font-semibold tabular-nums transition-colors";
 const btnClass = (on: boolean) => `${BTN} ${on ? "bg-[var(--ink)] text-[var(--bg)]" : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"}`;
 const TOGGLE = "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-[var(--muted)] ring-1 ring-[var(--border)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)]";
@@ -163,6 +164,11 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   // Decimalno samo gde se meč tako boduje: finale, i kvalifikacija/eliminacija vazdušne puške. Trostav i pištolj su celobrojni.
   const decimalScores = current.stage === "final" || (decimals && !/^R3P/.test(disciplineCode));
   const scoreText = (s: Shot) => (decimalScores ? s.s.toFixed(1) : String(s.w ?? Math.floor(s.s)));
+  const seriesValue = (g: { gs: number[] }) => {
+    const sum = current.shots.filter((s) => g.gs.includes(s.g)).reduce((a, s) => a + (decimalScores ? s.s : s.w ?? Math.floor(s.s)), 0);
+    return decimalScores ? sum.toFixed(1) : String(sum);
+  };
+  const lineGroup = seriesGroup ?? (active && groups.length > 1 ? groups.find((g) => g.gs.includes(active.g)) ?? null : null);
   const LABEL = "mb-1 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--muted)]";
 
   return (
@@ -219,10 +225,14 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
       <div className="flex flex-col gap-3">
         <TargetPlot shots={shown} disciplineCode={disciplineCode} decimals={decimalScores} showGroup fill={!toggle} activeN={activeN} onHoverShot={setHoverN}
           label={`${en ? "Target" : "Meta"}: ${shown.filter((s) => s.x != null).length} ${en ? "shots" : "pogodaka"}`} />
-        {active && (
-          <p className={`-mt-1 text-sm text-[var(--muted)]`}>
-            {en ? "Shot" : "Pogodak"} {active.n}: <span className="font-semibold tabular-nums text-[var(--ink)] font-[family-name:var(--font-jetbrains-mono)]">{scoreText(active)}</span>
-          </p>
+        {(lineGroup || active) && (
+          // Levo serija (izabrana, ili ona u kojoj je pogodak), desno pogodak.
+          <div data-testid="shot-line" className="-mt-1 flex items-baseline justify-between gap-3 text-sm text-[var(--muted)]">
+            {lineGroup ? (
+              <p>{/^\d+$/.test(lineGroup.label) ? `${en ? "Series" : "Serija"} ${lineGroup.label}` : lineGroup.title}: <span className={VALUE}>{seriesValue(lineGroup)}</span></p>
+            ) : <span />}
+            {active && <p>{en ? "Shot" : "Pogodak"} {active.n}: <span className={VALUE}>{scoreText(active)}</span></p>}
+          </div>
         )}
         {stats && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-[var(--muted)]">
