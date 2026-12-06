@@ -109,6 +109,19 @@ describe("ResultShots", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Pogodak 4:/);
   });
 
+  it("moves focus without scrolling the page back to the selector", async () => {
+    const shots = Array.from({ length: 20 }, (_, i) => ({ ...shot(i + 1), g: Math.floor(i / 10) }));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", shots, live: false }] }) })));
+    render(<ResultShots resultId={7} disciplineCode="APM" locale="sr" />);
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    fireEvent.click(await screen.findByRole("button", { name: "Serija 1" }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(focus).toHaveBeenCalledTimes(3);
+    expect(focus.mock.calls.every(([o]) => (o as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
+    focus.mockRestore();
+  });
+
   it("moves between series and shots with the arrow keys, up/down by a row of five", async () => {
     let n = 0;
     const shots = [10, 10].flatMap((size, g) => Array.from({ length: size }, () => ({ ...shot(++n), g })));

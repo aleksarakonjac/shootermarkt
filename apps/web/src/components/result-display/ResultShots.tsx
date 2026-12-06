@@ -76,7 +76,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
   const [focusKey, setFocusKey] = useState<string | null>(null);
   useEffect(() => {
     if (!focusKey) return;
-    rootRef.current?.querySelector<HTMLElement>(`[data-nav="${focusKey}"]`)?.focus();
+    rootRef.current?.querySelector<HTMLElement>(`[data-nav="${focusKey}"]`)?.focus({ preventScroll: true });
     setFocusKey(null);
   }, [focusKey]);
   const live = stages?.some((s) => s.live) ?? false;
