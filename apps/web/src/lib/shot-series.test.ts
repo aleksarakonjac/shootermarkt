@@ -51,7 +51,7 @@ describe("seriesGroups", () => {
 });
 
 describe("shotScoresDecimal", () => {
-  it("follows the discipline's qualification scoring, and finals are always decimal", () => {
+  it("follows the discipline's qualification scoring; finals are decimal except 25m hit finals", () => {
     expect(shotScoresDecimal("ARM", "qual")).toBe(true);
     expect(shotScoresDecimal("RPRW", "elim")).toBe(true);
     expect(shotScoresDecimal("R3PM", "qual")).toBe(false);
@@ -59,5 +59,9 @@ describe("shotScoresDecimal", () => {
     expect(shotScoresDecimal("APM", "qual")).toBe(false);
     expect(shotScoresDecimal("APM", "final")).toBe(true);
     expect(shotScoresDecimal("R3PW", "final")).toBe(true);
+    // 25m finala (sport pištolj, brza paljba) se boduju pogocima, ne decimalama.
+    expect(shotScoresDecimal("SPW", "final")).toBe(false);
+    expect(shotScoresDecimal("SPM", "final")).toBe(false);
+    expect(shotScoresDecimal("RFPM", "final")).toBe(false);
   });
 });

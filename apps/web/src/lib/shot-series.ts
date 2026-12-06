@@ -1,9 +1,15 @@
 import type { Shot, ShotStage } from "@shootermarkt/db/schema";
 import { qualHasDecimals } from "@shootermarkt/db/pdf-import-types";
 
-/** Pogoci u decimalama: finale uvek, kvalifikacija/eliminacija kao kvalifikacija discipline (jedino pravilo, `qualHasDecimals`). */
+/** 25m finala koja se boduju pogocima (pogodak/promašaj), ne decimalama: sport pištolj i brza paljba. */
+const HIT_FINALS = new Set(["SPW", "SPM", "RFPM"]);
+
+/**
+ * Pogoci u decimalama: finale (osim 25m finala na pogotke), a kvalifikacija/eliminacija kao kvalifikacija
+ * discipline (jedino pravilo, `qualHasDecimals`).
+ */
 export const shotScoresDecimal = (disciplineCode: string, stage: ShotStage): boolean =>
-  stage === "final" || qualHasDecimals(disciplineCode);
+  stage === "final" ? !HIT_FINALS.has(disciplineCode) : qualHasDecimals(disciplineCode);
 
 export type Position = "kneeling" | "prone" | "standing";
 
