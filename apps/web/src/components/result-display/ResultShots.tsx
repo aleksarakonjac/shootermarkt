@@ -191,7 +191,7 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
         {/* Jedan red jednakih kolona: ne lomi se u uskom panelu, pa jezičak serije uvek naleže na traku. */}
         <div className="grid gap-x-0.5 gap-y-0.5" style={{ gridTemplateColumns: groups.length > 1 ? `auto repeat(${groups.length}, minmax(0, 1fr))` : "auto" }}>
           {groups.length > 1 && captions.map((c) => (
-            <span key={c.start} className="truncate text-center text-[0.6rem] font-semibold uppercase text-[var(--subtle)]"
+            <span key={c.start} className="truncate text-center text-[0.7rem] font-semibold uppercase sm:text-[0.6rem] text-[var(--subtle)]"
               style={{ gridRow: 1, gridColumn: `${c.start} / span ${c.span}` }}>
               {POSITION_NAME[c.position][en ? "en" : "sr"]}
             </span>
