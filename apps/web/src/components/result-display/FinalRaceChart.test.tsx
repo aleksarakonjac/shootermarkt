@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToString } from "react-dom/server";
 import { FinalRaceChart } from "./FinalRaceChart";
 
 const lines = [
@@ -10,6 +11,10 @@ const lines = [
 const steps = ["S1", "S2", "F1"];
 
 describe("FinalRaceChart", () => {
+  // Podrazumevano desktop (jsdom nema matchMedia); telefon se stubuje u svom bloku.
+  beforeEach(() => vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {} })));
+  afterEach(() => vi.unstubAllGlobals());
+
   it("draws one line per shooter and a legend entry with the name", () => {
     const { container } = render(<FinalRaceChart steps={steps} lines={lines} highlightId={null} en={false} />);
     expect(container.querySelectorAll("polyline.race__line")).toHaveLength(3);
@@ -67,6 +72,14 @@ describe("FinalRaceChart", () => {
     expect(Number(container.querySelector('polyline.race__line[data-id="1"]')!.getAttribute("stroke-opacity"))).toBeLessThan(1);
     fireEvent.click(novak);
     expect(onSelect).toHaveBeenCalledWith(3);
+  });
+
+  it("renders on the server for both screen sizes, so a phone does not flash the desktop layout", () => {
+    const html = renderToString(<FinalRaceChart steps={steps} compactSteps={["K", "P", "S"]} lines={lines} highlightId={null} en={false} />);
+    // Pre nego što se zna širina: legenda samo od sm naviše, kartica samo ispod sm (čist CSS, bez skoka posle učitavanja).
+    expect(html).toMatch(/<figcaption class="[^"]*hidden sm:flex/);
+    expect(html).toMatch(/role="status"[^>]*class="[^"]*sm:hidden|class="[^"]*sm:hidden[^"]*"[^>]*role="status"/);
+    expect(html).toContain(">K<");
   });
 
   describe("on a phone", () => {

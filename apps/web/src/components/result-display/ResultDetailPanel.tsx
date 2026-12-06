@@ -224,7 +224,7 @@ export function ResultDetailPanel({
           </div>
         </div>
       )}
-      {resultId != null && <ResultShots resultId={resultId} disciplineCode={disciplineCode} decimals={hasDecimals ?? true} locale={locale} toggle="hide" />}
+      {resultId != null && <ResultShots resultId={resultId} disciplineCode={disciplineCode} locale={locale} toggle="hide" />}
     </div>
   );
 }

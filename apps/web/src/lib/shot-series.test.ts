@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Shot } from "@shootermarkt/db/schema";
-import { seriesGroups } from "./shot-series";
+import { seriesGroups, shotScoresDecimal } from "./shot-series";
 
 /** Pogoci po grupama: sizes[i] pogodaka u grupi i. */
 const shotsIn = (sizes: number[]): Shot[] =>
@@ -30,9 +30,34 @@ describe("seriesGroups", () => {
     expect(groups[4].title).toBe("Standing – elimination");
   });
 
+  it("names positions while a 3P match is still live, from the shots fired so far", () => {
+    const qual = seriesGroups("R3PM", "qual", shotsIn([10, 10, 10, 10, 4]), false);
+    expect(qual.map((g) => g.position)).toEqual(["kneeling", "kneeling", "prone", "prone", "standing"]);
+    expect(qual[4].title).toBe("Stojeći 1");
+    const final = seriesGroups("R3PW", "final", shotsIn([10, 10, 3]), false);
+    expect(final.map((g) => [g.position, g.title])).toEqual([["kneeling", "Klečeći"], ["prone", "Ležeći"], ["standing", "Stojeći 1"]]);
+  });
+
+  it("falls back to plain numbers when a series straddles a position change", () => {
+    const groups = seriesGroups("R3PM", "qual", shotsIn([15, 15, 30]), false);
+    expect(groups.every((g) => g.position == null)).toBe(true);
+  });
+
   it("does not merge a lone single-shot group", () => {
     const groups = seriesGroups("R3PM", "final", shotsIn([10, 10, 5, 5, 1]), false);
     expect(groups).toHaveLength(5);
     expect(groups[4].gs).toEqual([4]);
+  });
+});
+
+describe("shotScoresDecimal", () => {
+  it("follows the discipline's qualification scoring, and finals are always decimal", () => {
+    expect(shotScoresDecimal("ARM", "qual")).toBe(true);
+    expect(shotScoresDecimal("RPRW", "elim")).toBe(true);
+    expect(shotScoresDecimal("R3PM", "qual")).toBe(false);
+    expect(shotScoresDecimal("R3PM", "elim")).toBe(false);
+    expect(shotScoresDecimal("APM", "qual")).toBe(false);
+    expect(shotScoresDecimal("APM", "final")).toBe(true);
+    expect(shotScoresDecimal("R3PW", "final")).toBe(true);
   });
 });

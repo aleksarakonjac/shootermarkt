@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Target } from "lucide-react"
 import type { Shot, ShotStage } from "@shootermarkt/db/schema";
 import { groupStats, targetSpecFor } from "@/lib/target";
 import { TargetPlot } from "./TargetPlot";
-import { POSITION_NAME, seriesGroups } from "@/lib/shot-series";
+import { POSITION_NAME, seriesGroups, shotScoresDecimal } from "@/lib/shot-series";
 
 type Stage = { stage: ShotStage; shots: Shot[]; live?: boolean };
 
@@ -50,10 +50,9 @@ function Offset({ x, y, en }: { x: number; y: number; en: boolean }) {
  * - "hide" → prikazana, dugme je sakriva (profil strelca).
  * Ništa ne prikazuje dok nema pogodaka.
  */
-export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle, stage }: {
+export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }: {
   resultId: number;
   disciplineCode: string;
-  decimals: boolean;
   locale: string;
   toggle?: "show" | "hide";
   /** Faza koju je stranica izabrala (stranica takmičenja): meta prikazuje samo nju, bez izbora faze. Bez toga (profil) nudi izbor. */
@@ -68,17 +67,15 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   // Izabran pogodak u seriji (dugme) i pogodak pod kursorom na meti; hover ima prednost.
   const [shotSel, setShotSel] = useState<number | null>(null);
   const [hoverN, setHoverN] = useState<number | null>(null);
-  // Strelice na tastaturi: rukovalac se osvežava svakim renderom (vidi trenutne serije/pogotke), osluškivač je jedan.
-  const keyRef = useRef<(e: KeyboardEvent) => boolean>(() => false);
+  // Strelice rade samo kad je fokus u ovoj komponenti (posle klika na seriju/pogodak), pa ne otimaju skrol stranice
+  // i ne pomeraju drugu otvorenu metu. Posle pomeraja fokus prelazi na novo izabrano dugme.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if ((e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
-      if (keyRef.current(e)) e.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
+    if (!focusKey) return;
+    rootRef.current?.querySelector<HTMLElement>(`[data-nav="${focusKey}"]`)?.focus();
+    setFocusKey(null);
+  }, [focusKey]);
   const live = stages?.some((s) => s.live) ?? false;
 
   useEffect(() => {
@@ -141,28 +138,31 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   // Izabran pogodak: levo/desno susedni, gore/dole pogodak ispod/iznad u redu od 5 (kao u traci).
   // Izabrana serija bez pogotka: levo/desno susedna serija, dole prvi pogodak; gore iz prvog reda pogodaka vraća ovde.
   const COLS = 5;
-  keyRef.current = (e) => {
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (navigate(e.key)) e.preventDefault();
+  };
+  const navigate = (key: string): boolean => {
     if (seriesShown == null) return false;
     const si = groups.findIndex((g) => g.key === seriesShown);
     const pi = shotSel != null ? shown.findIndex((s) => s.n === shotSel) : -1;
     if (pi >= 0) {
-      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS }[e.key];
+      const step = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS } as Record<string, number>)[key];
       if (step == null) return false;
       const next = shown[pi + step];
-      if (next) { setShotSel(next.n); setHoverN(null); }
+      if (next) { setShotSel(next.n); setHoverN(null); setFocusKey(`shot-${next.n}`); }
       // Iz prvog reda gore: nazad na red serija.
-      else if (e.key === "ArrowUp") setShotSel(null);
+      else if (key === "ArrowUp") { setShotSel(null); setFocusKey(`series-${seriesShown}`); }
       return true;
     }
-    if (e.key === "ArrowDown" && shown.length) { setShotSel(shown[0].n); return true; }
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (key === "ArrowDown" && shown.length) { setShotSel(shown[0].n); setFocusKey(`shot-${shown[0].n}`); return true; }
+    const step = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[key];
     if (step == null) return false;
     const g = groups[si + step];
-    if (g) { setSeries(g.key); setShotSel(null); }
+    if (g) { setSeries(g.key); setShotSel(null); setFocusKey(`series-${g.key}`); }
     return true;
   };
-  // Decimalno samo gde se meč tako boduje: finale, i kvalifikacija/eliminacija vazdušne puške. Trostav i pištolj su celobrojni.
-  const decimalScores = current.stage === "final" || (decimals && !/^R3P/.test(disciplineCode));
+  const decimalScores = shotScoresDecimal(disciplineCode, current.stage);
   const scoreText = (s: Shot) => (decimalScores ? s.s.toFixed(1) : String(s.w ?? Math.floor(s.s)));
   const seriesValue = (g: { gs: number[] }) => {
     const sum = current.shots.filter((s) => g.gs.includes(s.g)).reduce((a, s) => a + (decimalScores ? s.s : s.w ?? Math.floor(s.s)), 0);
@@ -172,7 +172,7 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
   const LABEL = "mb-1 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--muted)]";
 
   return (
-    <div className="border-t border-[var(--border)] pt-3" onClick={(e) => e.stopPropagation()}>
+    <div ref={rootRef} className="border-t border-[var(--border)] pt-3" onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
       {(toggleButton || withShots.length > 1 || live) && (
         <div className="mb-2 flex flex-wrap items-center gap-1">
           {toggleButton}
@@ -201,7 +201,7 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
             {en ? "All" : "Ceo meč"}
           </button>
           {groups.length > 1 && groups.map((g, i) => (
-            <button key={g.key} type="button" aria-pressed={seriesShown === g.key} onClick={() => { setSeries(g.key); setShotSel(null); }}
+            <button key={g.key} type="button" data-nav={`series-${g.key}`} aria-pressed={seriesShown === g.key} onClick={() => { setSeries(g.key); setShotSel(null); }}
               // Izabrana serija je jezičak koji se nastavlja u traku sa njenim pogocima ispod.
               className={`${seriesShown === g.key ? `${BTN} rounded-b-none bg-[var(--surface-2)] text-[var(--ink)]` : btnClass(false)} !px-1`}
               style={{ gridRow: captions.length ? 2 : 1, gridColumn: i + 2 }} title={g.title} aria-label={g.title}>
@@ -214,7 +214,7 @@ export function ResultShots({ resultId, disciplineCode, decimals, locale, toggle
         <div className={`mb-2 rounded-md bg-[var(--surface-2)] p-1.5 ${groups[groups.length - 1]?.key === seriesShown ? "rounded-tr-none" : ""}`} role="group" aria-label={en ? "Shots" : "Pogoci"}>
           <div className="grid grid-cols-5 gap-1">
             {shown.map((s) => (
-              <button key={s.n} type="button" className={`${BTN} font-[family-name:var(--font-jetbrains-mono)] ${s.n === activeN ? "bg-[var(--ink)] text-[var(--bg)]" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--ink)]"}`} aria-pressed={s.n === activeN}
+              <button key={s.n} type="button" data-nav={`shot-${s.n}`} className={`${BTN} font-[family-name:var(--font-jetbrains-mono)] ${s.n === activeN ? "bg-[var(--ink)] text-[var(--bg)]" : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--ink)]"}`} aria-pressed={s.n === activeN}
                 aria-label={`${en ? "Shot" : "Pogodak"} ${s.n}: ${scoreText(s)}`} onClick={() => setShotSel(shotSel === s.n ? null : s.n)}>
                 {scoreText(s)}
               </button>

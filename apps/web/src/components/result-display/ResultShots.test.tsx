@@ -14,7 +14,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe("ResultShots", () => {
   it("waits for the target button before loading shots", async () => {
     const fetchMock = stub(false);
-    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" toggle="show" />);
+    render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" toggle="show" />);
     expect(fetchMock).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /prikaži metu/i })); });
     expect(fetchMock).toHaveBeenCalledWith("/api/results/7/shots");
@@ -23,7 +23,7 @@ describe("ResultShots", () => {
 
   it("shows the target by default and lets the viewer hide it", async () => {
     stub(false);
-    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" toggle="hide" />);
+    render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" toggle="hide" />);
     expect(await screen.findByRole("img", { name: /meta/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /sakrij metu/i }));
     expect(screen.queryByRole("img", { name: /meta/i })).not.toBeInTheDocument();
@@ -34,7 +34,7 @@ describe("ResultShots", () => {
       { stage: "qual", shots: [shot(1), shot(2), shot(3)], live: false },
       { stage: "final", shots: [shot(1), shot(2)], live: false },
     ] }) })));
-    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" stage="final" />);
+    render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" stage="final" />);
     expect(await screen.findByRole("img", { name: /meta: 2 pogodaka/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Kvalifikacije" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Finale" })).not.toBeInTheDocument();
@@ -44,7 +44,7 @@ describe("ResultShots", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", live: false, shots: [
       { ...shot(1), g: 0, s: 10.1 }, { ...shot(2), g: 0, s: 9.4 }, { ...shot(3), g: 1, s: 10.6 }, { ...shot(4), g: 1, s: 10.2 },
     ] }] }) })));
-    const { container } = render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" />);
+    const { container } = render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" />);
     expect(await screen.findByText("Serije")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /pogodak 3/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Serija 2" }));
@@ -59,7 +59,7 @@ describe("ResultShots", () => {
     let n = 0;
     const shots = sizes.flatMap((size, g) => Array.from({ length: size }, () => ({ ...shot(++n), g })));
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "final", shots, live: false }] }) })));
-    render(<ResultShots resultId={7} disciplineCode="R3PM" decimals locale="sr" stage="final" />);
+    render(<ResultShots resultId={7} disciplineCode="R3PM" locale="sr" stage="final" />);
     expect(await screen.findByText("Klečeći")).toBeInTheDocument();
     expect(screen.getByText("Stojeći")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Stojeći – eliminacija" }));
@@ -71,31 +71,39 @@ describe("ResultShots", () => {
     let n = 0;
     const shots = [10, 10].flatMap((size, g) => Array.from({ length: size }, () => ({ ...shot(++n), g })));
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", shots, live: false }] }) })));
-    render(<ResultShots resultId={7} disciplineCode="APM" decimals={false} locale="sr" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Serija 1" }));
-    fireEvent.keyDown(document, { key: "ArrowRight" });
+    render(<ResultShots resultId={7} disciplineCode="APM" locale="sr" />);
+    const s1 = await screen.findByRole("button", { name: "Serija 1" });
+    fireEvent.click(s1);
+    // Strelice van komponente (fokus na stranici) ne diraju izbor i ne blokiraju skrol.
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(s1.getAttribute("aria-pressed")).toBe("true");
+    s1.focus();
+    const key = (k: string) => fireEvent.keyDown(document.activeElement!, { key: k });
+    key("ArrowRight");
+    // Fokus prati izbor, pa okvir nije na staroj seriji.
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Serija 2");
     expect(screen.getByRole("button", { name: "Serija 2" }).getAttribute("aria-pressed")).toBe("true");
     const pressed = () => screen.getAllByRole("button", { name: /^pogodak/i }).find((b) => b.getAttribute("aria-pressed") === "true")?.getAttribute("aria-label");
-    fireEvent.keyDown(document, { key: "ArrowDown" });
+    key("ArrowDown");
     expect(pressed()).toMatch(/^Pogodak 11:/);
-    fireEvent.keyDown(document, { key: "ArrowDown" });
+    key("ArrowDown");
     expect(pressed()).toMatch(/^Pogodak 16:/);
-    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    key("ArrowLeft");
     expect(pressed()).toMatch(/^Pogodak 15:/);
-    fireEvent.keyDown(document, { key: "ArrowRight" });
-    fireEvent.keyDown(document, { key: "ArrowUp" });
+    key("ArrowRight");
+    key("ArrowUp");
     expect(pressed()).toBe("Pogodak 11: 10");
     // Iz prvog reda pogodaka strelica gore vraća na red serija, pa levo/desno menja seriju.
-    fireEvent.keyDown(document, { key: "ArrowUp" });
+    key("ArrowUp");
     expect(pressed()).toBeUndefined();
-    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    key("ArrowLeft");
     expect(screen.getByRole("button", { name: "Serija 1" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("shows whole-number shot scores in 3P qualification", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", live: false, shots: [shot(1), { ...shot(2), g: 1 }] }] }) })));
-    render(<ResultShots resultId={7} disciplineCode="R3PM" decimals locale="sr" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Serija 1" }));
+    render(<ResultShots resultId={7} disciplineCode="R3PM" locale="sr" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Klečeći 1" }));
     expect(screen.getByRole("button", { name: /pogodak 1/i }).textContent).toBe("10");
   });
 
@@ -103,7 +111,7 @@ describe("ResultShots", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", live: false, shots: [
       { ...shot(1), g: 0, s: 10.1 }, { ...shot(2), g: 0, s: 9.4 }, { ...shot(3), g: 1, s: 10.6 }, { ...shot(4), g: 1, s: 10.2 },
     ] }] }) })));
-    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" />);
+    render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" />);
     fireEvent.click(await screen.findByRole("button", { name: "Serija 2" }));
     const line = () => screen.getByTestId("shot-line").textContent;
     expect(line()).toBe("Serija 2: 20.8");
@@ -114,7 +122,7 @@ describe("ResultShots", () => {
   it("refreshes every 30 s while the stage is still being shot", async () => {
     vi.useFakeTimers();
     const fetchMock = stub(true);
-    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" />);
+    render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" />);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
@@ -124,14 +132,14 @@ describe("ResultShots", () => {
   it("stops refreshing once the stage is finished", async () => {
     vi.useFakeTimers();
     const fetchMock = stub(false);
-    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" />);
+    render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" />);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the button and says so when a shooter has no shots yet", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [] }) })));
-    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" toggle="show" />);
+    render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" toggle="show" />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /prikaži metu/i })); });
     expect(await screen.findByText(/nema pogodaka/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /sakrij metu/i })).toBeInTheDocument();
@@ -139,7 +147,7 @@ describe("ResultShots", () => {
 
   it("says shots are coming while the shooter has not fired yet", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stages: [{ stage: "qual", shots: [], live: true }] }) })));
-    render(<ResultShots resultId={7} disciplineCode="ARM" decimals locale="sr" toggle="show" />);
+    render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" toggle="show" />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /prikaži metu/i })); });
     expect(await screen.findByText(/još nema pogodaka/i)).toBeInTheDocument();
   });

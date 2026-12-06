@@ -1,4 +1,9 @@
 import type { Shot, ShotStage } from "@shootermarkt/db/schema";
+import { qualHasDecimals } from "@shootermarkt/db/pdf-import-types";
+
+/** Pogoci u decimalama: finale uvek, kvalifikacija/eliminacija kao kvalifikacija discipline (jedino pravilo, `qualHasDecimals`). */
+export const shotScoresDecimal = (disciplineCode: string, stage: ShotStage): boolean =>
+  stage === "final" || qualHasDecimals(disciplineCode);
 
 export type Position = "kneeling" | "prone" | "standing";
 
@@ -39,20 +44,30 @@ export function seriesGroups(disciplineCode: string, stage: ShotStage, shots: Sh
   const lang = en ? "en" : "sr";
   const elimTitle = en ? "elimination" : "eliminacija";
 
+  // Stav po broju ispaljenih hitaca (radi i dok meč traje): kvalifikacija 20 po stavu, finale 10 klečeći, 10 ležeći, ostalo stojeći.
+  // Serija koja preseca granicu stava → nepoznat raspored, obični brojevi.
   const threeP = /^R3P[MW]$/.test(disciplineCode);
-  const positions: Position[] | null = !threeP
-    ? null
-    : stage === "qual" && regular.length === 6
-      ? ["kneeling", "kneeling", "prone", "prone", "standing", "standing"]
-      : stage === "final" && regular.length === 4
-        ? ["kneeling", "prone", "standing", "standing"]
-        : null;
+  const bounds = stage === "final" ? [10, 20] : [20, 40];
+  const positionAt = (shot: number): Position => (shot < bounds[0] ? "kneeling" : shot < bounds[1] ? "prone" : "standing");
+  const SERIES_PER_POSITION: Record<Position, number> = stage === "final" ? { kneeling: 1, prone: 1, standing: 2 } : { kneeling: 2, prone: 2, standing: 2 };
+  let positions: Position[] | null = null;
+  if (threeP && stage !== "elim") {
+    let fired = 0;
+    positions = [];
+    for (const g of regular) {
+      const n = size.get(g)!;
+      const p = positionAt(fired);
+      if (positionAt(fired + n - 1) !== p) { positions = null; break; }
+      positions.push(p);
+      fired += n;
+    }
+  }
 
   const groups: SeriesGroup[] = regular.map((g, i) => {
     const position = positions?.[i];
     if (!position) return { key: String(g), label: String(i + 1), title: `${en ? "Series" : "Serija"} ${i + 1}`, gs: [g] };
     const sameBefore = positions!.slice(0, i).filter((p) => p === position).length;
-    const alone = positions!.filter((p) => p === position).length === 1;
+    const alone = SERIES_PER_POSITION[position] === 1;
     // Serije idu redom (1–6); stav je natpis iznad, a pun naziv u tooltipu.
     return {
       key: String(g),

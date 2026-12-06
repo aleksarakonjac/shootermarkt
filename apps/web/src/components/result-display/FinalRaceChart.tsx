@@ -39,7 +39,8 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
   const [dot, setDot] = useState<{ id: number; i: number } | null>(null);
   // Telefon (ispod sm): nema hovera. Prst prevlači kursor kroz kolone, kartica ispod daje poredak u toj koloni;
   // legenda samo ističe strelca (ponovni tap skida), bez otvaranja panela.
-  const [wide, setWide] = useState(true);
+  // null = još se ne zna (server, prvi render): oba izgleda se crtaju, CSS (sm:) bira — telefon ne trepne desktopom.
+  const [wide, setWide] = useState<boolean | null>(null);
   useEffect(() => {
     const mq = typeof window !== "undefined" ? window.matchMedia?.("(min-width: 640px)") : undefined;
     if (!mq) return;
@@ -48,7 +49,9 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
     mq.addEventListener?.("change", on);
     return () => mq.removeEventListener?.("change", on);
   }, []);
-  const phone = !wide;
+  const phone = wide === false;
+  const showCard = wide !== true, showLegend = wide !== false;
+  const cssOnly = wide == null;
   const [pinId, setPinId] = useState<number | null>(null);
   const [scrubI, setScrubI] = useState<number | null>(null);
   // Crta se u stvarnim pikselima (ne razvučen viewBox), da tačke ostanu okrugle.
@@ -72,8 +75,14 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
   const lastGap = (l: RaceChartLine) => [...l.gaps].reverse().find((g): g is number => g != null) ?? null;
   // Izdvojena linija se crta poslednja, da bude iznad ostalih.
   const ordered = lines.map((l, i) => ({ ...l, color: colorFor(l.rank, i) })).sort((a, b) => Number(a.id === focus) - Number(b.id === focus));
-  const axisLabels = phone && compactSteps?.length === n ? compactSteps : steps;
-  const labelEvery = n > (phone ? 9 : 12) ? 2 : 1;
+  const compact = compactSteps?.length === n ? compactSteps : steps;
+  const axis = (labels: string[], every: number, extra: string) => (
+    <div className={`relative -mx-2.5 mt-1.5 h-5 sm:mx-0 ${extra}`} aria-hidden>
+      {labels.map((s, i) => (i % every === 0 || i === n - 1) && (
+        <span key={i} className={`absolute -translate-x-1/2 whitespace-nowrap text-xs font-medium ${phone && i === readI ? "text-[var(--ink)]" : "text-[var(--muted)]"} ${MONO}`} style={{ left: `${xPct(i) * 100}%` }}>{s}</span>
+      ))}
+    </div>
+  );
   const colAt = (clientX: number, r: DOMRect) => Math.min(n - 1, Math.max(0, Math.floor(((clientX - r.left) / W) * n)));
   const scrub = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.type === "pointermove" && e.pointerType === "mouse" && e.buttons === 0) return;
@@ -113,8 +122,8 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
           {steps.slice(1).map((_, i) => (
             <line key={i} className="race__divider" x1={((i + 1) / n) * W} x2={((i + 1) / n) * W} y1={0} y2={H} stroke="var(--border)" strokeWidth="1" />
           ))}
-          {phone && (
-            <line className="race__cursor" x1={xPct(readI) * W} x2={xPct(readI) * W} y1={0} y2={H} stroke="var(--ink)" strokeOpacity={0.35} strokeWidth="1.5" strokeDasharray="3 3" />
+          {showCard && (
+            <line className={`race__cursor ${cssOnly ? "sm:hidden" : ""}`} x1={xPct(readI) * W} x2={xPct(readI) * W} y1={0} y2={H} stroke="var(--ink)" strokeOpacity={0.35} strokeWidth="1.5" strokeDasharray="3 3" />
           )}
           {ordered.map((l) => {
             const points = l.gaps.flatMap((g, i) => (g == null ? [] : [`${xPct(i) * W},${y(g)}`])).join(" ");
@@ -163,17 +172,14 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
         <span className={`pointer-events-none absolute right-1 top-0 hidden text-xs sm:inline font-medium text-[var(--muted)] ${MONO}`}>0.0</span>
         <span className={`pointer-events-none absolute bottom-0 right-1 text-xs font-medium text-[var(--muted)] ${MONO}`}>{fmtGap(-span)}</span>
       </div>
-      <div className="relative -mx-2.5 mt-1.5 h-5 sm:mx-0" aria-hidden>
-        {axisLabels.map((s, i) => (i % labelEvery === 0 || i === n - 1) && (
-          <span key={i} className={`absolute -translate-x-1/2 whitespace-nowrap text-xs font-medium ${phone && i === readI ? "text-[var(--ink)]" : "text-[var(--muted)]"} ${MONO}`} style={{ left: `${xPct(i) * 100}%` }}>{s}</span>
-        ))}
-      </div>
-      {phone && (() => {
+      {showCard && axis(compact, n > 9 ? 2 : 1, cssOnly ? "sm:hidden" : "")}
+      {showLegend && axis(steps, n > 12 ? 2 : 1, cssOnly ? "hidden sm:block" : "")}
+      {showCard && (() => {
         // Poredak u koloni pod kursorom: vodeći prvi; ispali ostaju na dnu, pa kartica ne menja visinu dok prst klizi.
         const at = (l: RaceChartLine) => l.gaps[readI] ?? -Infinity;
         const rows = [...ordered].sort((a, b) => at(b) - at(a) || (a.rank ?? 99) - (b.rank ?? 99));
         return (
-          <div role="status" aria-live="polite" className="mt-3 rounded-lg bg-[var(--surface-2)] px-3 py-2.5">
+          <div role="status" aria-live="polite" className={`mt-3 rounded-lg ${cssOnly ? "sm:hidden" : ""} bg-[var(--surface-2)] px-3 py-2.5`}>
             <p className="mb-1.5 text-xs font-semibold text-[var(--ink)]">{(stepTitles ?? steps)[readI]}</p>
             <div aria-hidden className={`grid grid-cols-[1.25rem_1rem_1fr_2.5rem_3.25rem_3.25rem] gap-x-1.5 px-1 pb-0.5 text-[0.65rem] text-[var(--subtle)] ${MONO}`}>
               <span /><span /><span />
@@ -206,7 +212,7 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
           </div>
         );
       })()}
-      {!phone && <figcaption className="mt-3 flex flex-wrap gap-1">
+      {showLegend && <figcaption className={`mt-3 flex-wrap gap-1 ${cssOnly ? "hidden sm:flex" : "flex"}`}>
         {[...lines].map((l, i) => ({ ...l, color: colorFor(l.rank, i) })).map((l) => {
           const g = lastGap(l);
           return (

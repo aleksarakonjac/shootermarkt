@@ -617,7 +617,7 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
                       )}
                       {/* Meta na zahtev: dugme dodatno raširi red i tek tada učita pogotke. */}
                       {r.hasShots && r.disciplineCode && (
-                        <ResultShots resultId={r.id} disciplineCode={r.disciplineCode} decimals={r.qualTotal?.includes(".") ?? true} locale={locale} toggle="show" stage={r.shotStage} />
+                        <ResultShots resultId={r.id} disciplineCode={r.disciplineCode} locale={locale} toggle="show" stage={r.shotStage} />
                       )}
                     </motion.div>
                   )}
@@ -696,7 +696,7 @@ function ShooterSheetBody({ r, leaderTotal, cutoffTotal, rank, groups, grouped, 
         </SheetSection>
       )}
       {r.hasShots && r.disciplineCode && (
-        <SheetSection><ResultShots resultId={r.id} disciplineCode={r.disciplineCode} decimals={r.qualTotal?.includes(".") ?? true} locale={en ? "en" : "sr"} stage={r.shotStage} /></SheetSection>
+        <SheetSection><ResultShots resultId={r.id} disciplineCode={r.disciplineCode} locale={en ? "en" : "sr"} stage={r.shotStage} /></SheetSection>
       )}
       {r.disciplineCode && <SheetInsights shooterId={r.shooterId} code={r.disciplineCode} resultId={r.id} total={total} en={en} />}
     </SheetFrame>
