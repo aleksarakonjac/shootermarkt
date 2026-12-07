@@ -50,10 +50,12 @@ export async function diffSiusImport(competitionId: number, rows: ReviewRow[], t
  * the same path as the admin SIUS mode, without the manual review step. Used by the period import
  * page and the `db:import-sius` script. Throws SiusImportError when SIUS has nothing for the UUID.
  */
-export async function importSiusCompetition(competitionId: number, siusId: string, opts: { commit: true }): Promise<SiusImportResult>;
-export async function importSiusCompetition(competitionId: number, siusId: string, opts?: { commit?: false }): Promise<SiusImportSummary>;
-export async function importSiusCompetition(competitionId: number, siusId: string, { commit = false }: { commit?: boolean } = {}) {
-  const data = await buildSiusImport(siusId, undefined, competitionId);
+type ImportOpts = { /** Samo ove discipline (bez timova), npr. backfill jedne discipline. */ only?: string[] };
+export async function importSiusCompetition(competitionId: number, siusId: string, opts: ImportOpts & { commit: true }): Promise<SiusImportResult>;
+export async function importSiusCompetition(competitionId: number, siusId: string, opts?: ImportOpts & { commit?: false }): Promise<SiusImportSummary>;
+export async function importSiusCompetition(competitionId: number, siusId: string, { commit = false, only }: ImportOpts & { commit?: boolean } = {}) {
+  const built = await buildSiusImport(siusId, undefined, competitionId);
+  const data = only ? { ...built, teamEntries: [], rows: built.rows.filter((r) => only.includes(r.disciplineCode)), finalEntries: built.finalEntries.filter((f) => only.includes(f.disciplineCode)) } : built;
   const rows = mergeSiusFinals(data.rows, data.finalEntries);
   const perDiscipline: Record<string, number> = {};
   for (const r of rows) perDiscipline[r.disciplineCode] = (perDiscipline[r.disciplineCode] ?? 0) + 1;
