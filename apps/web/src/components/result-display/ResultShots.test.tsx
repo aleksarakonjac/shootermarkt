@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResultShots } from "./ResultShots";
 
@@ -26,7 +26,8 @@ describe("ResultShots", () => {
     render(<ResultShots resultId={7} disciplineCode="ARM" locale="sr" toggle="hide" />);
     expect(await screen.findByRole("img", { name: /meta/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /sakrij metu/i }));
-    expect(screen.queryByRole("img", { name: /meta/i })).not.toBeInTheDocument();
+    // Zatvaranje je animirano: meta se skida tek kad animacija prođe.
+    await waitFor(() => expect(screen.queryByRole("img", { name: /meta/i })).not.toBeInTheDocument());
   });
 
   it("shows only the page's stage, without stage tabs, on the competition page", async () => {

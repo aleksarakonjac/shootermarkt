@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Target, X } from "lucide-react";
 import type { Shot, ShotStage } from "@shootermarkt/db/schema";
 import { groupStats, shotScore, targetSpecFor, targetsFor } from "@/lib/target";
@@ -43,6 +43,23 @@ function Offset({ x, y, en }: { x: number; y: number; en: boolean }) {
   );
 }
 
+/** Trajanje otvaranja/zatvaranja mete (ms); mora da prati `duration-300` u Collapse. */
+const COLLAPSE_MS = 300;
+
+/** Glatko otvaranje i zatvaranje: uvek se montira zatvoren pa se otvori, pa animira i pri prvom prikazu. */
+function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setOn(open));
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+  return (
+    <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${on ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`} aria-hidden={!on}>
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
 const FIRE_STAGE = { precision: { sr: "Precizna paljba", en: "Precision" }, rapid: { sr: "Brza paljba", en: "Rapid fire" } } as const;
 
 /**
@@ -80,6 +97,13 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
     setFocusKey(null);
   }, [focusKey]);
   const live = stages?.some((s) => s.live) ?? false;
+  // Sadržaj ostaje montiran dok traje animacija zatvaranja.
+  const [rendered, setRendered] = useState(open);
+  useEffect(() => {
+    if (open) { setRendered(true); return; }
+    const t = setTimeout(() => setRendered(false), COLLAPSE_MS);
+    return () => clearTimeout(t);
+  }, [open]);
 
   useEffect(() => {
     if (!drawable || !open) return;
@@ -108,7 +132,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
     </button>
   );
   // Dugme "prikaži" se nudi i pre učitavanja; sve ostalo samo kad pogoci postoje.
-  if (!open) return toggle === "show" ? <div className="py-2">{toggleButton}</div> : stages?.length ? <div className="py-2">{toggleButton}</div> : null;
+  if (!rendered) return toggle === "show" ? <div className="py-2">{toggleButton}</div> : stages?.length ? <div className="py-2">{toggleButton}</div> : null;
   if (withShots.length === 0) {
     // Bez dugmeta (detalji, profil) nema šta da se kaže; posle klika na "Meta" uvek odgovori.
     if (toggle !== "show") return null;
@@ -192,21 +216,23 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
   const lineGroup = seriesGroup ?? (active && groups.length > 1 ? groups.find((g) => g.gs.includes(active.g)) ?? null : null);
   const LABEL = "mb-1 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--muted)]";
 
-  return (
-    <div ref={rootRef} className="border-t border-[var(--border)] pt-3" onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
-      {(toggleButton || withShots.length > 1 || live) && (
-        <div className="mb-2 flex flex-wrap items-center gap-1">
+  // Dugme "Meta" ostaje na mestu; stavke faza i live nestaju sa zatvaranjem.
+  const showExtras = open && withShots.length > 1;
+  const header = (toggleButton || showExtras || live) && (
+        <div className={toggle === "show" ? "flex flex-wrap items-center gap-1 py-2" : "mb-2 flex flex-wrap items-center gap-1"}>
           {toggleButton}
-          {toggleButton && withShots.length > 1 && <span className="mx-1 h-4 w-px bg-[var(--border)]" aria-hidden />}
-          {withShots.length > 1 && withShots.map((s) => (
+          {toggleButton && showExtras && <span className="mx-1 h-4 w-px bg-[var(--border)]" aria-hidden />}
+          {showExtras && withShots.map((s) => (
             <button key={s.stage} type="button" className={btnClass(s === current)} aria-pressed={s === current}
               onClick={() => { setStageSel(s.stage); setSeries(null); setShotSel(null); }}>
               {STAGE_LABEL[s.stage][en ? "en" : "sr"]}
             </button>
           ))}
-          {live && <span className="ml-1 text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--brand-primary)]">live</span>}
+          {live && open && <span className="ml-1 text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--brand-primary)]">live</span>}
         </div>
-      )}
+      );
+  const body = (
+    <>
       <div className={seriesShown != null ? "" : "mb-2"}>
         <div className={LABEL}>{en ? "Series" : "Serije"}</div>
         {/* Jedan red jednakih kolona: ne lomi se u uskom panelu, pa jezičak serije uvek naleže na traku. */}
@@ -278,6 +304,15 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
           </dl>
         )}
       </div>
+    </>
+  );
+
+  return (
+    <div ref={rootRef} className={toggle === "show" ? "" : "border-t border-[var(--border)] pt-3"} onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
+      {header}
+      {toggle === "show"
+        ? <Collapse open={open}><div className="border-t border-[var(--border)] pt-3">{body}</div></Collapse>
+        : body}
     </div>
   );
 }
