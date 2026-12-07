@@ -3,31 +3,7 @@ import { db } from "@shootermarkt/db";
 import { shooters, results, clubMemberships, nationalTeamMemberships } from "@shootermarkt/db/schema";
 import { requireAdmin } from "@/lib/admin-auth";
 import { eq, sql } from "drizzle-orm";
-import { displayNoc } from "@shootermarkt/db/noc-list";
 import { revalidatesShooterRoute } from "@/lib/revalidate-public";
-
-/** Osnovni podaci strelca za admin forme (npr. priznanja: unos ID-ja popunjava ime, NOC, pol i oružje). */
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin();
-  if (denied) return denied;
-
-  const shooterId = parseInt((await params).id);
-  if (isNaN(shooterId)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
-
-  const [shooter] = await db
-    .select({ id: shooters.id, firstName: shooters.firstName, lastName: shooters.lastName, nationality: shooters.nationality, gender: shooters.gender, apparatus: shooters.apparatus })
-    .from(shooters)
-    .where(eq(shooters.id, shooterId));
-  if (!shooter) return NextResponse.json({ error: "Strelac nije pronađen" }, { status: 404 });
-
-  return NextResponse.json({
-    id: shooter.id,
-    name: `${shooter.firstName} ${shooter.lastName}`.trim(),
-    noc: displayNoc(shooter.nationality),
-    gender: shooter.gender === "M" || shooter.gender === "F" ? shooter.gender : null,
-    apparatus: shooter.apparatus,
-  });
-}
 
 async function handlePATCH(
   req: NextRequest,

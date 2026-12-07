@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
       previousLastNames: shooters.previousLastNames,
       nationality: shooters.nationality,
       gender: shooters.gender,
+      apparatus: shooters.apparatus,
       birthYear: shooters.birthYear,
       verified: shooters.verified,
       issfId: shooters.issfId,
