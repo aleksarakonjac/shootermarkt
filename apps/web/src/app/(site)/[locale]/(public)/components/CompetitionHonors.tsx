@@ -51,7 +51,7 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
       <span aria-hidden="true" className={`h-px shrink-0 ${compact ? "w-4" : "w-8"}`} style={{ background: `linear-gradient(90deg, transparent, ${GOLD})` }} />
       {sparkle}
       <span className={`shrink-0 whitespace-nowrap font-semibold uppercase ${compact ? "text-[0.65rem] tracking-[0.14em] sm:tracking-[0.22em]" : "text-xs tracking-[0.2em] sm:tracking-[0.32em]"}`}>
-        {allPending ? (en ? "Announcement soon" : "Proglašenje uskoro") : (en ? "Announcement in progress" : "Proglašenje u toku")}
+        {allPending ? (en ? "To be announced" : "Proglašenje uskoro") : (en ? "Announcement underway" : "Proglašenje u toku")}
       </span>
       {sparkle}
       <span aria-hidden="true" className="h-px min-w-0 flex-1" style={{ background: `linear-gradient(90deg, ${GOLD}, transparent)` }} />
