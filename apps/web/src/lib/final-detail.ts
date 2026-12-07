@@ -1,5 +1,6 @@
 import type { BulletinFinalDetail } from "@shootermarkt/db/schema";
 import { deriveFinalRankProgression } from "@shootermarkt/db/pdf-import-types";
+import { isHitFinal } from "./shot-series";
 
 /**
  * Finale (SIUS API ili ISSF HTML) → finalDetail prikazan kao na ISSF sajtu:
@@ -78,7 +79,7 @@ function cumulativeFromShots(plan: SeriesPlan, shots: number[]): number[] {
 function cumulativeDetails(disciplineCode: string, cumulatives: number[][], seriesLabels?: string[]): BulletinFinalDetail[] {
   return cumulatives.map((cumulative) => ({
     format: "bulletin",
-    scoring: disciplineCode === "RFPM" ? "hit_count" : "decimal",
+    scoring: isHitFinal(disciplineCode) ? "hit_count" : "decimal",
     cumulative,
     ...(seriesLabels ? { seriesLabels } : {}),
     ranks: deriveFinalRankProgression(cumulative, cumulatives) ?? undefined,
@@ -122,12 +123,13 @@ export function buildIssfFinalDetails(
     const shots = f.shotsByStage.flat();
     return shots.length > 0 && Math.abs(shots.reduce((a, b) => a + b, 0) - f.total) < 0.05;
   };
-  if (plan && finalists.length > 0 && finalists.every(shotsMatchTotal)) {
-    return labelled(disciplineCode, finalists.map((f) => cumulativeFromShots(plan, f.shotsByStage.flat())));
-  }
-  const details = cumulativeDetails(disciplineCode, finalists.map((f) => f.stageCumulatives));
-  // RFPM: redosled pogodaka po seriji crta se kao krugovi u tabeli finala.
-  return disciplineCode === "RFPM" ? details.map((d, i) => ({ ...d, shotsByStage: finalists[i].shotsByStage })) : details;
+  const details = plan && finalists.length > 0 && finalists.every(shotsMatchTotal)
+    ? labelled(disciplineCode, finalists.map((f) => cumulativeFromShots(plan, f.shotsByStage.flat())))
+    : cumulativeDetails(disciplineCode, finalists.map((f) => f.stageCumulatives));
+  if (!isHitFinal(disciplineCode)) return details;
+  // 25m finala na pogotke: redosled pogodaka po seriji od 5 crta se kao krugovi u tabeli finala.
+  const inFives = (hits: number[]) => Array.from({ length: Math.ceil(hits.length / 5) }, (_, i) => hits.slice(i * 5, i * 5 + 5));
+  return details.map((d, i) => ({ ...d, shotsByStage: inFives(finalists[i].shotsByStage.flat()) }));
 }
 
 /**

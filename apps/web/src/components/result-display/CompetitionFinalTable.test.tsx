@@ -69,7 +69,7 @@ describe("CompetitionFinalTable — rapid fire pistol final", () => {
 });
 
 
-describe("CompetitionFinalTable — rapid fire hit circles (ISSF: empty = hit, filled = miss)", () => {
+describe("CompetitionFinalTable — hit circles (ISSF: empty = hit, filled = miss)", () => {
   const row = (extra: Partial<FinalResultRow> & { shotsByStage?: number[][] }) => {
     const { shotsByStage, ...rest } = extra;
     return {
@@ -132,5 +132,21 @@ describe("CompetitionFinalTable — live final state and gap to the shooter abov
   it("shows the gap to the shooter above under the total", () => {
     render(<CompetitionFinalTable results={rows} competitionLevel="world" />);
     expect(screen.getAllByTitle(/iza strelca iznad/).map((el) => el.textContent)).toEqual(["−1", "0", "−1", "−3", "−1", "−3", "−3"]);
+  });
+});
+
+describe("CompetitionFinalTable — sport pistol final in hits", () => {
+  it("shows whole hits and the circles, even for finals stored as decimal", () => {
+    const row = {
+      id: 9, shooterId: 9, firstName: "Doreen", lastName: "VENNEKAMP", birthYear: null, avatarUrl: null, clubDisplay: "GER", nationality: "GER",
+      finalTotal: "7.0", finalRank: 1, remark: null, disciplineCode: "SPW",
+      finalDetail: { format: "bulletin", scoring: "decimal", cumulative: [3, 7], shotsByStage: [[1, 1, 0, 0, 1], [0, 1, 1, 1, 1]] },
+    } as FinalResultRow;
+    render(<CompetitionFinalTable results={[row]} competitionLevel="world" />);
+
+    expect(screen.getAllByText("Hitovi").length).toBeGreaterThan(0);
+    expect(screen.queryByText("7.0")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "3 od 5 pogodaka" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("img", { name: "4 od 5 pogodaka" }).length).toBeGreaterThan(0);
   });
 });

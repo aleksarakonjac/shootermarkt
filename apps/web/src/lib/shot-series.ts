@@ -3,6 +3,7 @@ import { qualHasDecimals } from "@shootermarkt/db/pdf-import-types";
 
 /** 25m finala koja se boduju pogocima (pogodak/promašaj), ne decimalama: sport pištolj i brza paljba. */
 const HIT_FINALS = new Set(["SPW", "SPM", "RFPM"]);
+export const isHitFinal = (disciplineCode: string | null | undefined) => HIT_FINALS.has(disciplineCode ?? "");
 
 /**
  * Pogoci u decimalama: finale (osim 25m finala na pogotke), a kvalifikacija/eliminacija kao kvalifikacija

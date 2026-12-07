@@ -15,6 +15,7 @@ import { FinalRaceChart } from "./FinalRaceChart";
 import { finalStandings, gapsToLeader } from "@/lib/final-race";
 import { ResultShots } from "./ResultShots";
 import { HitCircles, useFinalHits } from "./HitCircles";
+import { isHitFinal } from "@/lib/shot-series";
 import { SheetCells, SheetFrame, SheetPanelSlot, SheetPerson, SheetPersonDesktop, SheetSection, SheetStats } from "./ResultSheet";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { MedalIcon, MEDAL_COLOR } from "./MedalIcon";
@@ -193,12 +194,12 @@ function buildColumns(rows: FinalResultRow[]): Column[] {
         : null;
   if (!kind) return [];
 
-  // 25m brzometni pištolj (RFPM): finale se broji u pogocima (serije od 5 hitaca), iako je izvor označio decimalni zapis.
+  // 25m finala (brza paljba, sport pištolj): broje se pogoci (serije od 5 hitaca), iako je izvor označio decimalni zapis.
   const isRapidFire = rows.some((r) => r.disciplineCode === "RFPM");
-  const isHitCount = isRapidFire || (withDetail?.finalDetail?.format === "bulletin" && withDetail.finalDetail.scoring === "hit_count");
+  const isHitCount = rows.some((r) => isHitFinal(r.disciplineCode)) || (withDetail?.finalDetail?.format === "bulletin" && withDetail.finalDetail.scoring === "hit_count");
   const fmt = isHitCount ? intFmt : decimalFmt;
   const maxLen = Math.max(0, ...rows.map((r) => (r.finalDetail?.format === "bulletin" ? r.finalDetail[kind]?.length ?? 0 : 0)));
-  const labelPrefix = kind === "shots" ? "H" : kind === "series" || isRapidFire ? "S" : "F";
+  const labelPrefix = kind === "shots" ? "H" : kind === "series" || isHitCount ? "S" : "F";
   const cols: Column[] = [];
   for (let i = 0; i < maxLen; i++) {
     cols.push({
@@ -267,9 +268,9 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
     });
   const flashing = useRowFlash(sorted.map((r) => [r.id, `${r.finalTotal}|${r.finalRank}|${r.remark}|${JSON.stringify(r.finalDetail)}`] as const));
 
-  // RFPM bez sačuvanog redosleda pogodaka (SIUS) učitava ga iz API-ja hitaca.
+  // 25m finale na pogotke bez sačuvanog redosleda pogodaka (SIUS) učitava ga iz API-ja hitaca.
   const loadedHits = useFinalHits(sorted
-    .filter((r) => r.disciplineCode === "RFPM" && r.hasShots && r.finalDetail?.format === "bulletin" && !r.finalDetail.shotsByStage?.length)
+    .filter((r) => isHitFinal(r.disciplineCode) && r.hasShots && r.finalDetail?.format === "bulletin" && !r.finalDetail.shotsByStage?.length)
     .map((r) => ({ id: r.id, version: JSON.stringify(r.finalDetail) })));
 
   const remarkCodes = assignRemarkCodes(sorted.map((r) => remarkText(r.remark, r.remarkDetails)));
@@ -285,7 +286,7 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
     );
   }
 
-  const isHitCountFinal = sorted.some((result) => result.disciplineCode === "RFPM" || (result.finalDetail?.format === "bulletin" && result.finalDetail.scoring === "hit_count"));
+  const isHitCountFinal = sorted.some((result) => isHitFinal(result.disciplineCode) || (result.finalDetail?.format === "bulletin" && result.finalDetail.scoring === "hit_count"));
   /** Pogoci se prikazuju kao ceo broj ("28", ne "28.0"). */
   const totalText = (total: string | null) => (total != null && isHitCountFinal ? String(Math.round(parseFloat(total))) : total);
   const columns = buildColumns(sorted);
@@ -293,7 +294,7 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
   const panelOpen = desktop && sheetId != null && sorted.some((r) => r.id === sheetId);
   /** Ćelije serija; `hits` samo kad se redosled pogodaka slaže sa objavljenim rezultatom serije. */
   const cellsFor = (r: FinalResultRow) => {
-    const bySeries = r.disciplineCode === "RFPM" && r.finalDetail?.format === "bulletin"
+    const bySeries = isHitFinal(r.disciplineCode) && r.finalDetail?.format === "bulletin"
       ? r.finalDetail.shotsByStage?.length ? r.finalDetail.shotsByStage : loadedHits.get(r.id)
       : undefined;
     return seriesCells(columns, r).map((cell, i) => {
@@ -328,7 +329,7 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
   // Faze: serije unutar faze su zbijenije, a između faze 1 i faze 2 je veći razmak (dodatna širina prve kolone faze 2;
   // vrednosti su poravnate udesno, pa se višak vidi kao razmak levo od nje).
   const STAGE_GAP = 20;
-  // RFPM krugovi (5 × 5px) traže nešto širu kolonu.
+  // Krugovi (5 × 5px) traže nešto širu kolonu faze (RFPM).
   const stageW = Math.max(34, seriesW - 12) + (hasCircles ? 4 : 0);
   const colWidth = (col: Column, i: number) =>
     stagedColumns ? `${stageW + (col.group === "stage2" && inlineColumns[i - 1]?.group === "stage1" ? STAGE_GAP : 0)}px` : SERIES_COL_W;
@@ -422,11 +423,19 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
     <div className="min-w-0 flex-1">
     <div ref={cardRef} className={`min-w-0 flex-1 rounded-xl border border-[var(--border)] ${panelOpen ? "overflow-x-auto" : "overflow-hidden"}`}>
       {hasDetail && (
-        <div className="flex items-center justify-end px-3 py-2 border-b border-[var(--border)] bg-[var(--surface)] sm:hidden">
+        // Traka iznad tabele: legenda krugova levo (i na desktopu), "prikaži sve serije" desno (samo telefon).
+        <div className={`flex items-center justify-between gap-3 px-3 py-2 border-b border-[var(--border)] bg-[var(--surface)] ${hasCircles ? "" : "sm:hidden"}`}>
+          {hasCircles ? (
+            <p className="flex items-center gap-3 text-xs text-[var(--subtle)]">
+              {([[1, en ? "hit" : "pogodak"], [0, en ? "miss" : "promašaj"]] as const).map(([hit, label]) => (
+                <span key={hit} className="inline-flex items-center gap-1"><span aria-hidden="true"><HitCircles hits={[hit]} en={en} /></span>{label}</span>
+              ))}
+            </p>
+          ) : <span />}
           <button
             type="button"
             onClick={toggleAll}
-            className="flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--muted)] hover:text-[var(--ink)] transition-colors"
+            className="sm:hidden flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--muted)] hover:text-[var(--ink)] transition-colors"
           >
             {allExpanded ? (en ? "Hide series" : "Sakrij serije") : (en ? "Show all series" : "Prikaži sve serije")}
             <ChevronIcon open={allExpanded} />
@@ -657,13 +666,6 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
           })}
         </div>
       </div>
-      {hasCircles && (
-        <p className="flex items-center gap-3 border-t border-[var(--border)] px-3 py-2 text-xs text-[var(--subtle)]">
-          {([[1, en ? "hit" : "pogodak"], [0, en ? "miss" : "promašaj"]] as const).map(([hit, label]) => (
-            <span key={hit} className="inline-flex items-center gap-1"><span aria-hidden="true"><HitCircles hits={[hit]} en={en} /></span>{label}</span>
-          ))}
-        </p>
-      )}
       <RemarkLegend items={remarkLegend} />
       <BottomSheet open={sheet.sr != null && !desktop} onClose={() => setSheetId(null)} label={sheet.sr ? `${sheet.sr.firstName} ${sheet.sr.lastName}` : ""}>
         {sheet.body}

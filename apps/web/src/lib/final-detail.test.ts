@@ -136,6 +136,13 @@ describe("rapid fire pistol finals count hits", () => {
     expect(detail.shotsByStage).toEqual(shotsByStage);
   });
 
+  it("counts sport pistol finals in hits too, with the hit order in series of five", () => {
+    expect(buildSiusFinalDetails("SPW", [{ series: [3, 4, 4] }])[0]).toMatchObject({ scoring: "hit_count", cumulative: [3, 7, 11] });
+    const hits = [1, 1, 0, 0, 1, 0, 1, 1, 1, 1];
+    const [detail] = buildIssfFinalDetails("SPW", [{ stageCumulatives: [3, 7], shotsByStage: [hits], total: 7 }]);
+    expect(detail).toMatchObject({ scoring: "hit_count", shotsByStage: [[1, 1, 0, 0, 1], [0, 1, 1, 1, 1]] });
+  });
+
   it("keeps hit count through the admin SIUS import", () => {
     const entry: SiusFinalEntry = {
       disciplineCode: "RFPM", rank: 1, remark: null, firstName: "Clement", lastName: "BESSAGUET", nation: "FRA",
