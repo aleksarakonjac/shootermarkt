@@ -30,14 +30,28 @@ type Props = {
 
 /** Priznanja proglašena na takmičenju (npr. ISSF strelci godine). Stranica takmičenja i In focus kartica na početnoj. */
 export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleEn, compact = false, className = "" }: Props) {
-  if (honors.length === 0) return null;
   const custom = (locale === "en" ? titleEn || title : title) || null;
+  // Bez redova ploča postoji samo ako admin postavi naslov (najava pre proglašenja).
+  if (honors.length === 0 && !custom) return null;
+  const en = locale === "en";
+  // Red bez imena = dobitnik još nije proglašen.
+  const allPending = honors.every((honor) => !honor.name);
+  const pending = allPending || honors.some((honor) => !honor.name);
   const heading = custom ?? (locale === "en" ? "Honours" : "Priznanja");
   const headingYear = custom ? null : year;
   const headingEl = (extra: string) => (
     <h2 className={`${DISPLAY} text-2xl font-bold uppercase leading-none tracking-wide [text-wrap:balance] sm:text-3xl ${extra}`} style={{ textShadow: "0 1px 18px rgb(255 214 140 / 0.35)" }}>
       {heading} {headingYear && <span className={`${MONO} text-lg font-medium`} style={{ color: GOLD }}>{headingYear}</span>}
     </h2>
+  );
+  const status = pending && (
+    <p
+      className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-[0.08em] ${compact ? "mb-1.5" : "mb-4"}`}
+      style={{ color: GOLD, background: `color-mix(in srgb, ${GOLD} 12%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${GOLD} 40%, transparent)` }}
+    >
+      <span aria-hidden="true" className="honors-pulse h-1.5 w-1.5 rounded-full" style={{ background: GOLD }} />
+      {allPending ? (en ? "Announcement soon" : "Proglašenje uskoro") : (en ? "Announcement in progress" : "Proglašenje u toku")}
+    </p>
   );
   const cols = honors.length > 4 && !compact ? "sm:grid-cols-2 lg:grid-cols-3" : honors.length > 1 ? "sm:grid-cols-2" : "";
 
@@ -69,11 +83,21 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
 
         <div className="min-w-0 flex-1">
           {!compact && headingEl("mb-5 hidden sm:block")}
-          <ul className={`grid ${compact ? "gap-x-5 gap-y-2" : "gap-x-8 gap-y-4"} ${cols}`}>
+          {compact && honors.length === 0 && <p className={`${DISPLAY} mb-1.5 text-lg font-extrabold uppercase leading-tight`}>{heading}</p>}
+          {status}
+          {honors.length === 0 && !compact && (
+            <p className="max-w-[48ch] text-base text-white/80">{en ? "Winners will be announced at this competition. Check back soon." : "Dobitnici će biti proglašeni na ovom takmičenju. Navratite uskoro."}</p>
+          )}
+          {honors.length > 0 && <ul className={`grid ${compact ? "gap-x-5 gap-y-2" : "gap-x-8 gap-y-4"} ${cols}`}>
             {honors.map((honor, index) => {
               const alpha2 = honor.noc ? NOC_LIST.find((entry) => entry.noc === honor.noc)?.alpha2 : null;
               const label = honorLabel(honor, locale);
-              const name = (
+              const name = !honor.name ? (
+                <span className={`flex items-center ${compact ? "h-[1.6rem]" : "h-9 sm:h-10"}`}>
+                  <span aria-hidden="true" className={`honors-pending-bar block rounded ${compact ? "h-3.5" : "h-5"}`} style={{ width: `${[11, 8.5, 12.5, 9.5][index % 4]}rem`, maxWidth: "100%" }} />
+                  <span className="sr-only">{en ? "Not announced yet" : "Još nije proglašeno"}</span>
+                </span>
+              ) : (
                 <span className={`${DISPLAY} block break-words font-extrabold uppercase leading-tight ${compact ? "text-lg" : "text-2xl sm:text-[1.7rem]"}`} style={{ letterSpacing: "-0.01em" }}>
                   {honor.name}
                 </span>
@@ -82,7 +106,7 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
                 <li key={index} className="min-w-0">
                   {label && <span className="block text-xs font-bold uppercase tracking-[0.08em]" style={{ color: GOLD }}>{label}</span>}
                   <span className="flex min-w-0 items-center gap-2">
-                    {honor.shooterId != null
+                    {honor.shooterId != null && honor.name
                       ? <ScopedLink href={`/strelci/${honor.shooterId}`} className="min-w-0 text-white no-underline decoration-[1.5px] underline-offset-4 hover:underline" style={{ textDecorationColor: GOLD }}>{name}</ScopedLink>
                       : <span className="min-w-0">{name}</span>}
                     {honor.noc && (
@@ -95,7 +119,7 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
                 </li>
               );
             })}
-          </ul>
+          </ul>}
         </div>
       </div>
     </section>

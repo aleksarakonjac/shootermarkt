@@ -23,7 +23,7 @@ export const HONOR_GENDERS = {
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
-/** Validira admin unos priznanja. Vraća null ako unos nije niz. Prazni redovi (bez imena) se izbacuju. */
+/** Validira admin unos priznanja. Vraća null ako unos nije niz. Red bez imena = još nije proglašeno; potpuno prazni redovi se izbacuju. */
 export function parseCompetitionHonors(value: unknown): CompetitionHonor[] | null {
   if (!Array.isArray(value)) return null;
   const honors: CompetitionHonor[] = [];
@@ -31,12 +31,12 @@ export function parseCompetitionHonors(value: unknown): CompetitionHonor[] | nul
     if (raw === null || typeof raw !== "object") return null;
     const row = raw as Record<string, unknown>;
     const name = text(row.name, 120);
-    if (!name) continue;
     const titleSr = text(row.titleSr, 120);
     const shooterId = Number(row.shooterId);
     const noc = text(row.noc, 3).toUpperCase();
     const event = typeof row.event === "string" && Object.hasOwn(HONOR_EVENTS, row.event) ? row.event : null;
     const gender = row.gender === "M" || row.gender === "F" ? row.gender : null;
+    if (!name && !titleSr && !event && !gender) continue;
     honors.push({
       titleSr,
       titleEn: text(row.titleEn, 120) || titleSr,

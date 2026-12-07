@@ -48,7 +48,7 @@ export function CompetitionHonorsManager({ competitionId, initialHonors, initial
     <section className="mt-8 rounded-xl border border-[var(--border)] p-5" aria-labelledby="competition-honors-admin-title">
       <h2 id="competition-honors-admin-title" className="mb-1 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Priznanja</h2>
       <p className="mb-4 max-w-2xl text-xs leading-relaxed text-[var(--muted)]">
-        Npr. ISSF strelci godine proglašeni na ovom takmičenju. Red = jedan dobitnik; oznaka se slaže od naziva, kategorije i pola (npr. „Puška · Žene“), prazno se preskače. Uvek se prikazuju na stranici takmičenja; na početnoj u In focus kartici ovog takmičenja do izabranog datuma (uključno). ID strelca je opcion — pravi link na profil.
+        Npr. ISSF strelci godine proglašeni na ovom takmičenju. Red = jedan dobitnik; bez imena = „uskoro“ (dok nije proglašeno). Samo naslov ploče bez redova = ploča „proglašenje uskoro“. oznaka se slaže od naziva, kategorije i pola (npr. „Puška · Žene“), prazno se preskače. Uvek se prikazuju na stranici takmičenja; na početnoj u In focus kartici ovog takmičenja do izabranog datuma (uključno). ID strelca je opcion — pravi link na profil.
       </p>
 
       <div className="mb-4 grid gap-2 sm:grid-cols-2">
@@ -63,7 +63,7 @@ export function CompetitionHonorsManager({ competitionId, initialHonors, initial
             <label className="text-xs text-[var(--muted)]">Pol<select className={input} value={row.gender} onChange={(e) => update(index, { gender: e.target.value })}><option value="">—</option><option value="M">Muškarci</option><option value="F">Žene</option></select></label>
             <label className="text-xs text-[var(--muted)]">Naziv (sr, opciono)<input className={input} value={row.titleSr} onChange={(e) => update(index, { titleSr: e.target.value })} /></label>
             <label className="text-xs text-[var(--muted)]">Naziv (en, opciono)<input className={input} value={row.titleEn} onChange={(e) => update(index, { titleEn: e.target.value })} /></label>
-            <label className="text-xs text-[var(--muted)]">Ime i prezime<input className={input} value={row.name} onChange={(e) => update(index, { name: e.target.value })} /></label>
+            <label className="text-xs text-[var(--muted)]">Ime i prezime (prazno = uskoro)<input className={input} value={row.name} onChange={(e) => update(index, { name: e.target.value })} /></label>
             <label className="text-xs text-[var(--muted)]">ID strelca<input className={input} inputMode="numeric" value={row.shooterId} onChange={(e) => update(index, { shooterId: e.target.value })} /></label>
             <label className="text-xs text-[var(--muted)]">NOC<input className={input} maxLength={3} value={row.noc} onChange={(e) => update(index, { noc: e.target.value.toUpperCase() })} /></label>
             <button type="button" onClick={() => setRows((current) => current.filter((_, i) => i !== index))} className="min-h-9 text-xs font-semibold text-[var(--muted)] underline underline-offset-2 hover:text-red-600">Ukloni</button>
