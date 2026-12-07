@@ -125,7 +125,9 @@ export function buildIssfFinalDetails(
   if (plan && finalists.length > 0 && finalists.every(shotsMatchTotal)) {
     return labelled(disciplineCode, finalists.map((f) => cumulativeFromShots(plan, f.shotsByStage.flat())));
   }
-  return cumulativeDetails(disciplineCode, finalists.map((f) => f.stageCumulatives));
+  const details = cumulativeDetails(disciplineCode, finalists.map((f) => f.stageCumulatives));
+  // RFPM: redosled pogodaka po seriji crta se kao krugovi u tabeli finala.
+  return disciplineCode === "RFPM" ? details.map((d, i) => ({ ...d, shotsByStage: finalists[i].shotsByStage })) : details;
 }
 
 /**

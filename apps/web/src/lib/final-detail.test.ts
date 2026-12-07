@@ -130,6 +130,12 @@ describe("rapid fire pistol finals count hits", () => {
     expect(detail.scoring).toBe("hit_count");
   });
 
+  it("keeps the ISSF hit order for the circles", () => {
+    const shotsByStage = [[1, 1, 1, 1, 1], [1, 0, 1, 1, 1]];
+    const [detail] = buildIssfFinalDetails("RFPM", [{ stageCumulatives: [5, 9], shotsByStage, total: 9 }]);
+    expect(detail.shotsByStage).toEqual(shotsByStage);
+  });
+
   it("keeps hit count through the admin SIUS import", () => {
     const entry: SiusFinalEntry = {
       disciplineCode: "RFPM", rank: 1, remark: null, firstName: "Clement", lastName: "BESSAGUET", nation: "FRA",

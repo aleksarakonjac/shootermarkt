@@ -12,8 +12,9 @@ import { ShooterAvatar } from "./ShooterAvatar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { SheetInsights } from "./SheetInsights";
 import { FinalRaceChart } from "./FinalRaceChart";
-import { gapsToLeader } from "@/lib/final-race";
+import { finalStandings, gapsToLeader } from "@/lib/final-race";
 import { ResultShots } from "./ResultShots";
+import { HitCircles, useFinalHits } from "./HitCircles";
 import { SheetCells, SheetFrame, SheetPanelSlot, SheetPerson, SheetPersonDesktop, SheetSection, SheetStats } from "./ResultSheet";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { MedalIcon, MEDAL_COLOR } from "./MedalIcon";
@@ -266,6 +267,11 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
     });
   const flashing = useRowFlash(sorted.map((r) => [r.id, `${r.finalTotal}|${r.finalRank}|${r.remark}|${JSON.stringify(r.finalDetail)}`] as const));
 
+  // RFPM bez sačuvanog redosleda pogodaka (SIUS) učitava ga iz API-ja hitaca.
+  const loadedHits = useFinalHits(sorted
+    .filter((r) => r.disciplineCode === "RFPM" && r.hasShots && r.finalDetail?.format === "bulletin" && !r.finalDetail.shotsByStage?.length)
+    .map((r) => ({ id: r.id, version: JSON.stringify(r.finalDetail) })));
+
   const remarkCodes = assignRemarkCodes(sorted.map((r) => remarkText(r.remark, r.remarkDetails)));
   const remarkLegend: RemarkLegendItem[] = sorted
     .map((r, idx) => (remarkCodes[idx] ? { code: remarkCodes[idx]!, remark: remarkText(r.remark, r.remarkDetails)!, label: `${r.lastName} ${r.firstName}` } : null))
@@ -285,6 +291,29 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
   const columns = buildColumns(sorted);
   const hasDetail = columns.length > 0;
   const panelOpen = desktop && sheetId != null && sorted.some((r) => r.id === sheetId);
+  /** Ćelije serija; `hits` samo kad se redosled pogodaka slaže sa objavljenim rezultatom serije. */
+  const cellsFor = (r: FinalResultRow) => {
+    const bySeries = r.disciplineCode === "RFPM" && r.finalDetail?.format === "bulletin"
+      ? r.finalDetail.shotsByStage?.length ? r.finalDetail.shotsByStage : loadedHits.get(r.id)
+      : undefined;
+    return seriesCells(columns, r).map((cell, i) => {
+      const hits = bySeries?.[i];
+      return { ...cell, hits: hits?.length && cell.main === String(hits.reduce((sum, hit) => sum + hit, 0)) ? hits : null };
+    });
+  };
+  const hasCircles = sorted.some((r) => cellsFor(r).some((cell) => cell.hits));
+  // Stanje finala: razlika do strelca iznad (uvek), a dok traje ko bi sad ispao i ko je već ispao.
+  const live = !showMedals;
+  const standings = finalStandings(
+    sorted[0].disciplineCode ?? "",
+    sorted.map((r) => {
+      const subs = hasDetail ? seriesCells(columns, r).map((c) => c.sub) : [];
+      const shot = subs.indexOf("");
+      return (shot < 0 ? subs : subs.slice(0, shot)).map(parseFloat);
+    }),
+    live,
+  );
+  const rowState = (idx: number) => standings[idx].danger ? "danger" : standings[idx].eliminated ? "out" : live ? "live" : undefined;
   const inlineColumns = columns;
 
   // Panel otvoren: fiksni delovi (rank, ime ≥100, zbir, remark) pa ostatak ravnomerno na serije — do 38px, uz sitniji font.
@@ -299,7 +328,8 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
   // Faze: serije unutar faze su zbijenije, a između faze 1 i faze 2 je veći razmak (dodatna širina prve kolone faze 2;
   // vrednosti su poravnate udesno, pa se višak vidi kao razmak levo od nje).
   const STAGE_GAP = 20;
-  const stageW = Math.max(34, seriesW - 12);
+  // RFPM krugovi (5 × 5px) traže nešto širu kolonu.
+  const stageW = Math.max(34, seriesW - 12) + (hasCircles ? 4 : 0);
   const colWidth = (col: Column, i: number) =>
     stagedColumns ? `${stageW + (col.group === "stage2" && inlineColumns[i - 1]?.group === "stage1" ? STAGE_GAP : 0)}px` : SERIES_COL_W;
   // Pomak sredine vrednosti (udesno poravnate) od sredine naslova faze: pola kolone − unutrašnji razmak − pola cifre (+ pola razmaka za fazu 2).
@@ -435,20 +465,26 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
           {sorted.map((r, idx) => {
             const isExpanded = expanded.has(r.id);
             const isLastRow = idx === sorted.length - 1;
-            const showBottomBorder = !isLastRow || isExpanded;
-            const cellCls = `px-3 py-2.5 text-sm flex items-center transition-colors ${showBottomBorder ? "border-b border-[var(--border)]" : ""}`;
-            const narrowCellCls = `px-1 py-2.5 text-sm flex items-center transition-colors ${showBottomBorder ? "border-b border-[var(--border)]" : ""}`;
+            const state = rowState(idx);
+            const gap = standings[idx].gap;
+            // Red iznad okvira "pred ispadanjem" bez svoje donje linije, da se ne dupla sa crtkanom.
+            const showBottomBorder = isExpanded || (!isLastRow && rowState(idx + 1) !== "danger");
+            // Pred ispadanjem: ceo red u crtkanom crvenom okviru (gornja i donja ivica na svakoj ćeliji, bočne na krajnjim). Ispali: posivljeni.
+            const stateCls = "group-data-[state=out]:opacity-50 group-data-[state=danger]:border-y group-data-[state=danger]:border-dashed group-data-[state=danger]:border-[var(--danger)]";
+            const cellCls = `px-3 py-2.5 text-sm flex items-center transition-colors ${stateCls} ${showBottomBorder ? "border-b border-[var(--border)]" : ""}`;
+            const narrowCellCls = `px-1 py-2.5 text-sm flex items-center transition-colors ${stateCls} ${showBottomBorder ? "border-b border-[var(--border)]" : ""}`;
             return (
               <div key={r.id} role="rowgroup" style={{ display: "contents" }}>
                 <div
                   role="row"
+                  data-state={state}
                   data-sel={panelOpen && sheetId === r.id}
                   className={`group ${hasDetail || desktop ? "cursor-pointer" : ""} ${flashing.has(r.id) ? "result-row-flash" : ""}`}
                   style={{ display: "contents" }}
                   onClick={desktop ? () => setSheetId(sheetId === r.id ? null : r.id) : hasDetail ? () => toggleRow(r.id) : undefined}
                 >
                   {/* Rank */}
-                  <div className={`${cellCls} max-sm:!px-1 ${panelOpen ? "sm:!px-0.5" : "sm:!px-1.5"} justify-center font-[family-name:var(--font-jetbrains-mono)] tabular-nums group-hover:bg-[var(--surface-2)] group-data-[sel=true]:bg-[color-mix(in_oklch,var(--brand-primary)_8%,var(--bg))]`}>
+                  <div className={`${cellCls} max-sm:!px-1 ${panelOpen ? "sm:!px-0.5" : "sm:!px-1.5"} justify-center group-data-[state=danger]:border-l font-[family-name:var(--font-jetbrains-mono)] tabular-nums group-hover:bg-[var(--surface-2)] group-data-[sel=true]:bg-[color-mix(in_oklch,var(--brand-primary)_8%,var(--bg))]`}>
                     {r.finalRank != null ? (
                       showMedals && MEDAL_COLOR[r.finalRank] ? (
                         <MedalIcon rank={r.finalRank} />
@@ -536,31 +572,46 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
 
                   {/* Series values — desktop only; row fits every series in-line so no expand is needed.
                       Cumulative running total stacked below each series value, widening the row. */}
-                  {hasDetail && seriesCells(columns, r).map((cell, i) => (
+                  {hasDetail && cellsFor(r).map((cell, i) => (
                     <div
                       key={i}
                       className={`hidden sm:flex ${cellCls} ${compactSeries ? "!px-0.5" : "!px-1.5"} flex-col items-end justify-center gap-0.5 group-hover:bg-[var(--surface-2)] group-data-[sel=true]:bg-[color-mix(in_oklch,var(--brand-primary)_8%,var(--bg))]`}
                     >
-                      <span className={`font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--muted)] ${compactSeries ? "text-xs" : "text-sm"}`}>{cell.main}</span>
-                      <span className={`font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--subtle)] ${compactSeries ? "text-[0.65rem]" : "text-xs"}`}>{cell.sub}</span>
+                      {cell.hits ? (
+                        // Kao ISSF: zbir do te serije, ispod hici; rezultat serije se čita iz krugova.
+                        <>
+                          <span className={`font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--muted)] ${compactSeries ? "text-xs" : "text-sm"}`}>{cell.sub}</span>
+                          <HitCircles hits={cell.hits} en={en} />
+                        </>
+                      ) : (
+                        <>
+                          <span className={`font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--muted)] ${compactSeries ? "text-xs" : "text-sm"}`}>{cell.main}</span>
+                          <span className={`font-[family-name:var(--font-jetbrains-mono)] tabular-nums text-[var(--subtle)] ${compactSeries ? "text-[0.65rem]" : "text-xs"}`}>{cell.sub}</span>
+                        </>
+                      )}
                     </div>
                   ))}
 
                   {/* Final total */}
-                  <div className={`${cellCls} sm:!pr-1 ${panelOpen ? "sticky right-8 z-[1] bg-[var(--bg)] shadow-[-8px_0_8px_-8px_oklch(0_0_0/0.18)]" : ""} max-sm:!px-1 justify-end font-[family-name:var(--font-jetbrains-mono)] font-bold text-sm tabular-nums text-[var(--ink)] group-hover:bg-[var(--surface-2)] group-data-[sel=true]:bg-[color-mix(in_oklch,var(--brand-primary)_8%,var(--bg))]`}>
+                  <div className={`${cellCls} sm:!pr-1 ${panelOpen ? "sticky right-8 z-[1] bg-[var(--bg)] shadow-[-8px_0_8px_-8px_oklch(0_0_0/0.18)]" : ""} max-sm:!px-1 flex-col !items-end justify-center font-[family-name:var(--font-jetbrains-mono)] font-bold text-sm tabular-nums text-[var(--ink)] group-hover:bg-[var(--surface-2)] group-data-[sel=true]:bg-[color-mix(in_oklch,var(--brand-primary)_8%,var(--bg))]`}>
                     {totalText(r.finalTotal) ?? (
                       <span className="font-normal text-[var(--subtle)]">—</span>
+                    )}
+                    {gap != null && (
+                      <span title={en ? "behind the shooter above" : "iza strelca iznad"} className="text-[0.65rem] font-normal leading-none text-[var(--subtle)]">
+                        {gap === 0 ? "0" : `−${isHitCountFinal ? intFmt(gap) : decimalFmt(gap)}`}
+                      </span>
                     )}
                   </div>
 
                   {/* Remark — e.g. SO (shoot-off decided who's out of the final) */}
-                  <div className={`${narrowCellCls} max-sm:!px-0.5 max-sm:[&_button]:text-[0.7rem] max-sm:[&_button]:leading-[1.1] max-sm:[&_button]:whitespace-normal max-sm:[&_button]:shrink max-sm:[&_button]:min-w-0 max-sm:[&_button]:max-w-full max-sm:[&_button]:text-center max-sm:[&_span]:text-[0.7rem] max-sm:[&_span]:leading-[1.1] max-sm:[&_span]:whitespace-normal max-sm:[&_span]:shrink max-sm:[&_span]:min-w-0 max-sm:[&_span]:max-w-full max-sm:[&_span]:text-center ${panelOpen ? "sticky right-0 z-[1] bg-[var(--bg)]" : ""} justify-center group-hover:bg-[var(--surface-2)] group-data-[sel=true]:bg-[color-mix(in_oklch,var(--brand-primary)_8%,var(--bg))]`}>
+                  <div className={`${narrowCellCls} max-sm:!px-0.5 max-sm:[&_button]:text-[0.7rem] max-sm:[&_button]:leading-[1.1] max-sm:[&_button]:whitespace-normal max-sm:[&_button]:shrink max-sm:[&_button]:min-w-0 max-sm:[&_button]:max-w-full max-sm:[&_button]:text-center max-sm:[&_span]:text-[0.7rem] max-sm:[&_span]:leading-[1.1] max-sm:[&_span]:whitespace-normal max-sm:[&_span]:shrink max-sm:[&_span]:min-w-0 max-sm:[&_span]:max-w-full max-sm:[&_span]:text-center ${panelOpen ? "sticky right-0 z-[1] bg-[var(--bg)]" : ""} ${hasDetail ? "sm:group-data-[state=danger]:border-r" : "group-data-[state=danger]:border-r"} justify-center group-hover:bg-[var(--surface-2)] group-data-[sel=true]:bg-[color-mix(in_oklch,var(--brand-primary)_8%,var(--bg))]`}>
                     {remarkLabel(r.remark, r.remarkDetails, remarkCodes[idx]) && <RemarkBadge remark={remarkLabel(r.remark, r.remarkDetails, remarkCodes[idx])!} code={remarkCodes[idx]} details={r.remarkDetails} label={`${r.lastName} ${r.firstName}`} className="" />}
                   </div>
 
                   {/* Expand chevron — mobile only, rightmost column; desktop shows series inline instead */}
                   {hasDetail && (
-                    <div className={`${narrowCellCls} max-sm:!px-0.5 justify-center group-hover:bg-[var(--surface-2)] group-data-[sel=true]:bg-[color-mix(in_oklch,var(--brand-primary)_8%,var(--bg))] sm:hidden`}>
+                    <div className={`${narrowCellCls} max-sm:!px-0.5 group-data-[state=danger]:border-r justify-center group-hover:bg-[var(--surface-2)] group-data-[sel=true]:bg-[color-mix(in_oklch,var(--brand-primary)_8%,var(--bg))] sm:hidden`}>
                       <ChevronIcon open={isExpanded} />
                     </div>
                   )}
@@ -583,12 +634,14 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
                           prelamaju, nepun poslednji red zadržava istu širinu kartica kao redovi iznad.
                           3.25rem + gap-x-1: finale od 9 kartica (S1, S2 + 7 parova) staje u 2 reda (5 + 4) na 360–390px. */}
                       <div className="grid grid-cols-[repeat(auto-fill,minmax(3.25rem,1fr))] gap-x-1 gap-y-2 py-2.5">
-                        {seriesCells(columns, r).filter((cell) => cell.main).map((cell, i) => (
+                        {cellsFor(r).filter((cell) => cell.main).map((cell, i) => (
                           <div key={i} className="flex min-w-0 flex-col gap-1">
                             <span title={localizeSeriesLabel(cell.header, locale)} className="max-w-full truncate whitespace-nowrap text-center text-[0.6rem] font-semibold uppercase text-[var(--subtle)]">{shortSeriesLabel(cell.header, locale)}</span>
                             <div className="flex min-w-0 flex-col items-center rounded-md bg-[var(--surface)] px-1 py-1.5 ring-1 ring-[var(--border)]">
-                              <span className="font-[family-name:var(--font-jetbrains-mono)] text-sm font-semibold tabular-nums text-[var(--ink)]">{cell.main}</span>
-                              <span className="font-[family-name:var(--font-jetbrains-mono)] text-[0.7rem] tabular-nums text-[var(--subtle)]">{cell.sub || "\u00a0"}</span>
+                              <span className="font-[family-name:var(--font-jetbrains-mono)] text-sm font-semibold tabular-nums text-[var(--ink)]">{cell.hits ? cell.sub : cell.main}</span>
+                              {cell.hits
+                                ? <span className="flex h-4 items-center"><HitCircles hits={cell.hits} en={en} /></span>
+                                : <span className="font-[family-name:var(--font-jetbrains-mono)] text-[0.7rem] tabular-nums text-[var(--subtle)]">{cell.sub || "\u00a0"}</span>}
                             </div>
                           </div>
                         ))}
@@ -604,6 +657,13 @@ export function CompetitionFinalTable({ results, competitionLevel, showMedals = 
           })}
         </div>
       </div>
+      {hasCircles && (
+        <p className="flex items-center gap-3 border-t border-[var(--border)] px-3 py-2 text-xs text-[var(--subtle)]">
+          {([[1, en ? "hit" : "pogodak"], [0, en ? "miss" : "promašaj"]] as const).map(([hit, label]) => (
+            <span key={hit} className="inline-flex items-center gap-1"><span aria-hidden="true"><HitCircles hits={[hit]} en={en} /></span>{label}</span>
+          ))}
+        </p>
+      )}
       <RemarkLegend items={remarkLegend} />
       <BottomSheet open={sheet.sr != null && !desktop} onClose={() => setSheetId(null)} label={sheet.sr ? `${sheet.sr.firstName} ${sheet.sr.lastName}` : ""}>
         {sheet.body}

@@ -68,3 +68,69 @@ describe("CompetitionFinalTable — rapid fire pistol final", () => {
   });
 });
 
+
+describe("CompetitionFinalTable — rapid fire hit circles (ISSF: empty = hit, filled = miss)", () => {
+  const row = (extra: Partial<FinalResultRow> & { shotsByStage?: number[][] }) => {
+    const { shotsByStage, ...rest } = extra;
+    return {
+      id: 7, shooterId: 7, firstName: "Clement", lastName: "BESSAGUET", birthYear: null, avatarUrl: null, clubDisplay: "FRA", nationality: "FRA",
+      finalTotal: "9.0", finalRank: 1, remark: null, disciplineCode: "RFPM",
+      finalDetail: { format: "bulletin", scoring: "hit_count", cumulative: [5, 9], ...(shotsByStage ? { shotsByStage } : {}) },
+      ...rest,
+    } as FinalResultRow;
+  };
+  const filled = (circles: HTMLElement) => [...circles.querySelectorAll("[data-hit]")].map((c) => c.getAttribute("data-hit"));
+
+  it("draws five circles per series from the stored hit order", () => {
+    render(<CompetitionFinalTable results={[row({ shotsByStage: [[1, 1, 1, 1, 1], [1, 1, 0, 1, 1]] })]} competitionLevel="world" />);
+
+    const [second] = screen.getAllByRole("img", { name: "4 od 5 pogodaka" });
+    expect(filled(second)).toEqual(["1", "1", "0", "1", "1"]);
+    expect(screen.getAllByRole("img", { name: "5 od 5 pogodaka" }).length).toBeGreaterThan(0);
+  });
+
+  it("loads the hit order from the shots API for SIUS results", async () => {
+    const shots = [1, 1, 1, 1, 1, 0, 1, 1, 1, 1].map((s, i) => ({ n: i + 1, g: i < 5 ? 0 : 1, s }));
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ stages: [{ stage: "final", shots }] })));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CompetitionFinalTable results={[row({ hasShots: true })]} competitionLevel="world" />);
+
+    const [second] = await screen.findAllByRole("img", { name: "4 od 5 pogodaka" });
+    expect(filled(second)).toEqual(["0", "1", "1", "1", "1"]);
+    expect(fetchMock).toHaveBeenCalledWith("/api/results/7/shots");
+    vi.unstubAllGlobals();
+  });
+
+  it("shows no circles when the shots disagree with the published series score", () => {
+    render(<CompetitionFinalTable results={[row({ shotsByStage: [[1, 1, 1, 0, 0], [1, 1, 0, 1, 1]] })]} competitionLevel="world" />);
+
+    expect(screen.queryByRole("img", { name: "3 od 5 pogodaka" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "4 od 5 pogodaka" }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("CompetitionFinalTable — live final state and gap to the shooter above", () => {
+  // RFPM posle 5. serije: 5 u igri, 3 ispala.
+  const cumulative = [[5, 10, 14, 17, 22], [4, 9, 12, 17, 21], [4, 9, 13, 17, 21], [3, 7, 12, 15, 20], [2, 6, 10, 15, 17], [4, 8, 12, 14], [3, 8, 9], [2, 2, 6]];
+  const rows = cumulative.map((cum, i) => ({
+    id: i + 1, shooterId: i + 1, firstName: "A", lastName: `SHOOTER${i + 1}`, birthYear: null, avatarUrl: null, clubDisplay: "SRB", nationality: "SRB",
+    finalTotal: String(cum[cum.length - 1]), finalRank: i + 1, remark: null, disciplineCode: "RFPM",
+    finalDetail: { format: "bulletin", scoring: "hit_count", cumulative: cum },
+  }) as FinalResultRow);
+  const states = () => screen.getAllByRole("row").map((row) => row.getAttribute("data-state")).filter((s) => s != null);
+
+  it("while live, marks who would drop now and greys out who is already out", () => {
+    render(<CompetitionFinalTable results={rows} competitionLevel="world" showMedals={false} />);
+    expect(states()).toEqual(["live", "live", "live", "live", "danger", "out", "out", "out"]);
+  });
+
+  it("shows no live state once the final is over", () => {
+    render(<CompetitionFinalTable results={rows} competitionLevel="world" />);
+    expect(states()).toEqual([]);
+  });
+
+  it("shows the gap to the shooter above under the total", () => {
+    render(<CompetitionFinalTable results={rows} competitionLevel="world" />);
+    expect(screen.getAllByTitle(/iza strelca iznad/).map((el) => el.textContent)).toEqual(["−1", "0", "−1", "−3", "−1", "−3", "−3"]);
+  });
+});

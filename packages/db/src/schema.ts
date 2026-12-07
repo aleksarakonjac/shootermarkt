@@ -217,6 +217,8 @@ export type BulletinFinalDetail = {
   seriesLabels?: string[];
   /** Pojedinačni hici, ako su eksplicitno navedeni u PDF-u. */
   shots?: number[];
+  /** Hici po seriji (ISSF); u finalu na pogotke 1 = pogodak, 0 = promašaj. */
+  shotsByStage?: number[][];
   /** Kumulativni rezultat posle svakog prikazanog hica/faze. */
   cumulative?: number[];
   /** Plasman posle svakog prikazanog hica/faze, izveden pri importu. */
