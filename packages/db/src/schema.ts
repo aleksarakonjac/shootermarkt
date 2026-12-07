@@ -49,7 +49,7 @@ export const disciplineCodeEnum = pgEnum("discipline_code", [
   // Pistol
   "SPW",  // 25m Sport Pistol Women
   "SPM",  // 25m Sport Pistol Men (nacionalna disciplina, format kao SPW)
-  "RFPM", // 25m Rapid Fire Pistol Men — samo kvalifikacija; format finala još nije potvrđen
+  "RFPM", // 25m Rapid Fire Pistol Men — finale broji pogotke (ISSF 6.17.4, docs/discipline-catalog.md)
   "FPM",  // 50m Free Pistol Men
   "FPW",  // 50m Free Pistol Women
   "STPM", // 25m Standard Pistol Men

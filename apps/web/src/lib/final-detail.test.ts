@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildIssfFinalDetails, buildSiusFinalDetails, normalizeFinalDetailsForDisplay } from "./final-detail";
+import { mergeSiusFinals, type SiusFinalEntry } from "./sius-merge";
 
 // Pravi SIUS odgovor (finale trostava M, 15.10.2026, posle klečećeg i ležećeg): zbir po stavu.
 const live3p = [[104.3, 104.9], [102.0, 105.4], [103.0, 103.7], [102.7, 103.8], [102.0, 104.5], [102.2, 103.8], [102.6, 102.8], [100.1, 103.0]]
@@ -111,5 +112,30 @@ describe("3P single-shot labels", () => {
     const stored = { ...fresh, seriesLabels: ["Klečeći", "Ležeći", "Stojeći 1", "Stojeći 2", "H1", "H2"] };
     const [shown] = normalizeFinalDetailsForDisplay("R3PM", [stored]);
     expect(shown?.seriesLabels).toEqual(["Klečeći", "Ležeći", "Stojeći 1", "Stojeći 2", "S1", "S2"]);
+  });
+});
+
+// Pravi SIUS odgovor (RFPM finale, ISSF World Cup Final, 12/2026): pogoci po seriji; ispali imaju kraći niz.
+const rapidFire = [[5, 5, 4, 3, 5, 3, 5, 3], [3, 4, 5, 3, 5, 4, 4, 3], [4, 5, 3, 5, 4, 1, 4]].map((series) => ({ series }));
+
+describe("rapid fire pistol finals count hits", () => {
+  it("stores SIUS series as a cumulative hit count", () => {
+    const details = buildSiusFinalDetails("RFPM", rapidFire);
+    expect(details[0]).toMatchObject({ scoring: "hit_count", cumulative: [5, 10, 14, 17, 22, 25, 30, 33] });
+    expect(details[2]).toMatchObject({ scoring: "hit_count", cumulative: [4, 9, 12, 17, 21, 22, 26] });
+  });
+
+  it("marks ISSF finals as hit count too", () => {
+    const [detail] = buildIssfFinalDetails("RFPM", [{ stageCumulatives: [5, 9], shotsByStage: [], total: 9 }]);
+    expect(detail.scoring).toBe("hit_count");
+  });
+
+  it("keeps hit count through the admin SIUS import", () => {
+    const entry: SiusFinalEntry = {
+      disciplineCode: "RFPM", rank: 1, remark: null, firstName: "Clement", lastName: "BESSAGUET", nation: "FRA",
+      total: 33, inners: 15, series: rapidFire[0].series, siusAthleteId: "SHFRAM2905199101", penalty: null, shootOff: null, record: null,
+    };
+    const [row] = mergeSiusFinals([], [entry]);
+    expect(row).toMatchObject({ finalScoring: "hit_count", finalTotal: 33, finalCumulative: [5, 10, 14, 17, 22, 25, 30, 33] });
   });
 });

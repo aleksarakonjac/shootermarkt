@@ -59,7 +59,7 @@ export function mergeSiusFinals(rows: ReviewRow[], finalEntries: SiusFinalEntry[
 
   // Isti oblik kao live cron: kumulativ po seriji discipline + nazivi kolona + plasman posle
   // svake serije (lib/final-detail.ts), umesto čistih zbirova serija.
-  const finalFields = new Map<SiusFinalEntry, Pick<ReviewRow, "finalCumulative" | "finalSeriesLabels" | "finalRanks">>();
+  const finalFields = new Map<SiusFinalEntry, Pick<ReviewRow, "finalCumulative" | "finalSeriesLabels" | "finalRanks" | "finalScoring">>();
   const sameEvent = (f: SiusFinalEntry, r: Pick<ReviewRow, "disciplineCode" | "category" | "eventName">) =>
     f.disciplineCode === r.disciplineCode && (f.category ?? "senior") === r.category && (f.eventName ?? null) === (r.eventName ?? null);
   const eventKey = (f: SiusFinalEntry) => `${f.disciplineCode}|${f.category ?? "senior"}|${f.eventName ?? ""}`;
@@ -70,6 +70,7 @@ export function mergeSiusFinals(rows: ReviewRow[], finalEntries: SiusFinalEntry[
       finalCumulative: detail.cumulative ?? null,
       finalSeriesLabels: detail.seriesLabels ?? null,
       finalRanks: detail.ranks ?? null,
+      finalScoring: detail.scoring,
     }));
   }
   const mergedRows = rows.map((r) => {
