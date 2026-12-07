@@ -13,6 +13,8 @@ export const HONOR_EVENTS = {
   AP: { sr: "10m vazdušni pištolj", en: "10m Air Pistol" },
   RFP: { sr: "25m brza paljba", en: "25m Rapid Fire Pistol" },
   SP: { sr: "25m pištolj", en: "25m Pistol" },
+  // Nagrada po glasanju publike (ISSF People's Choice), nije vezana za oružje; pol se bira posebno.
+  peoplesChoice: { sr: "People's Choice", en: "People's Choice" },
 } as const;
 export type HonorEvent = keyof typeof HONOR_EVENTS;
 
