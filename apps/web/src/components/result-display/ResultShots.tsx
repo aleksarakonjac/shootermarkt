@@ -43,8 +43,8 @@ function Offset({ x, y, en }: { x: number; y: number; en: boolean }) {
   );
 }
 
-/** Trajanje otvaranja/zatvaranja mete (ms); mora da prati `duration-300` u Collapse. */
-const COLLAPSE_MS = 300;
+/** Trajanje otvaranja/zatvaranja mete (ms); mora da prati `duration-200` u Collapse. */
+const COLLAPSE_MS = 200;
 
 /** Glatko otvaranje i zatvaranje: uvek se montira zatvoren pa se otvori, pa animira i pri prvom prikazu. */
 function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
@@ -54,7 +54,7 @@ function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
     return () => cancelAnimationFrame(id);
   }, [open]);
   return (
-    <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${on ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`} aria-hidden={!on}>
+    <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${on ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`} aria-hidden={!on}>
       <div className="min-h-0 overflow-hidden">{children}</div>
     </div>
   );
