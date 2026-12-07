@@ -537,6 +537,58 @@ input.no-focus-ring:focus-visible {
   32%, 100% { transform: translateX(var(--glint)); }
 }
 
+/* Zvezda odsjaja: na vrhuncu prelaza svetlo "pukne" u zrake kao zvezda kroz astigmatično oko —
+   dug horizontalni zrak duž ruba, kraći vertikalni koji izlazi iznad i ispod ploče, dva tanka kosa.
+   Staza putuje istim tempom kao .honors-glint; zvezda je u centru crteža odsjaja (5rem od desnog kraja). */
+.honors-flare-track { --glint: 10rem; transform: translateX(-100%); }
+.honors-flare {
+  position: absolute;
+  left: calc(100% - var(--glint) / 2);
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  filter: drop-shadow(0 0 3px rgb(255 200 110 / 0.85));
+}
+.honors-flare::before, .honors-flare::after, .honors-flare i, .honors-flare i::before, .honors-flare b {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+/* Horizontalni zrak */
+.honors-flare::before {
+  width: 11rem; height: 2px; margin: -1px 0 0 -5.5rem; border-radius: 1px;
+  background: linear-gradient(90deg, transparent, rgb(255 226 160 / 0.55) 30%, #fffaf0 50%, rgb(255 226 160 / 0.55) 70%, transparent);
+}
+/* Vertikalni zrak (izlazi iz linije) */
+.honors-flare::after {
+  width: 2px; height: 4rem; margin: -2rem 0 0 -1px; border-radius: 1px;
+  background: linear-gradient(180deg, transparent, rgb(255 226 160 / 0.6) 32%, #fffaf0 50%, rgb(255 226 160 / 0.6) 68%, transparent);
+}
+/* Kosi zraci */
+.honors-flare i, .honors-flare i::before {
+  width: 3.25rem; height: 1px; margin: -0.5px 0 0 -1.625rem;
+  background: linear-gradient(90deg, transparent, rgb(255 236 190 / 0.7) 50%, transparent);
+  transform: rotate(38deg);
+}
+.honors-flare i::before { margin: 0; transform: rotate(-76deg); }
+/* Jezgro */
+.honors-flare b {
+  width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%;
+  background: #fffaf0;
+  box-shadow: 0 0 6px 2px rgb(255 226 160 / 0.9), 0 0 18px 6px rgb(255 200 110 / 0.35);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .honors-flare-track { animation: honors-glint 6.5s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
+  .honors-flare { animation: honors-flare 6.5s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
+}
+@keyframes honors-flare {
+  0% { opacity: 0; transform: scale(0.25) rotate(-10deg); }
+  16% { opacity: 1; transform: scale(1) rotate(0deg); }
+  32%, 100% { opacity: 0; transform: scale(0.25) rotate(10deg); }
+}
+
 /* Priznanja pre proglašenja: zlatni placeholder za ime. */
 .honors-pending-bar {
   background: linear-gradient(90deg, rgb(217 180 90 / 0.16) 0%, rgb(244 220 154 / 0.38) 50%, rgb(217 180 90 / 0.16) 100%);

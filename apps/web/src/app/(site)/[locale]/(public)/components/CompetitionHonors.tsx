@@ -62,79 +62,86 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
   const cols = honors.length > 4 && !compact ? "sm:grid-cols-2 lg:grid-cols-3" : honors.length > 1 ? "sm:grid-cols-2" : "";
 
   return (
-    <section
-      aria-label={headingYear ? `${heading} ${headingYear}` : heading}
-      className={`relative isolate overflow-hidden rounded-xl text-white ${className}`}
-      style={{ background: LIGHT, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${GOLD} 22%, transparent), 0 18px 40px -18px rgb(0 0 0 / 0.6)` }}
-    >
-      {/* Izvor svetla: zamućena topla mrlja u uglu, iznad podloge, ispod sadržaja. */}
-      <div aria-hidden="true" className="pointer-events-none absolute -left-16 -top-20 -z-10 h-56 w-72 rounded-full blur-3xl" style={{ background: "rgb(255 210 130 / 0.32)" }} />
-      {/* Jedan prelaz svetla preko ploče pri učitavanju (globals.css; bez njega kad je reduced motion). */}
-      <div aria-hidden="true" className="honors-sheen pointer-events-none absolute inset-0 -z-10" />
-      {/* Zlatni rub kao uglačan metal: odsjaj stalno klizi preko njega (globals.css; statičan kad je reduced motion). */}
-      <div aria-hidden="true" className="relative h-[3px]" style={{ background: `linear-gradient(90deg, #F4DC9A, ${GOLD} 30%, color-mix(in srgb, ${GOLD} 25%, transparent))` }}>
-        <span className="honors-glint pointer-events-none absolute left-0 top-0 h-7 w-full" />
-      </div>
-
-      <div className={compact ? "flex items-center gap-3 px-3 py-3 sm:gap-4" : "flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:gap-6 sm:p-7"}>
-        <div className="flex shrink-0 items-center gap-3">
-          {logoUrl && (
-            // eslint-disable-next-line @next/next/no-img-element -- logo iz Supabase Storage, ista praksa kao zaglavlje takmičenja (unoptimized)
-            <img
-              src={logoUrl}
-              alt=""
-              className={bareLogo
-                ? `${compact ? "h-12 w-12" : "h-20 w-20 sm:h-28 sm:w-28"} shrink-0 object-contain`
-                : `${compact ? "h-11 w-11 p-1" : "h-16 w-16 p-1.5 sm:h-24 sm:w-24 sm:p-2"} shrink-0 rounded-lg bg-white object-contain`}
-              style={bareLogo
-                ? { filter: "drop-shadow(0 0 14px rgb(255 210 130 / 0.35)) drop-shadow(0 4px 10px rgb(0 0 0 / 0.5))" }
-                : { boxShadow: `0 0 0 1px color-mix(in srgb, ${GOLD} 70%, transparent), 0 6px 24px -6px rgb(255 200 110 / 0.45)` }}
-            />
-          )}
-          {!compact && headingEl("sm:hidden")}
+    // Omotač bez vertikalnog odsecanja: zvezda odsjaja sme da izađe iznad ploče, ali ne i van njene širine.
+    <div className={`relative [overflow-x:clip] ${className}`}>
+      <section
+        aria-label={headingYear ? `${heading} ${headingYear}` : heading}
+        className="relative isolate overflow-hidden rounded-xl text-white"
+        style={{ background: LIGHT, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${GOLD} 22%, transparent), 0 18px 40px -18px rgb(0 0 0 / 0.6)` }}
+      >
+        {/* Izvor svetla: zamućena topla mrlja u uglu, iznad podloge, ispod sadržaja. */}
+        <div aria-hidden="true" className="pointer-events-none absolute -left-16 -top-20 -z-10 h-56 w-72 rounded-full blur-3xl" style={{ background: "rgb(255 210 130 / 0.32)" }} />
+        {/* Jedan prelaz svetla preko ploče pri učitavanju (globals.css; bez njega kad je reduced motion). */}
+        <div aria-hidden="true" className="honors-sheen pointer-events-none absolute inset-0 -z-10" />
+        {/* Zlatni rub kao uglačan metal: odsjaj stalno klizi preko njega (globals.css; statičan kad je reduced motion). */}
+        <div aria-hidden="true" className="relative h-[3px]" style={{ background: `linear-gradient(90deg, #F4DC9A, ${GOLD} 30%, color-mix(in srgb, ${GOLD} 25%, transparent))` }}>
+          <span className="honors-glint pointer-events-none absolute left-0 top-0 h-7 w-full" />
         </div>
 
-        <div className="min-w-0 flex-1">
-          {!compact && headingEl("mb-5 hidden sm:block")}
-          {compact && honors.length === 0 && <p className={`${DISPLAY} mb-1.5 text-lg font-extrabold uppercase leading-tight`}>{heading}</p>}
-          {status}
-          {honors.length === 0 && !compact && (
-            <p className="max-w-[48ch] text-base text-white/80">{en ? "Winners will be announced at this competition. Check back soon." : "Dobitnici će biti proglašeni na ovom takmičenju. Navratite uskoro."}</p>
-          )}
-          {honors.length > 0 && <ul className={`grid ${compact ? "gap-x-5 gap-y-2" : "gap-x-8 gap-y-4"} ${cols}`}>
-            {honors.map((honor, index) => {
-              const alpha2 = honor.noc ? NOC_LIST.find((entry) => entry.noc === honor.noc)?.alpha2 : null;
-              const label = honorLabel(honor, locale);
-              const name = !honor.name ? (
-                <span className={`flex items-center ${compact ? "h-[1.6rem]" : "h-9 sm:h-10"}`}>
-                  <span aria-hidden="true" className={`honors-pending-bar block rounded ${compact ? "h-3.5" : "h-5"}`} style={{ width: `${[11, 8.5, 12.5, 9.5][index % 4]}rem`, maxWidth: "100%" }} />
-                  <span className="sr-only">{en ? "Not announced yet" : "Još nije proglašeno"}</span>
-                </span>
-              ) : (
-                <span className={`${DISPLAY} block break-words font-extrabold uppercase leading-tight ${compact ? "text-lg" : "text-2xl sm:text-[1.7rem]"}`} style={{ letterSpacing: "-0.01em" }}>
-                  {honor.name}
-                </span>
-              );
-              return (
-                <li key={index} className="min-w-0">
-                  {label && <span className="block text-xs font-bold uppercase tracking-[0.08em]" style={{ color: GOLD }}>{label}</span>}
-                  <span className="flex min-w-0 items-center gap-2">
-                    {honor.shooterId != null && honor.name
-                      ? <ScopedLink href={`/strelci/${honor.shooterId}`} className="min-w-0 text-white no-underline decoration-[1.5px] underline-offset-4 hover:underline" style={{ textDecorationColor: GOLD }}>{name}</ScopedLink>
-                      : <span className="min-w-0">{name}</span>}
-                    {honor.noc && (
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        {alpha2 && <span aria-hidden="true" className={`fi fi-${alpha2.toLowerCase()}`} style={{ width: 16, height: 11, borderRadius: 2, display: "inline-block" }} />}
-                        <span className={`${MONO} text-xs text-white/75`}>{honor.noc}</span>
-                      </span>
-                    )}
+        <div className={compact ? "flex items-center gap-3 px-3 py-3 sm:gap-4" : "flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:gap-6 sm:p-7"}>
+          <div className="flex shrink-0 items-center gap-3">
+            {logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element -- logo iz Supabase Storage, ista praksa kao zaglavlje takmičenja (unoptimized)
+              <img
+                src={logoUrl}
+                alt=""
+                className={bareLogo
+                  ? `${compact ? "h-12 w-12" : "h-20 w-20 sm:h-28 sm:w-28"} shrink-0 object-contain`
+                  : `${compact ? "h-11 w-11 p-1" : "h-16 w-16 p-1.5 sm:h-24 sm:w-24 sm:p-2"} shrink-0 rounded-lg bg-white object-contain`}
+                style={bareLogo
+                  ? { filter: "drop-shadow(0 0 14px rgb(255 210 130 / 0.35)) drop-shadow(0 4px 10px rgb(0 0 0 / 0.5))" }
+                  : { boxShadow: `0 0 0 1px color-mix(in srgb, ${GOLD} 70%, transparent), 0 6px 24px -6px rgb(255 200 110 / 0.45)` }}
+              />
+            )}
+            {!compact && headingEl("sm:hidden")}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            {!compact && headingEl("mb-5 hidden sm:block")}
+            {compact && honors.length === 0 && <p className={`${DISPLAY} mb-1.5 text-lg font-extrabold uppercase leading-tight`}>{heading}</p>}
+            {status}
+            {honors.length === 0 && !compact && (
+              <p className="max-w-[48ch] text-base text-white/80">{en ? "Winners will be announced at this competition. Check back soon." : "Dobitnici će biti proglašeni na ovom takmičenju. Navratite uskoro."}</p>
+            )}
+            {honors.length > 0 && <ul className={`grid ${compact ? "gap-x-5 gap-y-2" : "gap-x-8 gap-y-4"} ${cols}`}>
+              {honors.map((honor, index) => {
+                const alpha2 = honor.noc ? NOC_LIST.find((entry) => entry.noc === honor.noc)?.alpha2 : null;
+                const label = honorLabel(honor, locale);
+                const name = !honor.name ? (
+                  <span className={`flex items-center ${compact ? "h-[1.6rem]" : "h-9 sm:h-10"}`}>
+                    <span aria-hidden="true" className={`honors-pending-bar block rounded ${compact ? "h-3.5" : "h-5"}`} style={{ width: `${[11, 8.5, 12.5, 9.5][index % 4]}rem`, maxWidth: "100%" }} />
+                    <span className="sr-only">{en ? "Not announced yet" : "Još nije proglašeno"}</span>
                   </span>
-                </li>
-              );
-            })}
-          </ul>}
+                ) : (
+                  <span className={`${DISPLAY} block break-words font-extrabold uppercase leading-tight ${compact ? "text-lg" : "text-2xl sm:text-[1.7rem]"}`} style={{ letterSpacing: "-0.01em" }}>
+                    {honor.name}
+                  </span>
+                );
+                return (
+                  <li key={index} className="min-w-0">
+                    {label && <span className="block text-xs font-bold uppercase tracking-[0.08em]" style={{ color: GOLD }}>{label}</span>}
+                    <span className="flex min-w-0 items-center gap-2">
+                      {honor.shooterId != null && honor.name
+                        ? <ScopedLink href={`/strelci/${honor.shooterId}`} className="min-w-0 text-white no-underline decoration-[1.5px] underline-offset-4 hover:underline" style={{ textDecorationColor: GOLD }}>{name}</ScopedLink>
+                        : <span className="min-w-0">{name}</span>}
+                      {honor.noc && (
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          {alpha2 && <span aria-hidden="true" className={`fi fi-${alpha2.toLowerCase()}`} style={{ width: 16, height: 11, borderRadius: 2, display: "inline-block" }} />}
+                          <span className={`${MONO} text-xs text-white/75`}>{honor.noc}</span>
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>}
+          </div>
         </div>
+      </section>
+      {/* Zvezda odsjaja (astigmatski zraci) prati odsjaj na zlatnom rubu, van ploče da ne bude odsečena. */}
+      <div aria-hidden="true" className="honors-flare-track pointer-events-none absolute inset-x-0 top-px h-0">
+        <span className="honors-flare"><i /><b /></span>
       </div>
-    </section>
+    </div>
   );
 }
