@@ -7,8 +7,7 @@ import { isQualOnlyDiscipline } from "./final-medals";
  * 0. Admin oznaka "nema finala" (i nema rezultata finala) → kvalifikacije, i ako satnica najavljuje finale.
  * 1. Postoji finale (u rasporedu) → medalje samo u finalu, kad nije u toku i ima rezultate.
  * 2. Nema finala → kvalifikacije, kad nisu u toku i imaju rezultate, ako je
- *    - disciplina bez finala po formatu (50m ležeći, 50m pištolj, 25m standard pištolj, sve 300m; RFPM ima finale, format
- *      još nije definisan pa tu važi pravilo ispod), ili
+ *    - disciplina bez finala po formatu (50m ležeći, 50m pištolj, 25m standard pištolj, sve 300m; RFPM ima finale), ili
  *    - domaće takmičenje (nije međunarodno) koje je završeno: finale tu nije održano,
  *      pa se medalje dele posle kvalifikacija. Međunarodno bez finala u bazi ne dobija medalje
  *      (finale je verovatno samo neuvezeno).

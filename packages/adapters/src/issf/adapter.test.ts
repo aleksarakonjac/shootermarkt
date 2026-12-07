@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { detectStage, fetchElimResultsFromHtml, fetchMixedTeamQualFromHtml, fetchQualResultsFromHtml, mapTitleToDisciplineCode, searchAthletes } from "./adapter";
+import { readFileSync } from "node:fs";
+import { detectStage, fetchElimResultsFromHtml, fetchFinalResultsFromHtml, fetchMixedTeamQualFromHtml, fetchQualResultsFromHtml, mapTitleToDisciplineCode, searchAthletes } from "./adapter";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -139,4 +140,27 @@ describe("detectStage", () => {
     ["25m Pistol Women Rapid Fire Stage Relay 1 to 3", "SPW", "qual_rapid"],
     ["10m Air Rifle Men Relay 1", "ARM", "qual"],
   ] as const)("%s → %s", (title, code, stage) => expect(detectStage(title, code)).toBe(stage));
+});
+
+describe("fetchFinalResultsFromHtml — RFPM (hit/miss, prazan Start No)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("čita sve finaliste, kumulative i pogotke po seriji", async () => {
+    const html = readFileSync(new URL("./fixtures/rfpm-final.html", import.meta.url), "utf8");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(html)));
+    const rows = await fetchFinalResultsFromHtml(3284, "key", true);
+
+    expect(rows).toHaveLength(8);
+    const [first] = rows;
+    expect(first).toMatchObject({ rank: 1, lastName: "SU", nationCode: "CHN", total: 35 });
+    expect(first.stageCumulatives).toEqual([5, 9, 13, 17, 22, 27, 32, 35]);
+    // 8 serija po 5 hitaca (1 = pogodak); zbir pogodaka serije = razlika kumulativa
+    expect(first.shotsByStage).toHaveLength(8);
+    first.shotsByStage.forEach((shots, i) => {
+      expect(shots).toHaveLength(5);
+      expect(shots.reduce((a, b) => a + b, 0)).toBe(first.stageCumulatives[i] - (first.stageCumulatives[i - 1] ?? 0));
+    });
+    // eliminisani finalisti imaju kraći niz
+    expect(rows[rows.length - 1].stageCumulatives.length).toBeLessThan(8);
+  });
 });

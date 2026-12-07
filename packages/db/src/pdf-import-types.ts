@@ -441,7 +441,7 @@ export function mergeFinalsIntoRows(
   let unmatchedFinals = 0;
 
   for (const event of finalEvents) {
-    // ponytail: format RFPM finala nije potvrđen — finale se ne uvozi dok se ne definiše struktura
+    // ponytail: RFPM finale iz PDF biltena se ne uvozi (parser ga ne čita); ide iz SIUS/ISSF
     if (event.discipline === "RFPM") continue;
     for (const rawResult of event.results as ParsedFinalResult[]) {
       const teamNoc = rawResult.teamNoc.toUpperCase();

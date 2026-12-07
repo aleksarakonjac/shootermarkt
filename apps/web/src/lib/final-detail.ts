@@ -12,7 +12,8 @@ import { deriveFinalRankProgression } from "@shootermarkt/db/pdf-import-types";
  * - vazdušno: 5 + 5, pa serije od po 2 hica (11–12, 13–14…), posle svake ispada poslednji.
  * SIUS daje zbir po seriji u tom redosledu. Kad su poznati pojedinačni hici (ISSF HTML,
  * ili SIUS ako vrati hice), grupišu se po istom pravilu, pa kolone uvek imaju iste nazive.
- * Sva finala koja uvozimo (AR/AP/R3P) boduju se decimalno.
+ * AR/AP/R3P finala se boduju decimalno. Brzometni pištolj (RFPM, ISSF 6.17.4) broji pogotke:
+ * serija je broj pogodaka (0–5), kolone nemaju posebne nazive.
  */
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
@@ -74,10 +75,10 @@ function cumulativeFromShots(plan: SeriesPlan, shots: number[]): number[] {
   return out;
 }
 
-function cumulativeDetails(cumulatives: number[][], seriesLabels?: string[]): BulletinFinalDetail[] {
+function cumulativeDetails(disciplineCode: string, cumulatives: number[][], seriesLabels?: string[]): BulletinFinalDetail[] {
   return cumulatives.map((cumulative) => ({
     format: "bulletin",
-    scoring: "decimal",
+    scoring: disciplineCode === "RFPM" ? "hit_count" : "decimal",
     cumulative,
     ...(seriesLabels ? { seriesLabels } : {}),
     ranks: deriveFinalRankProgression(cumulative, cumulatives) ?? undefined,
@@ -86,7 +87,7 @@ function cumulativeDetails(cumulatives: number[][], seriesLabels?: string[]): Bu
 
 function labelled(disciplineCode: string, cumulatives: number[][], legacy = false) {
   const longest = Math.max(0, ...cumulatives.map((c) => c.length));
-  return cumulativeDetails(cumulatives, seriesLabels(disciplineCode, longest, legacy));
+  return cumulativeDetails(disciplineCode, cumulatives, seriesLabels(disciplineCode, longest, legacy));
 }
 
 /**
@@ -124,7 +125,7 @@ export function buildIssfFinalDetails(
   if (plan && finalists.length > 0 && finalists.every(shotsMatchTotal)) {
     return labelled(disciplineCode, finalists.map((f) => cumulativeFromShots(plan, f.shotsByStage.flat())));
   }
-  return cumulativeDetails(finalists.map((f) => f.stageCumulatives));
+  return cumulativeDetails(disciplineCode, finalists.map((f) => f.stageCumulatives));
 }
 
 /**

@@ -677,7 +677,7 @@ export async function fetchFinalResultsFromHtml(
   }
 
   const mainRowRe =
-    /<tr>\s*<td[^>]*>(\d+)<\/td>\s*<td[^>]*>\d+<\/td>\s*<td[^>]*><a href="\/athletes\/([^"]+)">([^<]+)<\/a><\/td>\s*<td[^>]*>([A-Z]{3})<\/td>([\s\S]*?)<\/tr>/g;
+    /<tr>\s*<td[^>]*>(\d+)<\/td>\s*(?:<td[^>]*>\d*<\/td>\s*)?<td[^>]*>\d+<\/td>\s*<td[^>]*><a href="\/athletes\/([^"]+)">([^<]+)<\/a><\/td>\s*<td[^>]*>([A-Z]{3})<\/td>([\s\S]*?)<\/tr>/g;
 
   const rawEntries: RawEntry[] = [];
   let mm: RegExpExecArray | null;
@@ -713,7 +713,7 @@ export async function fetchFinalResultsFromHtml(
   // ── Pass 2: parse sub-rows between consecutive main rows ──────────────────────
 
   const results: ISSFFinalResult[] = [];
-  const subRowRe = /<tr>\s*<td[^>]*colspan[^>]*>[\s\S]*?<\/td>([\s\S]*?)<\/tr>/g;
+  const subRowRe = /<tr[^>]*>\s*<td[^>]*colspan[^>]*>[\s\S]*?<\/td>([\s\S]*?)<\/tr>/g;
 
   for (let i = 0; i < rawEntries.length; i++) {
     const entry = rawEntries[i];
@@ -728,6 +728,15 @@ export async function fetchFinalResultsFromHtml(
     let sm: RegExpExecArray | null;
     while ((sm = subRowRe.exec(block)) !== null) {
       const shotPart = sm[1];
+      // Finale na pogodak/promašaj (RFPM): serija je red slika HitMiss_Small_1 (pogodak) / _0 (promašaj), ne brojevi.
+      if (/HitMiss_Small_[01]/.test(shotPart)) {
+        const cells = shotPart.split(/<td[^>]*>/i).slice(1);
+        cells.forEach((cell, col) => {
+          if (col >= stageCount) return;
+          for (const m of cell.matchAll(/HitMiss_Small_([01])/g)) shotCols[col].push(Number(m[1]));
+        });
+        continue;
+      }
       const tdRe = /<td[^>]*>([\d.]*)<\/td>/g;
       let col = 0;
       let tm: RegExpExecArray | null;
