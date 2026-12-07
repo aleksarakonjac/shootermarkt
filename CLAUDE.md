@@ -271,3 +271,4 @@ Strelac vidi svoj profil na public site-u
 - Supabase Auth za authentication
 - Drizzle za sve DB operacije osim auth/realtime
 - Gemini API key u `.env` kao `GEMINI_API_KEY`
+- Git: izmene commit-ovati i push-ovati direktno na `main` (bez pitanja i bez PR-a)
