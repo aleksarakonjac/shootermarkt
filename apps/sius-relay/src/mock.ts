@@ -1,5 +1,5 @@
-// Fake SiusRank ODF server: plays a 10m Air Rifle Men + 10m Air Pistol Men qualification
-// and pushes a full DT_RESULT snapshot per unit on every tick, like SiusRank does on port 4100.
+// Fake SiusRank ODF server: plays 10m Air Rifle Men, Air Pistol Men and Air Rifle Women U21 qualifications
+// and pushes a full ranking per unit on every tick (dialect of real SiusRank exports).
 //
 //   node src/mock.ts [--port 4100] [--interval 2] [--shooters 10]
 //
@@ -8,7 +8,7 @@ import net from 'node:net';
 import { parseArgs } from 'node:util';
 
 type Shooter = { bib: string; given: string; family: string; org: string; fp: string; shots: number[]; xs: number };
-type Unit = { code: string; event: string; rifle: boolean; shooters: Shooter[]; version: number; status: string };
+type Unit = { code: string; event: string; group: string; rifle: boolean; shooters: Shooter[]; version: number; status: string };
 
 const SERIES = 6;
 const SHOTS_PER_SERIES = 10;
@@ -42,54 +42,51 @@ function ranked(u: Unit) {
   return [...u.shooters].sort((a, b) => total(b) - total(a) || b.xs - a.xs || a.bib.localeCompare(b.bib));
 }
 
+// Same dialect as real SiusRank exports (see src/fixtures): DT_RT_CUMULATIVE_RESULT, constant DocumentCode,
+// Version="1", the unit identified by ExtendedHeader (EventCode, ActivePhase, CurrentShooterGroup).
 export function buildResultXml(u: Unit, now = new Date()): string {
   const started = u.status !== 'START_LIST';
   const finished = /UNOFFICIAL|OFFICIAL/.test(u.status);
   const rows = (started ? ranked(u) : u.shooters).map((s, i) => {
     const series = seriesOf(s);
     const er = started
-      ? [
-          `<ExtendedResult Type="ER" Code="STAGE" Pos="1" Value="${fmt(total(s), u.rifle)}">` +
-            series.map((v, k) => `<Extension Code="SERIES" Pos="${k + 1}" Value="${fmt(v, u.rifle)}"/>`).join('') +
-            `</ExtendedResult>`,
-          u.rifle ? '' : `<ExtendedResult Type="ER" Code="XS_NUM" Value="${s.xs}"/>`,
-          finished ? '' : `<ExtendedResult Type="ER" Code="SERIE_NUM" Value="${Math.min(series.length || 1, SERIES)}"/>`,
-          finished ? '' : `<ExtendedResult Type="ER" Code="SHOT_NUM" Value="${s.shots.length}"/>`,
-        ].join('')
+      ? `<ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="${s.xs}" />` +
+        `<ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="${fmt(total(s), u.rifle)}" />` +
+        `<ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="${fmt(total(s), u.rifle)}"><Extensions>` +
+        `<Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="${s.shots.length}" />` +
+        series.map((v, k) => `<Extension Type="CER_SH" Pos="${k + 1}" Code="SH_SECTOR" Value="${fmt(v, u.rifle)}" NumberOfPoints="0" />`).join('') +
+        `</Extensions></ExtendedResult>`
       : '';
-    const attrs = started
-      ? `Rank="${i + 1}" Result="${fmt(total(s), u.rifle)}" ResultType="POINTS"` +
-        (finished && i < 8 ? ' QualificationMark="Q"' : '')
-      : '';
+    const mark = finished ? ` QualificationMark="${i < 8 ? 'Q' : ''}"` : '';
     return (
-      `<Result ${attrs} SortOrder="${i + 1}" StartSortOrder="${u.shooters.indexOf(s) + 1}">` +
-      (er ? `<ExtendedResults>${er}</ExtendedResults>` : '') +
-      `<Competitor Code="${s.bib}" Type="A" Organisation="${s.org}"><Composition>` +
-      `<Athlete Code="${s.bib}" Order="1" Bib="${s.bib}">` +
-      `<Description GivenName="${esc(s.given)}" FamilyName="${esc(s.family)}" Gender="${/Women/.test(u.event) ? 'F' : 'M'}" BirthDate="${2000 + (Number(s.bib) % 10)}-05-01" Organisation="${s.org}"/>` +
-      `<EventUnitEntry Type="EUE" Code="START_POS" Value="${s.fp}"/>` +
-      `</Athlete></Composition></Competitor></Result>`
+      `<CumulativeResult Rank="${started ? i + 1 : ''}" ResultType="POINTS" Result="${started ? fmt(total(s), u.rifle) : ''}" SortOrder="${i + 1}"${mark} Remark="${2000 + (Number(s.bib) % 10)}">` +
+      `<Competitor Code="" Bib="${s.bib}" Type="A" Organisation="${s.org}" NameDisplay="${esc(s.family.toUpperCase())} ${esc(s.given)}"><Composition>` +
+      `<Athlete Bib="${s.bib}" Code="" Order="1" Prefix="" FamilyName="${esc(s.family.toUpperCase())}" GivenName="${esc(s.given)}">` +
+      `<ExtendedDataItems CompetitionBibNumber="${s.bib}" BirthDay="1/1/0001" BirthDayValue="0001-01-01 00:00:00" Organisation="${s.org}" Gender="" />` +
+      `<ExtendedResults><ExtendedResult Type="CER_SH" Code="SH_FP" Value="${s.fp}" />${er}</ExtendedResults>` +
+      `</Athlete></Composition></Competitor></CumulativeResult>`
     );
   });
-  const date = now.toISOString().slice(0, 10);
-  const time = now.toISOString().slice(11, 23);
+  const iso = now.toISOString();
+  const status = u.status === 'OFFICIAL' ? 'OFFICIAL' : 'INTERIM';
+  const progress = !started ? 'ReadyToStart' : finished ? 'Finished' : 'InCompetition';
   return (
-    `<?xml version="1.0" encoding="UTF-8"?>` +
-    `<OdfBody CompetitionCode="MOCK2026" DocumentCode="${u.code}" DocumentType="DT_RESULT" Version="${u.version}" ` +
-    `ResultStatus="${u.status}" FeedFlag="T" Date="${date}" Time="${time}" LogicalDate="${date}" Source="SIUSMOCK">` +
-    `<Competition Gen="SOG-2024" Sport="SOG-2024-SHO-3.3"><ExtendedInfos>` +
-    `<SportDescription DisciplineName="Shooting" EventName="${u.event}" Gender="${/Women/.test(u.event) ? 'W' : 'M'}" SubEventName="Qualification"/>` +
-    `<ExtendedInfo Type="UI" Code="TOTAL_SHOTS" Value="${TOTAL_SHOTS}"/>` +
-    `</ExtendedInfos>${rows.join('')}</Competition></OdfBody>`
+    `<?xml version="1.0" encoding="utf-8"?>` +
+    `<OdfBody DocumentCode="SHW???999" DocumentType="DT_RT_CUMULATIVE_RESULT" FeedFlag="P" Date="${iso.slice(0, 10).replace(/-/g, '')}" ` +
+    `Time="${iso.slice(11, 23).replace(/[:.]/g, '')}" Version="1" ResultStatus="${status}" Serial="1"><Competition Code="">` +
+    `<ExtendedHeader EventCode="${u.code}" ShortName="${u.code}" EventUnitName="${u.event}" ActivePhase="Qualification" ` +
+    `CurrentShooterGroup="${u.group}" Gender="${/WOMEN/.test(u.event) ? 'W' : 'M'}" ProductType="IndividualResults" ProgressStatusPhase="${progress}" />` +
+    `<UnitInfos><UnitInfo Type="UI_SH" Code="SH_RELAY" Value="0" /></UnitInfos>` +
+    `${rows.join('')}</Competition></OdfBody>`
   );
 }
 
-export function newUnit(code: string, event: string, rifle: boolean, n: number, bibStart: number): Unit {
+export function newUnit(code: string, event: string, rifle: boolean, n: number, bibStart: number, group = 'Regulars'): Unit {
   const shooters = Array.from({ length: n }, (_, i) => {
     const [given, family] = NAMES[i % NAMES.length];
     return { bib: String(bibStart + i), given, family, org: 'SRB', fp: String(i + 1), shots: [], xs: 0 };
   });
-  return { code, event, rifle, shooters, version: 1, status: 'START_LIST' };
+  return { code, event, group, rifle, shooters, version: 1, status: 'START_LIST' };
 }
 
 /** One tick: every shooter fires one shot; advances status at the end. */
@@ -119,8 +116,9 @@ if (import.meta.main) {
   let units: Unit[] = [];
   const reset = () => {
     units = [
-      newUnit('SHOM10MAR-------------QUAL000100--', '10m Air Rifle Men', true, n, 101),
-      newUnit('SHOM10MAP-------------QUAL000100--', '10m Air Pistol Men', false, n, 201),
+      newUnit('ARM', '10m AIR RIFLE MEN', true, n, 101),
+      newUnit('APM', '10m AIR PISTOL MEN', false, n, 201),
+      newUnit('ARW', '10m AIR RIFLE WOMEN', true, n, 301, 'U21'),
     ];
   };
   reset();

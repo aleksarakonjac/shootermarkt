@@ -1,73 +1,74 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildResultXml, newUnit, step } from './mock.ts';
 import { disciplineOf, parseResult, splitOdf } from './odf.ts';
 
-// Hand-written from the spec samples (SOG-2024-SHO-3.3, 2.3.3), independent of the mock.
-const SPEC_AP = `<?xml version="1.0" encoding="UTF-8"?>
-<OdfBody CompetitionCode="OG2024" DocumentCode="SHOM10MAP-------------QUAL000100--" DocumentType="DT_RESULT"
-  Version="7" ResultStatus="LIVE" FeedFlag="P" Date="2024-07-28" Time="10:15:02.120">
- <Competition>
-  <ExtendedInfos>
-   <UnitDateTime StartDate="2024-07-28T09:30:00+02:00"/>
-   <SportDescription DisciplineName="Shooting" EventName="10m Air Pistol Men" Gender="M" SubEventName="Qualification"/>
-  </ExtendedInfos>
-  <Result SortOrder="2" Rank="2" Result="575" ResultType="POINTS" StartSortOrder="4">
-   <ExtendedResults>
-    <ExtendedResult Type="ER" Code="STAGE" Pos="1" Value="575">
-     <Extension Code="SERIES" Pos="2" Value="96"/>
-     <Extension Code="SERIES" Pos="1" Value="97"/>
-    </ExtendedResult>
-    <ExtendedResult Type="ER" Code="XS_NUM" Value="12"/>
-   </ExtendedResults>
-   <Competitor Code="2" Type="A" Organisation="SRB"/>
-  </Result>
-  <Result SortOrder="1" Rank="1" Result="577" ResultType="POINTS" QualificationMark="Q" StartSortOrder="12">
-   <ExtendedResults>
-    <ExtendedResult Type="ER" Code="STAGE" Pos="1" Value="577">
-     <Extension Code="SERIES" Pos="1" Value="98"/>
-    </ExtendedResult>
-    <ExtendedResult Type="ER" Code="XS_NUM" Value="18"/>
-    <ExtendedResult Type="ER" Code="SHOT_NUM" Value="60"/>
-   </ExtendedResults>
-   <Competitor Code="1" Type="A" Organisation="SRB">
-    <Composition><Athlete Code="1" Order="1" Bib="1042">
-     <Description GivenName="Đorđe" FamilyName="O&apos;Brien &amp; Co" Gender="M" BirthDate="2004-03-09" Organisation="SRB"/>
-     <EventUnitEntry Type="EUE" Code="START_POS" Value="17"/>
-    </Athlete></Composition>
-   </Competitor>
-  </Result>
- </Competition>
-</OdfBody>`;
+// Trimmed real SiusRank exports (Walther Youth Cup 2026); athletes replaced with invented ones.
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
-test('parses spec-shaped DT_RESULT', () => {
-  const u = parseResult(SPEC_AP)!;
-  assert.equal(u.discipline, 'APM');
+test('real SiusRank qualification ranking (OFFICIAL, age group, DNS)', () => {
+  const u = parseResult(fixture('siusrank-arw-u21-qual-official.odf.xml'))!;
+  assert.equal(u.unitCode, 'ARW|qual|U21');
+  assert.equal(u.discipline, 'ARW');
   assert.equal(u.phase, 'qual');
-  assert.equal(u.status, 'LIVE');
-  assert.equal(u.version, 7);
-  assert.deepEqual(u.rows.map((r) => r.rank), [1, 2]); // sorted by SortOrder
-  const [a, b] = u.rows;
-  assert.equal(a.lastName, "O'Brien & Co");
-  assert.equal(a.firstName, 'Đorđe');
-  assert.equal(a.birthYear, 2004);
-  assert.equal(a.gender, 'M');
-  assert.equal(a.bib, '1042');
-  assert.equal(a.firingPoint, '17');
-  assert.equal(a.total, 577);
-  assert.equal(a.inners, 18);
-  assert.equal(a.shotNum, 60);
-  assert.equal(a.qualMark, 'Q');
-  assert.deepEqual(b.series, [97, 96]); // ordered by Pos
-  assert.equal(b.lastName, '2'); // no Composition -> falls back to competitor code
+  assert.equal(u.group, 'U21');
+  assert.equal(u.status, 'OFFICIAL');
+  assert.equal(u.eventName, '10m AIR RIFLE WOMEN');
+  assert.ok(u.version > 0);
+  const [a, b, dns] = u.rows;
+  assert.deepEqual(
+    { rank: a.rank, bib: a.bib, last: a.lastName, first: a.firstName, org: a.organisation, born: a.birthYear, total: a.total, inners: a.inners, shots: a.shotNum },
+    { rank: 1, bib: '1901', last: 'TESTOVIC', first: 'Ana', org: 'SRB', born: 2007, total: 631.6, inners: 55, shots: 60 },
+  );
+  assert.equal(a.series.length, 6);
+  assert.equal(Math.round(a.series.reduce((x, y) => x + y, 0) * 10) / 10, a.total);
+  assert.equal(b.rank, 2);
+  assert.deepEqual({ rank: dns.rank, total: dns.total, irm: dns.irm, born: dns.birthYear }, { rank: null, total: null, irm: 'DNS', born: 2007 });
 });
 
-test('ignores non-result messages', () => {
+test('real SiusRank interim ranking is LIVE', () => {
+  const u = parseResult(fixture('siusrank-arm-u16-qual-interim.odf.xml'))!;
+  assert.equal(u.unitCode, 'ARM|qual|U16');
+  assert.equal(u.status, 'LIVE'); // INTERIM, still RelayBreak
+  assert.equal(u.rows.length, 2);
+});
+
+test('real SiusRank final: final series, RuledOut = eliminated (not an IRM), mixed team has no discipline', () => {
+  const u = parseResult(fixture('siusrank-apmt-final-official.odf.xml'))!;
+  assert.equal(u.phase, 'final');
+  assert.equal(u.discipline, null);
+  const [win, out] = u.rows;
+  assert.deepEqual(win.series, [48.5, 49.3, 51.8, 29.5, 29.5, 30.6]);
+  assert.equal(win.total, 239.2);
+  assert.equal(win.eliminated, false);
+  assert.deepEqual({ rank: out.rank, eliminated: out.eliminated, irm: out.irm }, { rank: 5, eliminated: true, irm: null });
+});
+
+test('skips start lists, team rankings, single-relay views and empty rankings', () => {
+  const doc = (type: string, header: string, info = '<UnitInfo Code="SH_RELAY" Value="0" />', rows = '<CumulativeResult Rank="1" SortOrder="1" />') =>
+    `<OdfBody DocumentType="${type}" Date="20261128" Time="100000000"><Competition><ExtendedHeader EventCode="ARW" ActivePhase="Qualification" ` +
+    `EventUnitName="10m AIR RIFLE WOMEN" ${header} /><UnitInfos>${info}</UnitInfos>${rows}</Competition></OdfBody>`;
+  assert.ok(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="IndividualResults"')));
+  assert.equal(parseResult(doc('DT_START_LIST', 'ProductType="StartList"')), null);
+  assert.equal(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="TeamResults"')), null);
+  assert.equal(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="IndividualResults"', '<UnitInfo Code="SH_RELAY" Value="2" />')), null);
+  assert.equal(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="IndividualResults" RelayIndex="0"', '')), null);
+  assert.equal(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="IndividualResults"', undefined, '')), null);
   assert.equal(parseResult('<OdfBody DocumentType="DT_KA"/>'), null);
 });
 
+test('version follows the document time (SiusRank keeps Version="1")', () => {
+  const at = (time: string, date = '20261128') =>
+    parseResult(`<OdfBody DocumentType="DT_RT_CUMULATIVE_RESULT" Version="1" Date="${date}" Time="${time}"><Competition>` +
+      `<ExtendedHeader ProductType="IndividualResults" /><CumulativeResult SortOrder="1" /></Competition></OdfBody>`)!.version;
+  assert.ok(at('101501000') > at('101500999'));
+  assert.ok(at('000000000', '20261129') > at('235959999'));
+  assert.ok(at('235959999', '20901231') < 2 ** 31); // fits relay_snapshots.version (int4) until 2092
+});
+
 test('splits a chunked stream with junk between documents', () => {
-  const doc = (v: number) => `<OdfBody DocumentType="DT_RESULT" Version="${v}"><Competition/></OdfBody>`;
+  const doc = (v: number) => `<OdfBody DocumentType="DT_X" Version="${v}"><Competition/></OdfBody>`;
   const stream = `\x00\x00\x01\x2a${doc(1)}\r\n<?xml version="1.0"?>${doc(2)}<OdfBody DocumentType="DT_KA"/>${doc(3)}`;
   const got: string[] = [];
   let pending = '';
@@ -76,26 +77,25 @@ test('splits a chunked stream with junk between documents', () => {
     got.push(...messages);
     pending = rest;
   }
-  assert.equal(got.length, 4);
-  assert.deepEqual(got.map((m) => parseResult(m)?.version ?? 'ka'), [1, 2, 'ka', 3]);
+  assert.deepEqual(got.map((m) => /Version="(\d)"/.exec(m)?.[1] ?? 'ka'), ['1', '2', 'ka', '3']);
 });
 
 test('discipline mapping', () => {
-  assert.equal(disciplineOf('10m Air Rifle Women', 'W'), 'ARW');
-  assert.equal(disciplineOf(undefined, undefined, 'SHOM10MAR-------'), 'ARM');
+  assert.equal(disciplineOf('10m AIR RIFLE WOMEN', 'W'), 'ARW');
+  assert.equal(disciplineOf('10m Air Pistol Men', 'M'), 'APM');
   assert.equal(disciplineOf('25m Pistol Women', 'W'), null);
-  assert.equal(disciplineOf('10m Air Rifle Mixed Team', 'X'), null);
+  assert.equal(disciplineOf('10m AIR PISTOL MIXED TEAM', 'X'), null);
   assert.equal(disciplineOf('10m Air Rifle Women', 'M'), 'ARW'); // event name beats a wrong Gender attribute
-  assert.equal(disciplineOf('10m Air Pistol Men', 'W'), 'APM');
 });
 
 test('mock round-trips through the parser', () => {
-  const u = newUnit('SHOM10MAR-------------QUAL000100--', '10m Air Rifle Men', true, 10, 101);
-  assert.equal(parseResult(buildResultXml(u))!.status, 'START_LIST');
+  const u = newUnit('ARM', '10m AIR RIFLE MEN', true, 10, 101);
+  assert.equal(parseResult(buildResultXml(u))!.status, 'LIVE');
   for (let i = 0; i < 70; i++) step(u);
   const p = parseResult(buildResultXml(u))!;
   assert.equal(p.status, 'OFFICIAL');
   assert.equal(p.discipline, 'ARM');
+  assert.equal(p.unitCode, 'ARM|qual|Regulars');
   assert.equal(p.rows.length, 10);
   for (const r of p.rows) {
     assert.equal(r.series.length, 6);

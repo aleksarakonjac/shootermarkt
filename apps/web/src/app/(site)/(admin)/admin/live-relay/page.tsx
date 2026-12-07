@@ -90,14 +90,15 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
     db.select({ id: clubs.id, name: clubs.name }).from(clubs).orderBy(asc(clubs.name)),
   ]);
 
-  const order = (u: LiveUnit) => `${u.discipline}|${relayCategory(u.eventName)}|${u.phase === "final" ? 1 : 0}`;
+  const order = (u: LiveUnit) => `${u.discipline}|${u.group ?? ""}|${u.phase === "final" ? 1 : 0}`;
   const units: RelayUnitView[] = snapshots
     .map((s) => ({ u: s.payload as LiveUnit, ago: Math.max(0, s.ago) }))
     .sort((a, b) => order(a.u).localeCompare(order(b.u)))
     .map(({ u, ago }) => ({
       unitCode: u.unitCode,
       discipline: u.discipline,
-      category: relayCategory(u.eventName),
+      category: relayCategory(u.group ?? null, u.eventName),
+      group: u.group ?? null,
       phase: u.phase,
       eventName: u.eventName,
       status: u.status,

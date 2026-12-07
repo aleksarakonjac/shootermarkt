@@ -1,4 +1,4 @@
-// Thin, dumb relay: read SiusRank's ODF server (read-only TCP), keep the newest DT_RESULT per unit,
+// Thin, dumb relay: read SiusRank's ODF server (read-only TCP), keep the newest ranking per unit,
 // POST the raw XML (gzip) to shootermarkt.com. All parsing happens server-side, so a parser fix after
 // the first real dump is a website deploy, never a reinstall on the operator's laptop.
 use flate2::{write::GzEncoder, Compression};
@@ -142,6 +142,30 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     Some(&tag[start..start + len])
 }
 
+/// Key of the ranking a document carries, or None for documents the site does not use.
+/// SiusRank (verified on real exports) sends DT_RT_CUMULATIVE_RESULT with a constant DocumentCode
+/// ("SHW???999"), so the unit is identified by its ExtendedHeader: event, phase, shooter group and relay.
+/// Team rankings are skipped here: they are large (every shot of every member) and unused.
+fn unit_key(xml: &str) -> Option<String> {
+    let head = &xml[..xml.find('>').unwrap_or(xml.len())];
+    if attr(head, "DocumentType") != Some("DT_RT_CUMULATIVE_RESULT") {
+        return None;
+    }
+    let eh_start = xml.find("<ExtendedHeader")?;
+    let eh = &xml[eh_start..eh_start + xml[eh_start..].find('>')?];
+    if attr(eh, "ProductType") == Some("TeamResults") {
+        return None;
+    }
+    // SH_RELAY of the document sits in UnitInfos, before the first shooter (athletes carry their own SH_RELAY).
+    let infos = &xml[..xml.find("<CumulativeResult").unwrap_or(xml.len())];
+    let relay = infos.find("Code=\"SH_RELAY\"").and_then(|i| attr(&infos[i - 1..], "Value")).unwrap_or("0");
+    let a = |n| attr(eh, n).unwrap_or("");
+    Some(format!(
+        "{}|{}|{}|{}|{}|{}",
+        a("EventCode"), a("ActivePhase"), a("CurrentShooterGroup"), a("ProductType"), a("RelayIndex"), relay
+    ))
+}
+
 /// Cuts complete `<OdfBody …>…</OdfBody>` documents out of the byte stream, whatever framing
 /// SiusRank wraps them in (length prefix, CRLF, keep-alives). Returns the messages, keeps the rest.
 pub fn split_odf(buf: &mut Vec<u8>) -> Vec<String> {
@@ -243,10 +267,7 @@ fn read_stream(state: &State, mut sock: TcpStream, gen: u64) -> Option<String> {
             s.messages += 1;
             let head_end = xml.find('>').unwrap_or(xml.len());
             let head = &xml[..head_end];
-            if attr(head, "DocumentType") != Some("DT_RESULT") {
-                continue;
-            }
-            let Some(code) = attr(head, "DocumentCode").map(str::to_string) else { continue };
+            let Some(code) = unit_key(&xml) else { continue };
             let version = attr(head, "Version").and_then(|v| v.parse().ok()).unwrap_or(0i64);
             if s.latest.get(&code).is_some_and(|(v, _)| *v > version) {
                 continue; // stale / out of order
@@ -365,5 +386,20 @@ mod tests {
         assert_eq!(msgs.len(), 1);
         assert_eq!(attr(&msgs[0], "DocumentCode"), Some("B"));
         assert!(buf.is_empty());
+    }
+
+    #[test]
+    fn keys_rankings_by_extended_header() {
+        let doc = |pt: &str, group: &str, relay: &str| format!(
+            "<OdfBody DocumentCode=\"SHW???999\" DocumentType=\"DT_RT_CUMULATIVE_RESULT\" Version=\"1\"><Competition>\
+             <ExtendedHeader EventCode=\"ARW\" ActivePhase=\"Qualification\" CurrentShooterGroup=\"{group}\" ProductType=\"{pt}\" />\
+             <UnitInfos><UnitInfo Type=\"UI_SH\" Code=\"SH_RELAY\" Value=\"{relay}\" /></UnitInfos>\
+             <CumulativeResult Rank=\"1\"><ExtendedResult Code=\"SH_RELAY\" Value=\"3\" /></CumulativeResult></Competition></OdfBody>"
+        );
+        assert_eq!(unit_key(&doc("IndividualResults", "U18", "0")).as_deref(), Some("ARW|Qualification|U18|IndividualResults||0"));
+        assert_ne!(unit_key(&doc("IndividualResults", "U18", "0")), unit_key(&doc("IndividualResults", "U16", "0")));
+        assert_ne!(unit_key(&doc("IndividualResults", "U18", "0")), unit_key(&doc("IndividualResults", "U18", "1")));
+        assert_eq!(unit_key(&doc("TeamResults", "Regulars", "0")), None);
+        assert_eq!(unit_key("<OdfBody DocumentType=\"DT_START_LIST\"><ExtendedHeader EventCode=\"ARW\" /></OdfBody>"), None);
     }
 }

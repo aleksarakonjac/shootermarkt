@@ -8,7 +8,8 @@ import { ProfileCell } from "../strelci/nepovezani/unlinked-client";
 export type RelayUnitView = {
   unitCode: string;
   discipline: string | null;
-  category: string;
+  category: string | null; // null = grupa koju relay ne prepoznaje → ne upisuje se
+  group: string | null;
   phase: string | null;
   eventName: string | null;
   status: string;
@@ -35,7 +36,7 @@ export type RelayIssueRow = {
 };
 
 const PHASE: Record<string, string> = { qual: "Kvalifikacije", final: "Finale" };
-const CATEGORY: Record<string, string> = { senior: "Seniori", junior: "Juniori" };
+const CATEGORY: Record<string, string> = { senior: "Seniori", junior: "Juniori", mladji_junior: "Mlađi juniori", kadet: "Kadeti" };
 const btn = "rounded-md border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] disabled:opacity-40";
 const card = "rounded-lg border border-[var(--border)] bg-[var(--bg)]";
 const h2 = "mb-3 text-xs font-bold uppercase tracking-wider text-[var(--muted)]";
@@ -196,14 +197,15 @@ function IssueRow({ issue: i, clubs, onResolve, onMerge }: {
 }
 
 function UnitTable({ unit: u }: { unit: RelayUnitView }) {
-  const live = u.status === "LIVE" || u.status === "INTERMEDIATE";
+  const live = u.status === "LIVE";
   return (
     <details open={live} className={card}>
       <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
-        <span className="font-semibold text-[var(--ink)]">{u.discipline ?? "?"} · {CATEGORY[u.category] ?? u.category} · {PHASE[u.phase ?? ""] ?? u.phase ?? "?"}</span>
+        <span className="font-semibold text-[var(--ink)]">{u.discipline ?? "?"} · {u.category ? CATEGORY[u.category] ?? u.category : "?"}{u.group ? ` (${u.group})` : ""} · {PHASE[u.phase ?? ""] ?? u.phase ?? "?"}</span>
         <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: "var(--surface-2)", color: live ? "var(--brand-primary)" : "var(--muted)" }}>{u.status}</span>
         <span className="text-xs text-[var(--subtle)]">{u.rows.length} strelaca · v{u.version} · {since(u.ago)}</span>
         {!u.discipline && <span className="text-xs text-[var(--danger)]">disciplina nije prepoznata: {u.eventName ?? u.unitCode}</span>}
+        {u.discipline && !u.category && <span className="text-xs text-[var(--danger)]">grupa „{u.group}“ nije prepoznata — rezultati se ne upisuju</span>}
       </summary>
       <div className="overflow-x-auto border-t border-[var(--border)]">
         <table className="w-full text-sm">

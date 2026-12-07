@@ -3,7 +3,7 @@ const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 
 const PHASE = { qual: 'Kvalifikacije', final: 'Finale' };
-const CATEGORY = { senior: 'Seniori', junior: 'Juniori' };
+const CATEGORY = { senior: 'Seniori', junior: 'Juniori', mladji_junior: 'Mlađi juniori', kadet: 'Kadeti' };
 let competitions = [];
 let settingsLoaded = false;
 let currentId = null;

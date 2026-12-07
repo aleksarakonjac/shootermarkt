@@ -98,6 +98,7 @@ export async function POST(req: NextRequest) {
         discipline: sql<string | null>`${relaySnapshots.payload}->>'discipline'`,
         phase: sql<string | null>`${relaySnapshots.payload}->>'phase'`,
         eventName: sql<string | null>`${relaySnapshots.payload}->>'eventName'`,
+        group: sql<string | null>`${relaySnapshots.payload}->>'group'`,
         status: relaySnapshots.status,
         shooters: sql<number>`jsonb_array_length(${relaySnapshots.payload}->'rows')`,
       })
@@ -115,7 +116,7 @@ export async function POST(req: NextRequest) {
     ok: true,
     received: units.size,
     upserted,
-    units: summary.map((u) => ({ ...u, category: relayCategory(u.eventName) })),
+    units: summary.map((u) => ({ ...u, category: relayCategory(u.group, u.eventName) ?? `? ${u.group}` })),
     issues,
   });
 }

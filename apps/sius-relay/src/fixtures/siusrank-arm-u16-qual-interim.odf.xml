@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<OdfBody xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" noNamespaceSchemaLocation="odf.xsd" DocumentCode="SHM???999" DocumentType="DT_RT_CUMULATIVE_RESULT" FeedFlag="P" Date="20261128" Time="163053067" LogicalDate="20261128" Venue="" DocumentSubtype="" Version="1" ResultStatus="INTERIM" Serial="1">
+  <Competition Code="">
+    <ExtendedHeader EventCode="ARM" ShortName="ARM" EventUnitName="10m AIR RIFLE MEN" ActivePhase="Qualification" CurrentShooterGroup="U16" Gender="M" ProductType="IndividualResults" ProgressStatusPhase="RelayBreak" ActivePhaseDisplayName="Qualification" />
+    <UnitInfos>
+      <UnitDateTime StartDate="2026-11-28T15:15:00+01:00" />
+      <UnitInfo Type="UI_SH" Code="SH_RELAY" Value="0" />
+    </UnitInfos>
+    <CumulativeResult Rank="1" ResultType="POINTS" Result="620.5" SortOrder="1" Remark="2007">
+      <Competitor Code="" Bib="1901" Type="A" Organisation="SRB" NameDisplay="TESTOVIC Ana">
+        <Composition>
+          <Athlete Bib="1901" Code="" Order="1" Prefix="" FamilyName="TESTOVIC" GivenName="Ana">
+            <ExtendedDataItems CompetitionBibNumber="1901" ShootOffRemark="" BirthDay="01-Jan-01" BirthDayValue="0001-01-01 00:00:00" Organisation="SRB" OrganisationLong="Testland" Gender="" Rpo="False" StartOrder="0" />
+            <ExtendedResults>
+              <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="10.342" />
+              <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="42" />
+              <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="620.5" />
+              <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="620.5">
+                <Extensions>
+                  <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="60" />
+                  <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="99.7" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="104.5" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="103.7" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="4" Code="SH_SECTOR" Value="103.1" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="5" Code="SH_SECTOR" Value="104.9" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="6" Code="SH_SECTOR" Value="104.6" NumberOfPoints="0" />
+                </Extensions>
+              </ExtendedResult>
+              <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="9.6">
+                <Extensions>
+                  <Extension Type="SH_SHOT" Code="SH_TIMESTAMP" Value="2026-11-28T16:14:52.3000000" />
+                  <Extension Type="SH_SHOT" Code="SH_TARGETCODE" Value="61" />
+                  <Extension Type="SH_SHOT" Code="SH_SHOT_X" Value="339.518" />
+                  <Extension Type="SH_SHOT" Code="SH_SHOT_Y" Value="9.838000000000001" />
+                </Extensions>
+              </ExtendedResult>
+              <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="10.1">
+                <Extensions>
+                  <Extension Type="SH_SHOT" Code="SH_TIMESTAMP" Value="2026-11-28T16:15:19.4800000" />
+                  <Extension Type="SH_SHOT" Code="SH_TARGETCODE" Value="61" />
+                  <Extension Type="SH_SHOT" Code="SH_SHOT_X" Value="-137.75199999999998" />
+                  <Extension Type="SH_SHOT" Code="SH_SHOT_Y" Value="167.274" />
+                </Extensions>
+              </ExtendedResult>
+              <ExtendedResult Type="CER_SH" Code="SH_ORDER" Value="34" />
+              <ExtendedResult Type="CER_SH" Code="SH_RELAY" Value="1" />
+              <ExtendedResult Type="CER_SH" Code="SH_FP" Value="34" />
+            </ExtendedResults>
+          </Athlete>
+        </Composition>
+      </Competitor>
+    </CumulativeResult>
+    <CumulativeResult Rank="2" ResultType="POINTS" Result="619.3" SortOrder="2" Remark="2006">
+      <Competitor Code="" Bib="1902" Type="A" Organisation="BUL" NameDisplay="PROBIC Mila">
+        <Composition>
+          <Athlete Bib="1902" Code="" Order="1" Prefix="" FamilyName="PROBIC" GivenName="Mila">
+            <ExtendedDataItems CompetitionBibNumber="1902" ShootOffRemark="" BirthDay="01-Jan-01" BirthDayValue="0001-01-01 00:00:00" Organisation="BUL" OrganisationLong="Testland" Gender="" Rpo="False" StartOrder="0" />
+            <ExtendedResults>
+              <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="10.322" />
+              <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="46" />
+              <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="619.3" />
+              <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="619.3">
+                <Extensions>
+                  <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="60" />
+                  <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="104.5" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="104.0" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="103.0" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="4" Code="SH_SECTOR" Value="102.5" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="5" Code="SH_SECTOR" Value="103.3" NumberOfPoints="0" />
+                  <Extension Type="CER_SH" Pos="6" Code="SH_SECTOR" Value="102.0" NumberOfPoints="0" />
+                </Extensions>
+              </ExtendedResult>
+              <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="10.7">
+                <Extensions>
+                  <Extension Type="SH_SHOT" Code="SH_TIMESTAMP" Value="2026-11-28T16:14:37.5400000" />
+                  <Extension Type="SH_SHOT" Code="SH_TARGETCODE" Value="61" />
+                  <Extension Type="SH_SHOT" Code="SH_SHOT_X" Value="51.658" />
+                  <Extension Type="SH_SHOT" Code="SH_SHOT_Y" Value="-17.218999999999998" />
+                </Extensions>
+              </ExtendedResult>
+              <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="10.4">
+                <Extensions>
+                  <Extension Type="SH_SHOT" Code="SH_TIMESTAMP" Value="2026-11-28T16:15:06.7800000" />
+                  <Extension Type="SH_SHOT" Code="SH_TARGETCODE" Value="61" />
+                  <Extension Type="SH_SHOT" Code="SH_SHOT_X" Value="135.297" />
+                  <Extension Type="SH_SHOT" Code="SH_SHOT_Y" Value="41.817" />
+                </Extensions>
+              </ExtendedResult>
+              <ExtendedResult Type="CER_SH" Code="SH_ORDER" Value="39" />
+              <ExtendedResult Type="CER_SH" Code="SH_RELAY" Value="1" />
+              <ExtendedResult Type="CER_SH" Code="SH_FP" Value="39" />
+            </ExtendedResults>
+          </Athlete>
+        </Composition>
+      </Competitor>
+    </CumulativeResult>
+  </Competition>
+</OdfBody>

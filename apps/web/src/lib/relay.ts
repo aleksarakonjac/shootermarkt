@@ -1,16 +1,25 @@
 import { timingSafeEqual } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import type { SiusLiveData, SiusLiveResult } from "@shootermarkt/adapters/sius/public-adapter";
+import type { AgeCategory } from "@shootermarkt/db/schema";
 import type { LiveRow, LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { siusEventCodes } from "@/lib/sius-event-code";
 
 // ODF snapshot sa sius-relay agenta → isti oblik koji live-fetch cron dobija od results.sius.com,
 // pa relay koristi isto uparivanje strelaca, upsert, formu i revalidaciju.
 
-// ponytail: kategorija iz naziva eventa (SiusRank ga piše na engleskom: "10m Air Rifle Junior Men");
-// proveriti na pravom dump-u, domaći operater može da preimenuje evente.
-export function relayCategory(eventName: string | null): "senior" | "junior" {
-  return /\bJUNIOR|\bJR\b/i.test(eventName ?? "") ? "junior" : "senior";
+/**
+ * Kategorija iz SiusRank grupe strelaca (CurrentShooterGroup: U16 / U18 / U21 / Regulars).
+ * Grupe imenuje operater: nepoznata grupa vraća null — jedinica se preskače i vidi u adminu,
+ * da se juniori ne bi upisali kao seniori.
+ */
+export function relayCategory(group: string | null, eventName: string | null = null): AgeCategory | null {
+  const g = (group ?? "").trim().toUpperCase();
+  if (/^U\s*-?\s*16$|KADET|CADET/.test(g)) return "kadet";
+  if (/^U\s*-?\s*18$|MLA(D|Đ)I/.test(g)) return "mladji_junior";
+  if (/^U\s*-?\s*21$|JUNIOR/.test(g)) return "junior";
+  if (g === "" || /^(REGULARS?|SENIORS?|SENIORI|OPEN)$/.test(g)) return /\bJUNIOR|\bJR\b/i.test(eventName ?? "") ? "junior" : "senior";
+  return null;
 }
 
 function toSiusResult(r: LiveRow): SiusLiveResult {
@@ -40,8 +49,10 @@ function toSiusResult(r: LiveRow): SiusLiveResult {
 export function relayToSiusData(units: LiveUnit[]): Map<string, SiusLiveData> {
   const out = new Map<string, SiusLiveData>();
   for (const u of units) {
-    if (!u.discipline || !u.phase || u.status === "START_LIST") continue;
-    const eventCode = siusEventCodes(u.discipline, relayCategory(u.eventName))[0];
+    const category = relayCategory(u.group, u.eventName);
+    if (!u.discipline || !u.phase || !category || u.status === "START_LIST") continue;
+    const eventCode = siusEventCodes(u.discipline, category)[0];
+    if (!eventCode) continue;
     const data = out.get(eventCode) ?? { qual: [], elim: [], final: [] };
     const rows = u.rows.filter((r) => r.total != null || r.irm).map(toSiusResult);
     if (u.phase === "qual") data.qual = rows;
@@ -71,7 +82,7 @@ export async function readRelayJson(req: Request, maxBytes: number): Promise<unk
 }
 
 export type RelaySlot = {
-  competitionId: number; disciplineId: number; stage: string; category: "senior" | "junior";
+  competitionId: number; disciplineId: number; stage: string; category: AgeCategory;
   issfId: null; siusId: null; disciplineCode: string; startTime: Date; endTime: Date | null;
 };
 
@@ -87,8 +98,8 @@ export function relaySlots(
   const slots = new Map<string, RelaySlot>();
   for (const { payload: u, receivedAt } of snapshots) {
     const disciplineId = u.discipline ? disciplineIds.get(u.discipline) : undefined;
-    if (!disciplineId || !u.phase || u.status === "START_LIST") continue;
-    const category = relayCategory(u.eventName);
+    const category = relayCategory(u.group, u.eventName);
+    if (!disciplineId || !u.phase || !category || u.status === "START_LIST") continue;
     const done = u.status === "OFFICIAL" || u.status === "UNOFFICIAL";
     slots.set(`${u.discipline}|${category}|${u.phase}`, {
       competitionId, disciplineId, stage: u.phase, category, issfId: null, siusId: null,

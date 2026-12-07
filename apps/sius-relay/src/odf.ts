@@ -1,6 +1,7 @@
-// ODF (Olympic Data Feed) parsing for the SiusRank ODF server (TCP 4100).
-// Spec: IOC "ODF Shooting Data Dictionary" SOG-2024-SHO-3.3, message DT_RESULT.
-// Zero dependencies on purpose: this runs on the SIUS operator's laptop.
+// ODF (Olympic Data Feed) parsing for SiusRank output, server-side (the relay agent forwards raw XML).
+// Format verified against real SiusRank exports (Walther Youth Cup 2026): DT_RT_CUMULATIVE_RESULT with an
+// ExtendedHeader (EventCode, ActivePhase, CurrentShooterGroup) and one CumulativeResult per shooter.
+// Not the IOC DT_RESULT layout: DocumentCode is a constant placeholder ("SHW???999") and Version stays 1.
 
 export type XmlNode = { name: string; attrs: Record<string, string>; children: XmlNode[] };
 
@@ -71,28 +72,29 @@ export type LiveRow = {
   bib: string | null;
   firstName: string | null;
   lastName: string;
-  organisation: string | null; // NOC at international matches; at domestic ones possibly a club
-  birthYear: number | null; // Athlete Description BirthDate
-  gender: 'M' | 'F' | null;
+  organisation: string | null; // NOC (Competitor Organisation)
+  birthYear: number | null; // SiusRank puts the birth year in CumulativeResult Remark; BirthDay is a 0001-01-01 placeholder
+  gender: 'M' | 'F' | null; // empty in SiusRank exports
   firingPoint: string | null;
   total: number | null;
-  inners: number | null; // XS_NUM, AP only
-  series: number[];
-  seriesNum: number | null; // series currently being shot (LIVE only)
-  shotNum: number | null; // shots fired so far (LIVE only)
+  inners: number | null; // SH_INNER_TENS
+  series: number[]; // qual: SH_SECTOR, final: SH_FINAL_SERIE
+  seriesNum: number | null;
+  shotNum: number | null; // SH_SHOTCOUNT
   qualMark: string | null; // "Q" = qualified for the final
   irm: string | null; // DNS / DNF / DSQ
-  eliminated: boolean;
+  eliminated: boolean; // final: SH_ELIMINATED=Y or IRM="RuledOut"
 };
 
 export type LiveUnit = {
   competitionCode: string;
-  unitCode: string; // RSC DocumentCode
-  version: number;
-  status: string; // START_LIST | LIVE | INTERMEDIATE | UNCONFIRMED | UNOFFICIAL | OFFICIAL | PROVISIONAL
+  unitCode: string; // EventCode|phase|shooter group, e.g. "ARW|qual|U18"
+  version: number; // seconds since 2024-01-01 of the document's Date+Time (SiusRank keeps Version="1")
+  status: string; // LIVE | UNOFFICIAL | OFFICIAL
   discipline: string | null; // ARM | ARW | APM | APW
   phase: 'qual' | 'final' | null;
-  eventName: string | null;
+  eventName: string | null; // EventUnitName, e.g. "10m AIR RIFLE WOMEN"
+  group: string | null; // CurrentShooterGroup: U16 / U18 / U21 / Regulars (operator-defined)
   generatedAt: string | null;
   rows: LiveRow[];
 };
@@ -105,57 +107,57 @@ const num = (v: string | undefined) => {
   return Number.isFinite(n) ? n : null;
 };
 
-// ponytail: RSC layout guessed from the spec (SHO + gender letter at index 3); confirm against a real SiusRank dump.
-export function disciplineOf(eventName?: string, gender?: string, rsc?: string): string | null {
-  const s = `${eventName ?? ''} ${rsc ?? ''}`.toUpperCase().replace(/\s+/g, ' ');
-  const kind = /AIR RIFLE|10MAR|AR10/.test(s) ? 'AR' : /AIR PISTOL|10MAP|AP10/.test(s) ? 'AP' : null;
+export function disciplineOf(eventName?: string, gender?: string): string | null {
+  const s = (eventName ?? '').toUpperCase().replace(/\s+/g, ' ');
+  if (/MIXED|TEAM/.test(s)) return null;
+  const kind = /AIR RIFLE/.test(s) ? 'AR' : /AIR PISTOL/.test(s) ? 'AP' : null;
   // Event name first ("…Women" / "…Men"): a wrong Gender attribute must not move women into a men's event.
   const named = /\bWOMEN\b/.test(s) ? 'W' : /\bMEN\b/.test(s) ? 'M' : null;
-  const g = (gender ?? rsc?.[3] ?? '').toUpperCase();
+  const g = (gender ?? '').toUpperCase();
   const sex = named ?? (g === 'M' ? 'M' : g === 'W' || g === 'F' ? 'W' : null);
   return kind && sex ? kind + sex : null;
 }
 
-function phaseOf(subEvent?: string, rsc?: string): LiveUnit['phase'] {
-  const s = `${subEvent ?? ''} ${rsc ?? ''}`.toUpperCase();
-  if (/QUAL/.test(s)) return 'qual';
-  if (/FNL|FINAL/.test(s)) return 'final';
-  return null;
-}
+const phaseOf = (active?: string): LiveUnit['phase'] =>
+  /^QUAL/i.test(active ?? '') ? 'qual' : /^FINAL/i.test(active ?? '') ? 'final' : null;
 
-function parseRow(r: XmlNode): LiveRow {
-  const ers = kid(r, 'ExtendedResults')?.children ?? [];
-  const er = (code: string) => ers.find((x) => x.attrs.Code === code);
-  const series = ers
-    .filter((x) => x.attrs.Code === 'STAGE')
-    .flatMap((st) => st.children.filter((x) => x.attrs.Code === 'SERIES'))
-    .sort((a, b) => Number(a.attrs.Pos) - Number(b.attrs.Pos))
-    .map((x) => num(x.attrs.Value))
-    .filter((v): v is number => v != null);
+const IRM = new Set(['DNS', 'DNF', 'DSQ']);
 
+function parseRow(r: XmlNode, phase: LiveUnit['phase']): LiveRow {
   const competitor = kid(r, 'Competitor');
   const athlete = kid(kid(competitor, 'Composition'), 'Athlete');
-  const desc = kid(athlete, 'Description');
-  const eue = (code: string) => kids(athlete, 'EventUnitEntry').find((x) => x.attrs.Code === code)?.attrs.Value;
+  const data = kid(athlete, 'ExtendedDataItems')?.attrs;
+  const ers = kid(athlete, 'ExtendedResults')?.children ?? [];
+  const er = (code: string) => ers.find((x) => x.attrs.Code === code);
+  const byPos = (xs: XmlNode[]) =>
+    xs.sort((a, b) => Number(a.attrs.Pos) - Number(b.attrs.Pos)).map((x) => num(x.attrs.Value)).filter((v): v is number => v != null);
+  const position = er('SH_POSITION');
+  const finalSeries = byPos(ers.filter((x) => x.attrs.Code === 'SH_FINAL_SERIE'));
+  const series = phase === 'final' && finalSeries.length ? finalSeries : byPos(kids(kid(position, 'Extensions'), 'Extension').filter((x) => x.attrs.Code === 'SH_SECTOR'));
+  const shotCount = kids(kid(position, 'Extensions'), 'Extension').find((x) => x.attrs.Code === 'SH_SHOTCOUNT')?.attrs.Value;
+  const remark = num(r.attrs.Remark);
+  const born = num(data?.BirthDayValue?.slice(0, 4));
+  const irm = r.attrs.IRM ?? '';
+  const g = (data?.Gender ?? '').toUpperCase();
 
   return {
     rank: num(r.attrs.Rank),
     sortOrder: num(r.attrs.SortOrder) ?? 0,
-    bib: athlete?.attrs.Bib ?? eue('BIB') ?? null,
-    firstName: desc?.attrs.GivenName ?? null,
-    lastName: desc?.attrs.FamilyName ?? competitor?.attrs.Code ?? '',
-    organisation: desc?.attrs.Organisation ?? competitor?.attrs.Organisation ?? null,
-    birthYear: num(desc?.attrs.BirthDate?.slice(0, 4)),
-    gender: desc?.attrs.Gender === 'M' || desc?.attrs.Gender === 'F' ? desc.attrs.Gender : null,
-    firingPoint: eue('START_POS') ?? null,
+    bib: competitor?.attrs.Bib || athlete?.attrs.Bib || null,
+    firstName: athlete?.attrs.GivenName || null,
+    lastName: athlete?.attrs.FamilyName || competitor?.attrs.NameDisplay || '',
+    organisation: competitor?.attrs.Organisation || data?.Organisation || null,
+    birthYear: remark && remark > 1900 && remark < 2100 ? remark : born && born > 1900 ? born : null,
+    gender: g === 'M' ? 'M' : g === 'W' || g === 'F' ? 'F' : null,
+    firingPoint: er('SH_FP')?.attrs.Value ?? null,
     total: num(r.attrs.Result),
-    inners: num(er('XS_NUM')?.attrs.Value),
+    inners: num(er('SH_INNER_TENS')?.attrs.Value),
     series,
-    seriesNum: num(er('SERIE_NUM')?.attrs.Value),
-    shotNum: num(er('SHOT_NUM')?.attrs.Value),
-    qualMark: r.attrs.QualificationMark ?? null,
-    irm: r.attrs.IRM ?? null,
-    eliminated: er('ELIMINATED')?.attrs.Value === 'Y',
+    seriesNum: null,
+    shotNum: num(shotCount ?? er('SH_SHOT_NUM')?.attrs.Value),
+    qualMark: r.attrs.QualificationMark || null,
+    irm: IRM.has(irm) ? irm : null,
+    eliminated: irm === 'RuledOut' || er('SH_ELIMINATED')?.attrs.Value === 'Y',
   };
 }
 
@@ -164,24 +166,48 @@ export function odfHeader(xml: string): Record<string, string> | null {
   return kid(parseXml(xml), 'OdfBody')?.attrs ?? null;
 }
 
-/** Parse one DT_RESULT message; returns null for any other message type. */
+const EPOCH_2024 = Date.UTC(2024, 0, 1);
+// ponytail: second resolution keeps version in int4 until ~2092; two versions of one unit in the same second
+// look unchanged to ingest until the next shot changes it again.
+function versionOf(date?: string, time?: string, fallback?: string): number {
+  const d = date?.match(/^(\d{4})(\d{2})(\d{2})$/);
+  const t = time?.match(/^(\d{2})(\d{2})(\d{2})/);
+  if (!d || !t) return num(fallback) ?? 0;
+  return Math.floor((Date.UTC(+d[1], +d[2] - 1, +d[3], +t[1], +t[2], +t[3]) - EPOCH_2024) / 1000);
+}
+
+/**
+ * Parse one SiusRank individual ranking (DT_RT_CUMULATIVE_RESULT, ProductType IndividualResults).
+ * Returns null for start lists, team rankings, empty rankings and single-relay views (a subset of the overall
+ * ranking of the same event/phase/group, which SiusRank publishes alongside).
+ */
 export function parseResult(xml: string): LiveUnit | null {
   const body = kid(parseXml(xml), 'OdfBody');
-  if (!body || body.attrs.DocumentType !== 'DT_RESULT') return null;
-  const h = body.attrs;
+  if (!body || body.attrs.DocumentType !== 'DT_RT_CUMULATIVE_RESULT') return null;
   const comp = kid(body, 'Competition');
-  const sport = kid(kid(comp, 'ExtendedInfos'), 'SportDescription')?.attrs;
+  const eh = kid(comp, 'ExtendedHeader')?.attrs ?? {};
+  if (eh.ProductType !== 'IndividualResults') return null;
+  // Per-relay views carry RelayIndex in the header (SH_RELAY may be missing); the overall ranking has neither.
+  const relay = kids(kid(comp, 'UnitInfos'), 'UnitInfo').find((x) => x.attrs.Code === 'SH_RELAY')?.attrs.Value ?? '0';
+  if (relay !== '0' || eh.RelayIndex != null) return null;
+  const results = kids(comp, 'CumulativeResult');
+  if (results.length === 0) return null; // e.g. "Regulars" when every shooter sits in an age group
+  const h = body.attrs;
+  const phase = phaseOf(eh.ActivePhase);
+  const status =
+    h.ResultStatus === 'INTERIM' ? (eh.ProgressStatusPhase === 'Finished' ? 'UNOFFICIAL' : 'LIVE') : (h.ResultStatus || 'LIVE');
   return {
-    competitionCode: h.CompetitionCode ?? '',
-    unitCode: h.DocumentCode ?? '',
-    version: num(h.Version) ?? 0,
-    status: h.ResultStatus ?? 'LIVE',
-    discipline: disciplineOf(sport?.EventName, sport?.Gender, h.DocumentCode),
-    phase: phaseOf(sport?.SubEventName, h.DocumentCode),
-    eventName: sport?.EventName ?? null,
+    competitionCode: '',
+    unitCode: `${eh.EventCode ?? ''}|${phase ?? eh.ActivePhase ?? ''}|${eh.CurrentShooterGroup ?? ''}`,
+    version: versionOf(h.Date, h.Time, h.Version),
+    status,
+    discipline: disciplineOf(eh.EventUnitName, eh.Gender),
+    phase,
+    eventName: eh.EventUnitName ?? null,
+    group: eh.CurrentShooterGroup || null,
     generatedAt: h.Date && h.Time ? `${h.Date}T${h.Time}` : null,
-    rows: kids(comp, 'Result')
-      .map(parseRow)
+    rows: results
+      .map((r) => parseRow(r, phase))
       .sort((a, b) => a.sortOrder - b.sortOrder),
   };
 }
