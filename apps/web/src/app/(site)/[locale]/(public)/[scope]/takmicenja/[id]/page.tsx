@@ -35,6 +35,7 @@ import type { Scope } from "@/lib/scope";
 import { RelatedNewsSection } from "@/components/RelatedNewsSection";
 import { ScheduleSection, type ScheduleExtra, type ScheduleSlot } from "./ScheduleSection";
 import { CompetitionAwardsSection } from "./CompetitionAwardsSection";
+import { CompetitionHonors } from "../../../components/CompetitionHonors";
 import { getPublicCompetitionAwardWinners } from "@/lib/competition-award-data";
 import { WALTHER_YOUTH_CUP_AWARD_SCHEME } from "@/lib/competition-awards";
 import { foldName, foldNameSql, matchShooter } from "@shootermarkt/db/name-match";
@@ -535,6 +536,8 @@ export default async function CompetitionPage({ params }: Props) {
           </div>
         </div>
       </div>
+
+      <CompetitionHonors honors={comp.honors} locale={locale} logoUrl={comp.logoUrl} year={comp.date.slice(0, 4)} title={comp.honorsTitle} titleEn={comp.honorsTitleEn} className="mb-8" />
 
       {awardWinners && (
         <CompetitionAwardsSection

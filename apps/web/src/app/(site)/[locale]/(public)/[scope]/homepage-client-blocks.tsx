@@ -10,6 +10,7 @@ import { Ticker } from "../ticker";
 import { useTickerData } from "../components/live-ticker-data";
 import { UpcomingEvents } from "../components/UpcomingEvents";
 import { ScopedLink } from "../components/ScopedLink";
+import { CompetitionHonors } from "../components/CompetitionHonors";
 import { OlympicRings } from "@/components/result-display/OlympicQuotaBadge";
 import { TopFormaClient } from "./top-forma-client";
 import { useHomepageDataStatus } from "./homepage-data-status";
@@ -519,6 +520,7 @@ export function HomepageMainClient({ initialData }: { initialData?: HomepageMain
                 <CompetitionPlace location={lead.location} countryCode2={lead.countryCode2} nocCode={lead.nocCode} display />
               </div>
             </ScopedLink>
+            <CompetitionHonors honors={lead.honors} locale={locale} logoUrl={lead.logoUrl} title={lead.honorsTitle} titleEn={lead.honorsTitleEn} compact className="mt-3" />
             {renderDiscResults(lead.discResults, lead.level, lead.id)}
             <ScopedLink href={`/takmicenja/${lead.id}`} className="mt-4 min-h-11 items-center border-t border-[var(--border)] text-sm font-semibold text-[var(--rank-accent)] hover:underline flex no-underline">
               {t("viewResults")} →

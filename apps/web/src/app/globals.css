@@ -503,3 +503,17 @@ input.no-focus-ring:focus-visible {
 .target__group { fill: none; stroke: var(--target-group); }
 .target__shot-num { fill: var(--target-black); font-family: var(--font-mono), ui-monospace, monospace; font-weight: 700; pointer-events: none; }
 .target__shot-num--latest { fill: #ffffff; }
+
+/* Ploča priznanja (CompetitionHonors): jedan spori prelaz svetla dijagonalno pri učitavanju. */
+.honors-sheen {
+  background: linear-gradient(115deg, transparent 35%, rgb(255 230 170 / 0.16) 48%, transparent 60%);
+  background-size: 250% 100%;
+  background-position: 120% 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .honors-sheen { animation: honors-sheen 2.4s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both; }
+}
+@keyframes honors-sheen {
+  from { background-position: 120% 0; }
+  to { background-position: -30% 0; }
+}

@@ -458,6 +458,8 @@ export const leagueSeasons = pgTable(
 
 // ── Competitions ──────────────────────────────────────────────────────────────
 
+export type CompetitionHonor = { titleSr: string; titleEn: string; name: string; shooterId: number | null; noc: string | null; event?: string | null; gender?: "M" | "F" | null };
+
 export const competitions = pgTable(
   "competitions",
   {
@@ -480,6 +482,13 @@ export const competitions = pgTable(
     logoUrl: text("logo_url"),
     awardScheme: varchar("award_scheme", { length: 50 }),
     awardsDate: varchar("awards_date", { length: 10 }),
+    // Priznanja proglašena na takmičenju (npr. ISSF strelci godine na finalu SK). Uvek na stranici takmičenja;
+    // u In focus kartici na početnoj do uključno honors_homepage_until (YYYY-MM-DD).
+    honors: jsonb("honors").$type<CompetitionHonor[]>().notNull().default([]),
+    honorsHomepageUntil: varchar("honors_homepage_until", { length: 10 }),
+    // Naslov ploče priznanja (npr. "Athlete of the Year 2026"); NULL = "Priznanja {godina}".
+    honorsTitle: varchar("honors_title", { length: 120 }),
+    honorsTitleEn: varchar("honors_title_en", { length: 120 }),
     organizer: varchar("organizer", { length: 50 }), // 'ISSF' | 'ESC' | 'SSS' | 'DSB' ...
     // League linkage
     leagueSeasonId: integer("league_season_id").references(() => leagueSeasons.id),

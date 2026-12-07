@@ -1,0 +1,103 @@
+import { NOC_LIST } from "@shootermarkt/db/noc-list";
+import { honorLabel, type CompetitionHonor } from "@/lib/competition-honors";
+import { ScopedLink } from "./ScopedLink";
+
+const DISPLAY = "font-[family-name:var(--font-barlow-condensed)]";
+const MONO = "font-[family-name:var(--font-jetbrains-mono)]";
+// Zlato postoji samo u ovoj ploči — zato deluje posebno. Uvek tamna podloga (i u light i u dark temi).
+const GOLD = "#D9B45A";
+const PANEL = "oklch(0.15 0.01 250)";
+// Svetlo iz gornjeg levog ugla: topli izvor, zraci (conic) koji se lepezasto šire i hladan kontra-odsjaj dole desno.
+const LIGHT = [
+  "radial-gradient(70% 110% at 0% 0%, rgb(255 214 140 / 0.42), rgb(217 180 90 / 0.14) 38%, transparent 68%)",
+  "conic-gradient(from 95deg at 0% 0%, transparent 0deg, rgb(255 226 160 / 0.13) 8deg, transparent 16deg, rgb(255 226 160 / 0.09) 24deg, transparent 33deg, rgb(255 226 160 / 0.11) 44deg, transparent 56deg, rgb(255 226 160 / 0.06) 66deg, transparent 80deg)",
+  "radial-gradient(60% 80% at 100% 100%, oklch(0.35 0.06 250 / 0.45), transparent 70%)",
+  PANEL,
+].join(", ");
+
+type Props = {
+  honors: CompetitionHonor[];
+  locale: string;
+  logoUrl?: string | null;
+  year?: string;
+  /** Naslov iz admina (npr. "Athlete of the Year 2026"); bez njega "Priznanja {godina}". */
+  title?: string | null;
+  titleEn?: string | null;
+  /** Sažeta traka za In focus karticu na početnoj. */
+  compact?: boolean;
+  className?: string;
+};
+
+/** Priznanja proglašena na takmičenju (npr. ISSF strelci godine). Stranica takmičenja i In focus kartica na početnoj. */
+export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleEn, compact = false, className = "" }: Props) {
+  if (honors.length === 0) return null;
+  const custom = (locale === "en" ? titleEn || title : title) || null;
+  const heading = custom ?? (locale === "en" ? "Honours" : "Priznanja");
+  const headingYear = custom ? null : year;
+  const headingEl = (extra: string) => (
+    <h2 className={`${DISPLAY} text-2xl font-bold uppercase leading-none tracking-wide [text-wrap:balance] sm:text-3xl ${extra}`} style={{ textShadow: "0 1px 18px rgb(255 214 140 / 0.35)" }}>
+      {heading} {headingYear && <span className={`${MONO} text-lg font-medium`} style={{ color: GOLD }}>{headingYear}</span>}
+    </h2>
+  );
+  const cols = honors.length > 4 && !compact ? "sm:grid-cols-2 lg:grid-cols-3" : honors.length > 1 ? "sm:grid-cols-2" : "";
+
+  return (
+    <section
+      aria-label={headingYear ? `${heading} ${headingYear}` : heading}
+      className={`relative isolate overflow-hidden rounded-xl text-white ${className}`}
+      style={{ background: LIGHT, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${GOLD} 22%, transparent), 0 18px 40px -18px rgb(0 0 0 / 0.6)` }}
+    >
+      {/* Izvor svetla: zamućena topla mrlja u uglu, iznad podloge, ispod sadržaja. */}
+      <div aria-hidden="true" className="pointer-events-none absolute -left-16 -top-20 -z-10 h-56 w-72 rounded-full blur-3xl" style={{ background: "rgb(255 210 130 / 0.32)" }} />
+      {/* Jedan prelaz svetla preko ploče pri učitavanju (globals.css; bez njega kad je reduced motion). */}
+      <div aria-hidden="true" className="honors-sheen pointer-events-none absolute inset-0 -z-10" />
+      <div aria-hidden="true" className="h-[3px]" style={{ background: `linear-gradient(90deg, #F4DC9A, ${GOLD} 30%, color-mix(in srgb, ${GOLD} 25%, transparent))` }} />
+
+      <div className={compact ? "flex items-center gap-3 px-3 py-3 sm:gap-4" : "flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:gap-6 sm:p-7"}>
+        <div className="flex shrink-0 items-center gap-3">
+          {logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element -- logo iz Supabase Storage, ista praksa kao zaglavlje takmičenja (unoptimized)
+            <img
+              src={logoUrl}
+              alt=""
+              className={`${compact ? "h-11 w-11 p-1" : "h-16 w-16 p-1.5 sm:h-24 sm:w-24 sm:p-2"} shrink-0 rounded-lg bg-white object-contain`}
+              style={{ boxShadow: `0 0 0 1px color-mix(in srgb, ${GOLD} 70%, transparent), 0 6px 24px -6px rgb(255 200 110 / 0.45)` }}
+            />
+          )}
+          {!compact && headingEl("sm:hidden")}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          {!compact && headingEl("mb-5 hidden sm:block")}
+          <ul className={`grid ${compact ? "gap-x-5 gap-y-2" : "gap-x-8 gap-y-4"} ${cols}`}>
+            {honors.map((honor, index) => {
+              const alpha2 = honor.noc ? NOC_LIST.find((entry) => entry.noc === honor.noc)?.alpha2 : null;
+              const label = honorLabel(honor, locale);
+              const name = (
+                <span className={`${DISPLAY} block break-words font-extrabold uppercase leading-tight ${compact ? "text-lg" : "text-2xl sm:text-[1.7rem]"}`} style={{ letterSpacing: "-0.01em" }}>
+                  {honor.name}
+                </span>
+              );
+              return (
+                <li key={index} className="min-w-0">
+                  {label && <span className="block text-xs font-bold uppercase tracking-[0.08em]" style={{ color: GOLD }}>{label}</span>}
+                  <span className="flex min-w-0 items-center gap-2">
+                    {honor.shooterId != null
+                      ? <ScopedLink href={`/strelci/${honor.shooterId}`} className="min-w-0 text-white no-underline decoration-[1.5px] underline-offset-4 hover:underline" style={{ textDecorationColor: GOLD }}>{name}</ScopedLink>
+                      : <span className="min-w-0">{name}</span>}
+                    {honor.noc && (
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {alpha2 && <span aria-hidden="true" className={`fi fi-${alpha2.toLowerCase()}`} style={{ width: 16, height: 11, borderRadius: 2, display: "inline-block" }} />}
+                        <span className={`${MONO} text-xs text-white/75`}>{honor.noc}</span>
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
