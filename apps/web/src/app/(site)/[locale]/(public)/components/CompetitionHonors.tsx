@@ -78,8 +78,9 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
           <span className="honors-glint pointer-events-none absolute left-0 top-0 h-7 w-full" />
         </div>
 
-        <div className={compact ? "flex items-center gap-3 px-3 py-3 sm:gap-4" : "flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:gap-6 sm:p-7"}>
-          <div className="flex shrink-0 items-center gap-3">
+        {/* Pun prikaz: logo je uvek na vrhu, u redu sa naslovom; spisak ide ispod punom širinom. Kompaktno: logo levo od sadržaja. */}
+        <div className={compact ? "flex items-center gap-3 px-3 py-3 sm:gap-4" : "p-5 sm:p-7"}>
+          <div className={compact ? "flex shrink-0 items-center gap-3" : "mb-5 flex items-center gap-4 sm:gap-5"}>
             {logoUrl && (
               // eslint-disable-next-line @next/next/no-img-element -- logo iz Supabase Storage, ista praksa kao zaglavlje takmičenja (unoptimized)
               <img
@@ -93,11 +94,10 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
                   : { boxShadow: `0 0 0 1px color-mix(in srgb, ${GOLD} 70%, transparent), 0 6px 24px -6px rgb(255 200 110 / 0.45)` }}
               />
             )}
-            {!compact && headingEl("sm:hidden")}
+            {!compact && headingEl("min-w-0")}
           </div>
 
           <div className="min-w-0 flex-1">
-            {!compact && headingEl("mb-5 hidden sm:block")}
             {compact && honors.length === 0 && <p className={`${DISPLAY} mb-1.5 text-lg font-extrabold uppercase leading-tight`}>{heading}</p>}
             {status}
             {honors.length === 0 && !compact && (
