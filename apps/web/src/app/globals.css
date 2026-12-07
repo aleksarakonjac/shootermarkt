@@ -530,11 +530,11 @@ input.no-focus-ring:focus-visible {
   transform: translateX(-100%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .honors-glint { animation: honors-glint 6.5s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
+  .honors-glint { animation: honors-glint 10s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
 }
 @keyframes honors-glint {
   0% { transform: translateX(-100%); }
-  32%, 100% { transform: translateX(var(--glint)); }
+  65%, 100% { transform: translateX(var(--glint)); }
 }
 
 /* Zvezda odsjaja: na vrhuncu prelaza svetlo "pukne" u zrake kao zvezda kroz astigmatično oko —
@@ -580,13 +580,13 @@ input.no-focus-ring:focus-visible {
   box-shadow: 0 0 6px 2px rgb(255 226 160 / 0.7), 0 0 18px 6px rgb(255 200 110 / 0.25);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .honors-flare-track { animation: honors-glint 6.5s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
-  .honors-flare { animation: honors-flare 6.5s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
+  .honors-flare-track { animation: honors-glint 10s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
+  .honors-flare { animation: honors-flare 10s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
 }
 @keyframes honors-flare {
   0% { opacity: 0; transform: scale(0.25) rotate(-30deg); }
-  16% { opacity: 0.75; transform: scale(1) rotate(-20deg); }
-  32%, 100% { opacity: 0; transform: scale(0.25) rotate(-10deg); }
+  32.5% { opacity: 0.75; transform: scale(1) rotate(-20deg); }
+  65%, 100% { opacity: 0; transform: scale(0.25) rotate(-10deg); }
 }
 
 /* Priznanja pre proglašenja: zlatni placeholder za ime. */
