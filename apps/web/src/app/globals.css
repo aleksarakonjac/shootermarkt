@@ -530,11 +530,17 @@ input.no-focus-ring:focus-visible {
   transform: translateX(-100%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .honors-glint { animation: honors-glint 10s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
+  /* Tempo: brz ulazak, pa sporo i sve sporije duž cele linije do kraja (linear(); stariji browseri: cubic-bezier). */
+  .honors-glint, .honors-flare-track {
+    animation: honors-glint 10s cubic-bezier(0.15, 0.55, 0.5, 1) 1.4s infinite;
+    animation-timing-function: linear(0, 0.122 2%, 0.232 5%, 0.301 8%, 0.365 12%, 0.466 20%, 0.575 30%, 0.673 40%, 0.76 50%, 0.836 60%, 0.899 70%, 0.949 80%, 0.984 90%, 1);
+  }
 }
 @keyframes honors-glint {
-  0% { transform: translateX(-100%); }
-  65%, 100% { transform: translateX(var(--glint)); }
+  /* Kraj: centar odsjaja staje tačno na desnom rubu i tu se gasi (zajedno sa zvezdom). */
+  0% { transform: translateX(-100%); opacity: 1; }
+  45% { opacity: 1; }
+  65%, 100% { transform: translateX(calc(var(--glint) / 2)); opacity: 0; }
 }
 
 /* Zvezda odsjaja: na vrhuncu prelaza svetlo "pukne" u zrake kao zvezda kroz astigmatično oko —
@@ -580,12 +586,13 @@ input.no-focus-ring:focus-visible {
   box-shadow: 0 0 6px 2px rgb(255 226 160 / 0.7), 0 0 18px 6px rgb(255 200 110 / 0.25);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .honors-flare-track { animation: honors-glint 10s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
-  .honors-flare { animation: honors-flare 10s cubic-bezier(0.45, 0, 0.25, 1) 1.4s infinite; }
+  .honors-flare { animation: honors-flare 10s linear 1.4s infinite; }
 }
 @keyframes honors-flare {
+  /* Zvezda se upali pri ulasku, sija dok odsjaj sporo prelazi liniju i gasi se pred kraj. */
   0% { opacity: 0; transform: scale(0.25) rotate(-30deg); }
-  32.5% { opacity: 0.75; transform: scale(1) rotate(-20deg); }
+  5% { opacity: 0.75; transform: scale(1) rotate(-28deg); }
+  45% { opacity: 0.7; transform: scale(0.95) rotate(-16deg); }
   65%, 100% { opacity: 0; transform: scale(0.25) rotate(-10deg); }
 }
 
