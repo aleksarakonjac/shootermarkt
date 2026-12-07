@@ -351,8 +351,6 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
     savedScroll.current = window.scrollY;
     startRefresh(() => router.refresh());
   }, [router]);
-  // Ručno osvežavanje (dugme pored naslova).
-  const refreshNow = doRefresh;
 
   // Poll umesto Supabase Realtime: pretplata na `results` je svakom posetiocu slala svaki izmenjeni red
   // (sa JSONB serijama) — za 60 strelaca i 50 posetilaca to je glavni Supabase egress tokom meča.
@@ -369,6 +367,19 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
     return () => window.clearInterval(poll);
   }, [liveWindows, doRefresh]);
 
+  // Plutajuće dugme za osvežavanje prikazujemo dok takmičenje traje (ili uskoro počinje).
+  const liveSpans = useMemo(() => liveWindows.map((w) => {
+    const start = Date.parse(w.startTime);
+    return { from: start - 30 * 60_000, to: (w.endTime ? Date.parse(w.endTime) : start + 3 * 3600_000) + 30 * 60_000 };
+  }), [liveWindows]);
+  const [isLive, setIsLive] = useState(false);
+  useEffect(() => {
+    const check = () => { const now = Date.now(); setIsLive(liveSpans.some((w) => now >= w.from && now <= w.to)); };
+    check();
+    const id = window.setInterval(check, 30_000);
+    return () => window.clearInterval(id);
+  }, [liveSpans]);
+
   if (groups.length === 0 && mixedGroups.length === 0) {
     return (
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] py-20 text-center">
@@ -380,6 +391,7 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
   }
 
   return (
+    <>
     <AnimatePresence mode="wait" initial={false}>
       {selection === null ? (
         <motion.div key="overview" variants={fadeVariants} initial="hidden" animate="visible" exit="exit" onAnimationStart={(def) => {
@@ -421,8 +433,6 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
             finalSlots={finalSlots}
             qualSlots={qualSlots}
             noFinalGroups={noFinalGroups}
-            onRefresh={refreshNow}
-            refreshing={refreshing}
             onBack={() => {
               setSelection(null);
               setSelectionUrl(null, true);
@@ -436,6 +446,9 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
         </motion.div>
       )}
     </AnimatePresence>
+    {/* Van motion.div-a: transform predaka bi pokvario fixed položaj. */}
+    {selection !== null && isLive && <RefreshButton onRefresh={doRefresh} refreshing={refreshing} locale={locale} />}
+    </>
   );
 }
 
@@ -921,9 +934,10 @@ function RefreshButton({ onRefresh, refreshing, locale }: { onRefresh: () => voi
       disabled={refreshing}
       aria-label={label}
       title={label}
-      className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] transition-colors duration-150 hover:text-[var(--ink)] disabled:cursor-default"
+      className="fixed right-4 z-40 inline-flex size-12 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] shadow-lg transition-[color,transform] duration-150 hover:text-[var(--brand-primary)] active:scale-95 disabled:cursor-default"
+      style={{ bottom: "max(1rem, env(safe-area-inset-bottom))" }}
     >
-      <RefreshCw size={16} aria-hidden="true" className={refreshing ? "animate-spin" : undefined} />
+      <RefreshCw size={20} aria-hidden="true" className={refreshing ? "animate-spin" : undefined} />
     </button>
   );
 }
@@ -937,8 +951,6 @@ function CompetitionDetail({
   finalSlots,
   qualSlots,
   noFinalGroups,
-  onRefresh,
-  refreshing,
   onBack,
   onStageChange,
 }: {
@@ -950,8 +962,6 @@ function CompetitionDetail({
   finalSlots: NonNullable<Props["finalSlots"]>;
   qualSlots: NonNullable<Props["qualSlots"]>;
   noFinalGroups: string[];
-  onRefresh: () => void;
-  refreshing: boolean;
   onBack: () => void;
   onStageChange: (stage: string, elimRound?: number) => void;
 }) {
@@ -1006,7 +1016,6 @@ function CompetitionDetail({
             >
               {mixedGroup ? disciplineName(mixedGroup.code, locale) : ""}{selection.category !== "senior" && <> · <span className="text-[var(--brand-primary)]">{categoryLabel(selection.category, locale)}</span></>}{mixedGroup?.eventName && ` · ${localizeMatchName(mixedGroup.eventName, locale)}`}
             </h3>
-            <RefreshButton onRefresh={onRefresh} refreshing={refreshing} locale={locale} />
           </div>
         </div>
 
@@ -1222,7 +1231,6 @@ function CompetitionDetail({
               {categoryLabel(selection.category, locale)}
             </span>
           )}
-          <RefreshButton onRefresh={onRefresh} refreshing={refreshing} locale={locale} />
         </div>
       </div>
 
