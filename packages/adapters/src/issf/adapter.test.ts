@@ -173,3 +173,36 @@ describe("extractMvpEvents — RFPM", () => {
       .toMatchObject([{ disciplineCode: "RFPM", finalPhase: { title: "Final" } }]);
   });
 });
+
+describe("fetchQualResultsFromHtml — RFPM (dva reda po strelcu: Stage 1 i Stage 2)", () => {
+  const html = readFileSync(new URL("./fixtures/rfpm-qual.html", import.meta.url), "utf8");
+  const parse = async (page: string) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(page)));
+    return fetchQualResultsFromHtml(3289, "key", true);
+  };
+
+  it("joins both stages into six series and skips unranked rows", async () => {
+    const rows = await parse(html);
+    expect(rows).toHaveLength(4);
+    for (const r of rows) {
+      expect(r.series).toHaveLength(6);
+      expect(r.series.reduce((a, b) => a + b, 0)).toBe(r.total);
+    }
+    expect(rows[0]).toMatchObject({ rank: 1, qualified: true, remark: null });
+    expect(rows[0].inners).toBeGreaterThan(0);
+  });
+
+  it("keeps only the status mark, so a penalty note never overflows qual_remark", async () => {
+    const sidhu = (await parse(html)).find((r) => r.firstName === "Udhayveer");
+    expect(sidhu).toMatchObject({ rank: 31, total: 567, inners: 14, qualified: false, remark: "RPO", series: [97, 96, 89, 96, 96, 93] });
+  });
+
+  it("sums the series while stage 2 is not shot yet", async () => {
+    // Sintetički red: ista tabela pre druge faze (prazne ćelije u Stage 2).
+    const cell = (v: string) => `<td>${v}</td>`;
+    const row = (cells: string[]) => `<tr>${cells.join("")}</tr>`;
+    const page = row([cell("1"), cell("7"), cell('<a href="/athletes/X">DOE John</a>'), cell("SRB"), cell("Stage 1"), ...["99", "98", "97", "294", "", "", ""].map(cell)])
+      + row(["", "", "", "", "Stage 2", "", "", "", "", "", "", ""].map(cell));
+    expect(await parse(page)).toMatchObject([{ rank: 1, total: 294, inners: null, series: [99, 98, 97] }]);
+  });
+});

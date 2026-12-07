@@ -473,6 +473,8 @@ export async function fetchQualResultsFromHtml(
   if (!res.ok) throw new Error(`ISSF HTML fetch failed: ${res.status} ${url}`);
   const html = await res.text();
 
+  if (/>Stage 1<\/td>/.test(html)) return parseStagedQual(html);
+
   const results: ISSFQualResult[] = [];
 
   // Match each result row: rank td, bib, athlete link, NOC, then every text-only cell (series, total, remarks)
@@ -513,6 +515,37 @@ export async function fetchQualResultsFromHtml(
   }
 
   return results;
+}
+
+/**
+ * RFPM kvalifikacija: dva reda po strelcu (Stage 1, Stage 2), svaki sa serijama 8 s, 6 s, 4 s.
+ * Kolone: Rank, Bib, Name, NOC, Stage, 8, 6, 4, Sub Total, Total, Remarks, Q. Zbir i Q su u redu Stage 2.
+ */
+function parseStagedQual(html: string): ISSFQualResult[] {
+  const rows = html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) ?? [];
+  return rows.flatMap((row, i) => {
+    const athlete = row.match(/href="\/athletes\/([^"]+)">([^<]+)<\/a>/);
+    const first = extractCells(row);
+    if (!athlete || first[4] !== "Stage 1") return [];
+    const second = extractCells(rows[i + 1] ?? "");
+    const rank = parseInt(first[0]); // DNS/DSQ nemaju rang
+    const series = [...first.slice(5, 8), ...second.slice(5, 8)].filter(Boolean).map(Number);
+    if (isNaN(rank) || series.length === 0) return [];
+    const total = second[9]?.match(/^(\d+)\s*-\s*(\d+)x$/);
+    const marks = [...first.slice(10, 12), ...second.slice(10, 12)].join(" ");
+    return [{
+      rank,
+      issfId: athlete[1].trim(),
+      ...splitDisplayName(athlete[2].replace(/&nbsp;/gi, " ").replace(/\u00a0/g, " ").trim()),
+      nationCode: first[3],
+      series,
+      total: total ? Number(total[1]) : series.reduce((sum, v) => sum + v, 0),
+      inners: total ? Number(total[2]) : null,
+      qualified: /\bQ\b/.test(marks),
+      // Samo status: ISSF uz njega piše i kazne ("A 2, RPO"), a qual_remark je varchar(10).
+      remark: marks.match(/\b(DSQ|DNF|DNS|RPO)\b/)?.[0] ?? null,
+    }];
+  });
 }
 
 export interface ISSFThreePResult {
