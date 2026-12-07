@@ -465,10 +465,11 @@ export default async function CompetitionPage({ params }: Props) {
             <Image
               src={comp.logoUrl}
               alt={`${compName} logo`}
-              width={88}
-              height={88}
+              width={120}
+              height={120}
               unoptimized
-              className="h-[72px] w-[72px] shrink-0 rounded-lg border border-[var(--border)] bg-white object-contain p-1 sm:h-[88px] sm:w-[88px]"
+              priority
+              className="h-24 w-24 shrink-0 object-contain sm:h-[120px] sm:w-[120px]"
             />
           )}
           <div className="min-w-0 flex-1">
