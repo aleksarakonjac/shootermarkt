@@ -934,7 +934,7 @@ function RefreshButton({ onRefresh, refreshing, locale }: { onRefresh: () => voi
       disabled={refreshing}
       aria-label={label}
       title={label}
-      className="fixed right-4 z-40 inline-flex size-12 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] shadow-lg transition-[color,transform] duration-150 hover:text-[var(--brand-primary)] active:scale-95 disabled:cursor-default"
+      className={`fixed right-4 z-40 inline-flex size-12 items-center justify-center rounded-full border shadow-lg transition-[color,background-color,border-color,transform] duration-150 active:scale-95 disabled:cursor-default ${refreshing ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white" : "border-[var(--border)] bg-[var(--surface)] text-[var(--brand-primary)]"}`}
       style={{ bottom: "max(1rem, env(safe-area-inset-bottom))" }}
     >
       <RefreshCw size={20} aria-hidden="true" className={refreshing ? "animate-spin" : undefined} />
