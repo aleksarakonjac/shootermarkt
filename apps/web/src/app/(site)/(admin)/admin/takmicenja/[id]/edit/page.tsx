@@ -57,6 +57,7 @@ export default async function CompetitionEditPage({
         honorsTitle: comp.honorsTitle,
         honorsTitleEn: comp.honorsTitleEn,
         honorsHomepageScopes: comp.honorsHomepageScopes,
+        honorsLogoFramed: comp.honorsLogoFramed,
       }}
       countries={countryRows}
       awardOverview={awardOverview}

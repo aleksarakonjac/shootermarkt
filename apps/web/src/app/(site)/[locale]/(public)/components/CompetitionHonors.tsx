@@ -26,10 +26,12 @@ type Props = {
   /** Sažeta traka za In focus karticu na početnoj. */
   compact?: boolean;
   className?: string;
+  /** Logo bez bele pločice (providna pozadina), krupniji, sa zlatnim sjajem. Admin: honors_logo_framed = false. */
+  bareLogo?: boolean;
 };
 
 /** Priznanja proglašena na takmičenju (npr. ISSF strelci godine). Stranica takmičenja i In focus kartica na početnoj. */
-export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleEn, compact = false, className = "" }: Props) {
+export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleEn, compact = false, className = "", bareLogo = false }: Props) {
   const custom = (locale === "en" ? titleEn || title : title) || null;
   // Bez redova ploča postoji samo ako admin postavi naslov (najava pre proglašenja).
   if (honors.length === 0 && !custom) return null;
@@ -78,8 +80,12 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
             <img
               src={logoUrl}
               alt=""
-              className={`${compact ? "h-11 w-11 p-1" : "h-16 w-16 p-1.5 sm:h-24 sm:w-24 sm:p-2"} shrink-0 rounded-lg bg-white object-contain`}
-              style={{ boxShadow: `0 0 0 1px color-mix(in srgb, ${GOLD} 70%, transparent), 0 6px 24px -6px rgb(255 200 110 / 0.45)` }}
+              className={bareLogo
+                ? `${compact ? "h-12 w-12" : "h-20 w-20 sm:h-28 sm:w-28"} shrink-0 object-contain`
+                : `${compact ? "h-11 w-11 p-1" : "h-16 w-16 p-1.5 sm:h-24 sm:w-24 sm:p-2"} shrink-0 rounded-lg bg-white object-contain`}
+              style={bareLogo
+                ? { filter: "drop-shadow(0 0 14px rgb(255 210 130 / 0.35)) drop-shadow(0 4px 10px rgb(0 0 0 / 0.5))" }
+                : { boxShadow: `0 0 0 1px color-mix(in srgb, ${GOLD} 70%, transparent), 0 6px 24px -6px rgb(255 200 110 / 0.45)` }}
             />
           )}
           {!compact && headingEl("sm:hidden")}

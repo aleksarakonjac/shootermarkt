@@ -538,7 +538,7 @@ export default async function CompetitionPage({ params }: Props) {
         </div>
       </div>
 
-      <CompetitionHonors honors={comp.honors} locale={locale} logoUrl={comp.logoUrl} year={comp.date.slice(0, 4)} title={comp.honorsTitle} titleEn={comp.honorsTitleEn} className="mb-8" />
+      <CompetitionHonors honors={comp.honors} locale={locale} logoUrl={comp.logoUrl} year={comp.date.slice(0, 4)} title={comp.honorsTitle} titleEn={comp.honorsTitleEn} bareLogo={!comp.honorsLogoFramed} className="mb-8" />
 
       {awardWinners && (
         <CompetitionAwardsSection

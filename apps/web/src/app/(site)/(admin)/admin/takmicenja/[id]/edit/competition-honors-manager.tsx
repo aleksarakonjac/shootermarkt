@@ -9,12 +9,13 @@ const toRow = (h: CompetitionHonor): Row => ({ ...h, shooterId: h.shooterId == n
 const EMPTY: Row = { titleSr: "", titleEn: "", name: "", shooterId: "", noc: "", event: "", gender: "" };
 const input = "w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--ink)]";
 
-export function CompetitionHonorsManager({ competitionId, initialHonors, initialUntil, initialTitle, initialTitleEn, initialScopes }: { competitionId: number; initialHonors: CompetitionHonor[]; initialUntil: string | null; initialTitle: string | null; initialTitleEn: string | null; initialScopes: string[] }) {
+export function CompetitionHonorsManager({ competitionId, initialHonors, initialUntil, initialTitle, initialTitleEn, initialScopes, initialLogoFramed }: { competitionId: number; initialHonors: CompetitionHonor[]; initialUntil: string | null; initialTitle: string | null; initialTitleEn: string | null; initialScopes: string[]; initialLogoFramed: boolean }) {
   const [rows, setRows] = useState<Row[]>(initialHonors.map(toRow));
   const [until, setUntil] = useState(initialUntil ?? "");
   const [title, setTitle] = useState(initialTitle ?? "");
   const [titleEn, setTitleEn] = useState(initialTitleEn ?? "");
   const [scopes, setScopes] = useState(initialScopes);
+  const [logoFramed, setLogoFramed] = useState(initialLogoFramed);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -27,7 +28,7 @@ export function CompetitionHonorsManager({ competitionId, initialHonors, initial
       const response = await fetch(`/api/admin/competitions/${competitionId}/honors`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ honors: rows, homepageUntil: until || null, title, titleEn, homepageScopes: scopes }),
+        body: JSON.stringify({ honors: rows, homepageUntil: until || null, title, titleEn, homepageScopes: scopes, logoFramed }),
       });
       const json = await response.json();
       if (!response.ok) throw new Error(json.error ?? "Čuvanje nije uspelo");
@@ -36,6 +37,7 @@ export function CompetitionHonorsManager({ competitionId, initialHonors, initial
       setTitle(json.title ?? "");
       setTitleEn(json.titleEn ?? "");
       setScopes(json.homepageScopes);
+      setLogoFramed(json.logoFramed);
       setMessage({ ok: true, text: "Sačuvano." });
     } catch (error) {
       setMessage({ ok: false, text: error instanceof Error ? error.message : String(error) });
@@ -75,6 +77,10 @@ export function CompetitionHonorsManager({ competitionId, initialHonors, initial
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <label className="text-xs text-[var(--muted)]">Na početnoj do (prazno = ne prikazuj)
           <input type="date" className={input} value={until} onChange={(e) => setUntil(e.target.value)} />
+        </label>
+        <label className="flex min-h-9 items-center gap-1.5 text-sm text-[var(--ink)]">
+          <input type="checkbox" checked={logoFramed} onChange={(e) => setLogoFramed(e.target.checked)} />
+          Logo u belom boxu
         </label>
         <fieldset className="flex items-center gap-3 text-xs text-[var(--muted)]">
           <legend className="sr-only">Scope početne</legend>

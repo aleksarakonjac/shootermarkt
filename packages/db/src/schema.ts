@@ -490,6 +490,8 @@ export const competitions = pgTable(
     honorsTitle: varchar("honors_title", { length: 120 }),
     honorsTitleEn: varchar("honors_title_en", { length: 120 }),
     // Na kojim scope-ovima početne ('srb' | 'issf') se priznanja prikazuju u In focus kartici.
+    // Logo na ploči priznanja: true = na beloj pločici, false = bez pločice (providna pozadina, zlatni sjaj).
+    honorsLogoFramed: boolean("honors_logo_framed").notNull().default(true),
     honorsHomepageScopes: varchar("honors_homepage_scopes", { length: 10 }).array().notNull().default(["srb", "issf"]),
     organizer: varchar("organizer", { length: 50 }), // 'ISSF' | 'ESC' | 'SSS' | 'DSB' ...
     // League linkage

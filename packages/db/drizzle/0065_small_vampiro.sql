@@ -1,0 +1,1 @@
+ALTER TABLE "competitions" ADD COLUMN "honors_logo_framed" boolean DEFAULT true NOT NULL;

@@ -27,9 +27,9 @@ async function handlePUT(req: NextRequest, { params }: { params: Promise<{ id: s
 
   const [updated] = await db
     .update(competitions)
-    .set({ honors, honorsHomepageUntil: until, honorsTitle: title(body?.title), honorsTitleEn: title(body?.titleEn), honorsHomepageScopes: scopes })
+    .set({ honors, honorsHomepageUntil: until, honorsTitle: title(body?.title), honorsTitleEn: title(body?.titleEn), honorsHomepageScopes: scopes, honorsLogoFramed: body?.logoFramed !== false })
     .where(eq(competitions.id, Number(id)))
-    .returning({ honors: competitions.honors, homepageUntil: competitions.honorsHomepageUntil, title: competitions.honorsTitle, titleEn: competitions.honorsTitleEn, homepageScopes: competitions.honorsHomepageScopes });
+    .returning({ honors: competitions.honors, homepageUntil: competitions.honorsHomepageUntil, title: competitions.honorsTitle, titleEn: competitions.honorsTitleEn, homepageScopes: competitions.honorsHomepageScopes, logoFramed: competitions.honorsLogoFramed });
   if (!updated) return NextResponse.json({ error: "Nije pronađeno" }, { status: 404 });
   return NextResponse.json(updated);
 }
