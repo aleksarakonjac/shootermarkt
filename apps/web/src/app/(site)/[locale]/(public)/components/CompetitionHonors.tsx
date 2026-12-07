@@ -71,7 +71,10 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
       <div aria-hidden="true" className="pointer-events-none absolute -left-16 -top-20 -z-10 h-56 w-72 rounded-full blur-3xl" style={{ background: "rgb(255 210 130 / 0.32)" }} />
       {/* Jedan prelaz svetla preko ploče pri učitavanju (globals.css; bez njega kad je reduced motion). */}
       <div aria-hidden="true" className="honors-sheen pointer-events-none absolute inset-0 -z-10" />
-      <div aria-hidden="true" className="h-[3px]" style={{ background: `linear-gradient(90deg, #F4DC9A, ${GOLD} 30%, color-mix(in srgb, ${GOLD} 25%, transparent))` }} />
+      {/* Zlatni rub kao uglačan metal: odsjaj stalno klizi preko njega (globals.css; statičan kad je reduced motion). */}
+      <div aria-hidden="true" className="relative h-[3px]" style={{ background: `linear-gradient(90deg, #F4DC9A, ${GOLD} 30%, color-mix(in srgb, ${GOLD} 25%, transparent))` }}>
+        <span className="honors-glint pointer-events-none absolute left-0 top-0 h-7 w-full" />
+      </div>
 
       <div className={compact ? "flex items-center gap-3 px-3 py-3 sm:gap-4" : "flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:gap-6 sm:p-7"}>
         <div className="flex shrink-0 items-center gap-3">
