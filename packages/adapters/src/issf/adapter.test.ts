@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { detectStage, fetchElimResultsFromHtml, fetchFinalResultsFromHtml, fetchMixedTeamQualFromHtml, fetchQualResultsFromHtml, mapTitleToDisciplineCode, searchAthletes } from "./adapter";
+import { detectStage, extractMvpEvents, fetchElimResultsFromHtml, fetchFinalResultsFromHtml, fetchMixedTeamQualFromHtml, fetchQualResultsFromHtml, mapTitleToDisciplineCode, searchAthletes } from "./adapter";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -162,5 +162,14 @@ describe("fetchFinalResultsFromHtml — RFPM (hit/miss, prazan Start No)", () =>
     });
     // eliminisani finalisti imaju kraći niz
     expect(rows[rows.length - 1].stageCumulatives.length).toBeLessThan(8);
+  });
+});
+
+describe("extractMvpEvents — RFPM", () => {
+  it("includes the rapid fire pistol event with its final", () => {
+    const phase = (title: string) => ({ title, resultKey: title });
+    const groups = [{ competitionResultEvents: [{ eventCode: "RFPM", isJunior: false, competitionResultPhases: [phase("Qualification"), phase("Final")] }] }];
+    expect(extractMvpEvents(groups as unknown as Parameters<typeof extractMvpEvents>[0]))
+      .toMatchObject([{ disciplineCode: "RFPM", finalPhase: { title: "Final" } }]);
   });
 });

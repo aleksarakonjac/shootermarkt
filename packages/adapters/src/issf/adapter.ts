@@ -3,7 +3,7 @@ import { splitDisplayName } from "../sius/public-adapter";
 const ISSF_API = "https://api.issf-sports.org/api/v01";
 const ISSF_WEB = "https://www.issf-sports.org";
 
-export type DisciplineCode = "ARM" | "ARW" | "APM" | "APW" | "R3PM" | "R3PW" | "RPRM" | "RPRW" | "FPM" | "FPW";
+export type DisciplineCode = "ARM" | "ARW" | "APM" | "APW" | "R3PM" | "R3PW" | "RPRM" | "RPRW" | "FPM" | "FPW" | "RFPM";
 export type MixedTeamDisciplineCode = "APMT" | "ARMT";
 
 const ISSF_EVENT_MAP: Record<string, DisciplineCode> = {
@@ -17,6 +17,7 @@ const ISSF_EVENT_MAP: Record<string, DisciplineCode> = {
   RPRW: "RPRW",
   FPM:  "FPM",
   FPW:  "FPW",
+  RFPM: "RFPM",
 };
 
 // ISSF may use various codes for mixed team events
