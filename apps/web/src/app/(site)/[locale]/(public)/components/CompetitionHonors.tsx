@@ -141,7 +141,7 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
       </section>
       {/* Zvezda odsjaja (astigmatski zraci) prati odsjaj na zlatnom rubu, van ploče da ne bude odsečena. */}
       <div aria-hidden="true" className="honors-flare-track pointer-events-none absolute inset-x-0 top-px h-0">
-        <span className="honors-flare"><i /><b /></span>
+        <span className="honors-flare"><span className="honors-flare-spin"><i /></span><b /></span>
       </div>
     </div>
   );
