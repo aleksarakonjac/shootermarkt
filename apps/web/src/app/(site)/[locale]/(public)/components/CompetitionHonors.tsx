@@ -78,8 +78,8 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
           <span className="honors-glint pointer-events-none absolute left-0 top-0 h-7 w-full" />
         </div>
 
-        {/* Pun prikaz: logo je uvek na vrhu, u redu sa naslovom; spisak ide ispod punom širinom. Kompaktno: logo levo od sadržaja. */}
-        <div className={compact ? "flex items-center gap-3 px-3 py-3 sm:gap-4" : "p-5 sm:p-7"}>
+        {/* Pun prikaz: logo je uvek na vrhu, u redu sa naslovom; spisak ide ispod punom širinom. Kompaktno: logo levo, poravnat sa naslovom na vrhu. */}
+        <div className={compact ? "flex items-start gap-3 px-3 py-3 sm:gap-4" : "p-5 sm:p-7"}>
           <div className={compact ? "flex shrink-0 items-center gap-3" : "mb-5 flex items-center gap-4 sm:gap-5"}>
             {logoUrl && (
               // eslint-disable-next-line @next/next/no-img-element -- logo iz Supabase Storage, ista praksa kao zaglavlje takmičenja (unoptimized)
@@ -98,7 +98,8 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
           </div>
 
           <div className="min-w-0 flex-1">
-            {compact && honors.length === 0 && <p className={`${DISPLAY} mb-1.5 text-lg font-extrabold uppercase leading-tight`}>{heading}</p>}
+            {/* Naslov ploče (npr. "Athlete of the Year 2026") i u kompaktnoj traci — i kad su dobitnici već upisani. */}
+            {compact && <p className={`${DISPLAY} ${honors.length > 0 ? "mb-2" : "mb-1.5"} text-lg font-extrabold uppercase leading-tight`} style={{ textShadow: "0 1px 18px rgb(255 214 140 / 0.35)" }}>{heading}</p>}
             {status}
             {honors.length === 0 && !compact && (
               <p className="max-w-[48ch] text-base text-white/80">{en ? "Winners will be announced at this competition. Check back soon." : "Dobitnici će biti proglašeni na ovom takmičenju. Navratite uskoro."}</p>
