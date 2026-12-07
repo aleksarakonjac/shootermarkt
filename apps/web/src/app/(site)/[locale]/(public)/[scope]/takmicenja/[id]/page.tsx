@@ -385,8 +385,31 @@ export default async function CompetitionPage({ params }: Props) {
     return { ...disciplineMap.get(key)!, categories: categoryOrder.get(key)!.map((cat) => catMapForDiscipline.get(cat)!) };
   });
   const teams = teamRows.map((t) => ({ ...t, members: teamMembers.filter((m) => m.teamResultId === t.id) }));
+  // Dani i faze po disciplini+kategoriji: disciplina koja se puca u više dana (npr. SPW: precizna 6.12, brza + finale 7.12)
+  // u pregledu po danima stoji pod svakim svojim danom.
+  const slotDays = new Map<string, Map<string, Set<string>>>();
+  for (const slot of scheduleRows) {
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: comp?.timezone ?? "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(slot.startTime);
+    const key = `${slot.disciplineCode}|${slot.category}`;
+    const days = slotDays.get(key) ?? new Map<string, Set<string>>();
+    days.set(day, (days.get(day) ?? new Set<string>()).add(slot.stage));
+    slotDays.set(key, days);
+  }
+  const scheduleDaysOf = (g: { code: string; eventName: string | null; categories: Array<{ category: string }> }) => {
+    if (g.eventName) return undefined; // zasebni meč ima svoj datum
+    const merged = new Map<string, Set<string>>();
+    for (const c of g.categories) {
+      for (const [day, stages] of slotDays.get(`${g.code}|${c.category}`) ?? []) {
+        const set = merged.get(day) ?? new Set<string>();
+        stages.forEach((st) => set.add(st));
+        merged.set(day, set);
+      }
+    }
+    return [...merged].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, stages]) => ({ date, stages: [...stages] }));
+  };
   const groups = attachTeams(individualGroups, teams, locale).map((g) => ({
     ...g, categories: [...g.categories].sort((a, b) => CATEGORY_RANK[b.category] - CATEGORY_RANK[a.category]), // stariji prvo
+    scheduleDays: scheduleDaysOf(g),
   }));
   // Unutar discipline (pregled ih deli po danu ili polu, pa po kodu): stariji uzrast prvo, pa glavni meč, pa ostali po nazivu/datumu
   groups.sort((a, b) =>

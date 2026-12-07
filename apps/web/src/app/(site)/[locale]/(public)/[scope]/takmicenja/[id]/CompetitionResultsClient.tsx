@@ -48,6 +48,8 @@ export type DisciplineGroup = {
   label: string | null;
   /** Datum meča (ISO "2026-01-22"), kad je poznat (event ili raspored) */
   date: string | null;
+  /** Dani iz rasporeda sa fazama koje se tada pucaju; disciplina u više dana stoji pod svakim u pregledu po danima */
+  scheduleDays?: Array<{ date: string; stages: string[] }>;
   apparatus: string | null;
   categories: Array<{
     category: AgeCategory;
@@ -506,7 +508,7 @@ function CompetitionOverview({
     .filter((g) => matchesFilters(groupFacets(g), filters))
     .map((g) => (filters.category ? { ...g, categories: g.categories.filter((c) => c.category === filters.category) } : g));
   const shownMixed = mixedGroups.filter((g) => matchesFilters(mixedFacets(g), filters));
-  const items: Array<{ key: string; code: string; date: string | null; node: React.ReactNode }> = [
+  const items: Array<{ key: string; code: string; date: string | null; days?: Array<{ date: string; stages: string[] }>; node: React.ReactNode }> = [
       // Individual disciplines
       ...shownGroups.map((g) => {
         const totalShooters = g.categories.reduce((count, category) => {
@@ -520,7 +522,7 @@ function CompetitionOverview({
         // Podeljeni blokovi (id ≠ key) već nose kategoriju u oznaci meča.
         const subCategory = g.id === g.key && singleCatData && (filters.category != null || singleCatData.category !== "senior") ? singleCatData.category : null;
 
-        return { key: g.id, code: g.code, date: g.date, node: (
+        return { key: g.id, code: g.code, date: g.date, days: g.scheduleDays, node: (
           <div>
             <div className="flex items-center gap-2.5 mb-2.5">
               <span
@@ -533,7 +535,7 @@ function CompetitionOverview({
                 <span className="text-base sm:text-lg font-bold text-[var(--ink)]">{disciplineName(g.code, locale)}</span>
                 <MatchLabel group={g} className="text-sm sm:text-base font-semibold" categoryOnly />
                 {subCategory && <span className="text-sm sm:text-base font-semibold text-[var(--brand-primary)]">{categoryLabel(subCategory, locale)}</span>}
-                {g.date && !byDay && <span className="font-[family-name:var(--font-jetbrains-mono)] text-sm sm:text-base font-medium text-[var(--muted)]">{ddmm(g.date)}</span>}
+                {g.date && !byDay && <span className="font-[family-name:var(--font-jetbrains-mono)] text-sm sm:text-base font-medium text-[var(--muted)]">{g.scheduleDays && g.scheduleDays.length > 1 ? `${ddmm(g.scheduleDays[0].date)} – ${ddmm(g.scheduleDays[g.scheduleDays.length - 1].date)}` : ddmm(g.date)}</span>}
               </span>
               <span className="shrink-0 text-[0.8rem] font-[family-name:var(--font-jetbrains-mono)] text-[var(--subtle)] ml-auto">
                 {totalShooters} {locale === "en" ? "athletes" : "strelaca"}
@@ -624,11 +626,35 @@ function CompetitionOverview({
       ) })),
   ];
 
+  // Disciplina koja se puca u više dana stoji pod svakim danom, sa oznakom faza tog dana (npr. "Precizna faza", "Brza faza + Finale").
+  const phaseText = (stages: string[]) => {
+    const lang = locale === "en"
+      ? { qual: "Qualification", qual_rapid: "Rapid", qual_precision: "Precision", elimination: "Elimination", final: "Final" }
+      : { qual: "Kvalifikacije", qual_rapid: "Brza faza", qual_precision: "Precizna faza", elimination: "Eliminacije", final: "Finale" };
+    const order = ["qual_precision", "qual_rapid", "qual", "elimination", "final"];
+    return order.filter((st) => stages.includes(st)).map((st) => lang[st as keyof typeof lang]).join(" + ");
+  };
+  const dayItems = items.flatMap((item) => {
+    const days = item.days;
+    if (!byDay || !days || days.length < 2) return [item];
+    return days.map((d) => ({
+      ...item,
+      key: `${item.key}@${d.date}`,
+      date: d.date,
+      node: (
+        <div>
+          <p className="mb-1.5 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--muted)]">{phaseText(d.stages)}</p>
+          {item.node}
+        </div>
+      ),
+    }));
+  });
+
   // Sekcija: dan (kad je pregled po danima i stavka ima datum), inače grupa disciplina. Unutar sekcije po kodu discipline.
   const sectionOf = (item: { code: string; date: string | null }): string => (byDay && item.date ? item.date : disciplineFamily(item.code));
   // dani (ISO) hronološki, pa grupe disciplina; "~" je u ASCII posle cifara
   const sectionRank = (key: string) => (/^\d/.test(key) ? key : `~${FAMILY_ORDER.indexOf(key as Family)}`);
-  const sections = [...new Set(items.map(sectionOf))].sort((a, b) => (sectionRank(a) < sectionRank(b) ? -1 : 1));
+  const sections = [...new Set(dayItems.map(sectionOf))].sort((a, b) => (sectionRank(a) < sectionRank(b) ? -1 : 1));
   const familyLabels = FAMILY_LABELS[locale] ?? FAMILY_LABELS.en;
 
   const isDaySection = (section: string) => /^\d/.test(section);
@@ -684,7 +710,7 @@ function CompetitionOverview({
         </div>
       )}
       {sections.map((section) => {
-        const sectionItems = items
+        const sectionItems = dayItems
           .filter((item) => sectionOf(item) === section)
           // Olimpijske discipline prve.
           .sort((a, b) => nonOlympic(a.code) - nonOlympic(b.code) || disciplineOrder(a.code) - disciplineOrder(b.code));
