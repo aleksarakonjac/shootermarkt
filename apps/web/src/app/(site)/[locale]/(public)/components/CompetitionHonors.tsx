@@ -44,13 +44,17 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
       {heading} {headingYear && <span className={`${MONO} text-lg font-medium`} style={{ color: GOLD }}>{headingYear}</span>}
     </h2>
   );
+  // Gravirana linija: zlatni razmaknuti natpis između tankih linija koje se gube u mraku, sa zvezdicama kao ornamentom.
+  const sparkle = <svg aria-hidden="true" viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0" fill={GOLD}><path d="M5 0 6 4 10 5 6 6 5 10 4 6 0 5 4 4Z" /></svg>;
   const status = pending && (
-    <p
-      className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-[0.08em] ${compact ? "mb-1.5" : "mb-4"}`}
-      style={{ color: GOLD, background: `color-mix(in srgb, ${GOLD} 12%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${GOLD} 40%, transparent)` }}
-    >
-      <span aria-hidden="true" className="honors-pulse h-1.5 w-1.5 rounded-full" style={{ background: GOLD }} />
-      {allPending ? (en ? "Announcement soon" : "Proglašenje uskoro") : (en ? "Announcement in progress" : "Proglašenje u toku")}
+    <p className={`flex items-center ${compact ? "mb-1.5 gap-2" : "mb-5 gap-3"}`} style={{ color: GOLD }}>
+      <span aria-hidden="true" className={`h-px shrink-0 ${compact ? "w-4" : "w-8"}`} style={{ background: `linear-gradient(90deg, transparent, ${GOLD})` }} />
+      {sparkle}
+      <span className={`shrink-0 whitespace-nowrap font-semibold uppercase ${compact ? "text-[0.65rem] tracking-[0.14em] sm:tracking-[0.22em]" : "text-xs tracking-[0.2em] sm:tracking-[0.32em]"}`}>
+        {allPending ? (en ? "Announcement soon" : "Proglašenje uskoro") : (en ? "Announcement in progress" : "Proglašenje u toku")}
+      </span>
+      {sparkle}
+      <span aria-hidden="true" className="h-px min-w-0 flex-1" style={{ background: `linear-gradient(90deg, ${GOLD}, transparent)` }} />
     </p>
   );
   const cols = honors.length > 4 && !compact ? "sm:grid-cols-2 lg:grid-cols-3" : honors.length > 1 ? "sm:grid-cols-2" : "";

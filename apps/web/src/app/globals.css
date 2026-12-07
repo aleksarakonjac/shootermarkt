@@ -518,7 +518,7 @@ input.no-focus-ring:focus-visible {
   to { background-position: -30% 0; }
 }
 
-/* Priznanja pre proglašenja: zlatni placeholder za ime i pulsirajuća tačka statusa. */
+/* Priznanja pre proglašenja: zlatni placeholder za ime. */
 .honors-pending-bar {
   background: linear-gradient(90deg, rgb(217 180 90 / 0.16) 0%, rgb(244 220 154 / 0.38) 50%, rgb(217 180 90 / 0.16) 100%);
   background-size: 220% 100%;
@@ -527,7 +527,6 @@ input.no-focus-ring:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .honors-pending-bar { animation: honors-pending 2.6s ease-in-out infinite; }
-  .honors-pulse { animation: ticker-pulse 1.6s ease-in-out infinite; }
 }
 @keyframes honors-pending {
   0%, 100% { background-position: 100% 0; }
