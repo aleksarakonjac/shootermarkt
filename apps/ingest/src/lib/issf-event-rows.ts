@@ -91,8 +91,8 @@ export async function buildIssfEventRows(
         finalRanks: deriveFinalRankProgression(finalist.stageCumulatives, allCumulatives),
         finalShotsByStage: finalist.shotsByStage,
         finalShootOff: finalist.shootOff || null,
-        // AR/AP/R3P finala se boduju decimalno (hit_count je samo 25m pištolj).
-        finalScoring: "decimal",
+        // AR/AP/R3P finala se boduju decimalno; brzometni pištolj (RFPM) broji pogotke (≥9.7).
+        finalScoring: disciplineCode === "RFPM" ? "hit_count" : "decimal",
         qualified: true,
       });
     }

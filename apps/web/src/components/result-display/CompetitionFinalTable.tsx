@@ -74,7 +74,7 @@ const STAGE_LABELS: Record<string, Record<"stage1" | "stage2", string>> = {
   en: { stage1: "Stage 1", stage2: "Stage 2 – Elimination" },
 };
 
-/** Kolone iste faze spajaju se u jedan naslov preko svih svojih kolona (npr. RFPM: Faza 1 = S1–S2, Faza 2 = ostale). */
+/** Kolone iste faze spajaju se u jedan naslov preko svih svojih kolona (npr. RFPM: Faza 1 = S1–S3, Faza 2 = ostale). */
 function groupColumnsByStage(columns: Column[], locale: string): Array<{ label: string; span: number }> {
   const labels = STAGE_LABELS[locale] ?? STAGE_LABELS.en;
   const groups: Array<{ label: string; span: number }> = [];
@@ -205,8 +205,8 @@ function buildColumns(rows: FinalResultRow[]): Column[] {
       fmt,
       getValue: (r) => (r.finalDetail?.format === "bulletin" ? r.finalDetail[kind]?.[i] ?? null : null),
       cumulative: kind === "cumulative",
-      // RFPM (ISSF prikaz): Faza 1 su prve dve serije, ostalo je eliminaciona faza.
-      group: isRapidFire ? (i < 2 ? "stage1" : "stage2") : undefined,
+      // RFPM (ISSF 6.17.4): Faza 1 su prve tri serije (parovi), eliminacija počinje posle treće.
+      group: isRapidFire ? (i < 3 ? "stage1" : "stage2") : undefined,
     });
   }
   return cols;

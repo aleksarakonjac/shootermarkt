@@ -16,7 +16,7 @@ ARM, ARW, APM, APW, ARMT, APMT, R3PM, R3PW (varijante 3x20 i 3x40), SPW.
 | RPRM / RPRW | 50m MK puška ležeći | 60 hitaca, 6×10, decimale | 654.0 | nema | ✓ |
 | SPM | 25m sport pištolj M | kao SPW: 30 precizno (6×5, 240 s) + 30 brzo, celi brojevi, iksevi | 600 | kao SPW | ✓ (ISSF 2026 vodi 25m Pistol samo za žene, SPM je nacionalni) |
 | FPM | 50m pištolj | 60 hitaca, 6×10, celi brojevi, iksevi | 600 | nema | ✓ |
-| RFPM | 25m Rapid Fire pištolj | 2 poluprograma × 30; svaki ima 6 serija po 5 hitaca: 2×8 s, 2×6 s, 2×4 s; celi brojevi, iksevi | 600 | ? | kvalifikacija ~ (ISSF 2026, 8.7.6.3), finale ? |
+| RFPM | 25m Rapid Fire pištolj | 2 poluprograma × 30; svaki ima 6 serija po 5 hitaca: 2×8 s, 2×6 s, 2×4 s; celi brojevi, iksevi | 600 | 8 finalista, vidi ispod | kvalifikacija ~ (ISSF 2026, 8.7.6.3), finale ✓ (ISSF 2026, 6.17.4) |
 
 ### Dodajemo posle (sve celi brojevi, iksevi, bez finala, max 600)
 
@@ -85,9 +85,16 @@ Napomene:
 - 10m Duet postoji samo za U16/U18. Za seniore 10m ostaje ISSF mešoviti tim (ARMT/APMT).
 - U pravilniku za Solo i U18 trostav/25m pištolj postoje i U18 varijante, kasnije.
 
+## Finale RFPM (ISSF 2026, pravilo 6.17.4) ✓
+- 8 finalista, 8 serija po 5 hitaca u 4 s; broje se pogoci (≥ 9.7 je pogodak, 1 poen), kumulativ pogodaka određuje plasman.
+- Dve grupe po pet meta; start brojevi po kvalifikacionom rangu (1,3,5,7 levo; 2,4,6,8 desno).
+- Serije 1–3: strelci u parovima (1&3, 2&4, 5&7, 6&8). Posle treće ispadaju 7. i 8. mesto.
+- Od serije 4: svi preostali pucaju pojedinačno po redu start brojeva (1→8); posle svake serije ispada po jedan.
+  Posle 4. ispada 6., posle 5. 5., posle 6. 4., posle 7. 3. (bronza), posle 8. odlučeni su 1. i 2. mesto.
+- Izjednačenje za ispadanje 8.–5. mesta rešava se **start brojem** (bez shoot-off-a); 4. mesto i medalje rešava shoot-off serija od 5 hitaca (pojedinačno, od najnižeg start broja).
+- Kazne: preko vremena/neopaljen hitac −1 pogodak; dva hica u istu metu −1 pogodak; Ready position −2 (u finalu bez upozorenja).
+- ISSF HTML ima praznu kolonu "Start No" i serije kao slike HitMiss; parser (`fetchFinalResultsFromHtml`) to čita.
+
 ## Još nepoznato
-- Finale RFPM (pojedinačno). Postoje dva kandidata:
-  - ISSF test format iz 2022: 8 finalista, dva polufinala po 4, serije od 5 hitaca u 4 s, pogodak ≥9.7, zlatni meč do 16 pogodaka.
-  - Klasični format: 6 finalista, 8 serija po 5 hitaca, eliminacija od 4. serije.
 - ISSF mešoviti tim trostav ne postoji ✓ (ne uvodimo).
 - Mešoviti tim u brzometnom pištolju (RFPMT) ne uvodimo ✓.

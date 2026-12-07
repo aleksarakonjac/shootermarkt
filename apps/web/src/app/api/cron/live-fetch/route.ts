@@ -52,8 +52,8 @@ export async function GET(req: NextRequest) {
       )
     );
 
-  // Brzometni pištolj (RFPM) je na čekanju dok se ne implementiraju pravila — nikad ga ne povlačimo.
-  const activeSlots = allActiveSlots.filter((s) => s.disciplineCode !== "RFPM");
+  // RFPM finale (ISSF 6.17.4) čitamo samo iz ISSF rezultata; SIUS putanja za RFPM još nije podržana.
+  const activeSlots = allActiveSlots.filter((s) => s.disciplineCode !== "RFPM" || s.issfId != null);
 
   console.log("[cron] active slots:", JSON.stringify(activeSlots.map((s) => ({ compId: s.competitionId, code: s.disciplineCode, stage: s.stage, siusId: s.siusId?.slice(0, 8), issfId: s.issfId }))));
   if (activeSlots.length === 0) {
