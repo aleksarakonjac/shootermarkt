@@ -9,11 +9,12 @@ const toRow = (h: CompetitionHonor): Row => ({ ...h, shooterId: h.shooterId == n
 const EMPTY: Row = { titleSr: "", titleEn: "", name: "", shooterId: "", noc: "", event: "", gender: "" };
 const input = "w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg)] px-2 py-1.5 text-sm text-[var(--ink)]";
 
-export function CompetitionHonorsManager({ competitionId, initialHonors, initialUntil, initialTitle, initialTitleEn }: { competitionId: number; initialHonors: CompetitionHonor[]; initialUntil: string | null; initialTitle: string | null; initialTitleEn: string | null }) {
+export function CompetitionHonorsManager({ competitionId, initialHonors, initialUntil, initialTitle, initialTitleEn, initialScopes }: { competitionId: number; initialHonors: CompetitionHonor[]; initialUntil: string | null; initialTitle: string | null; initialTitleEn: string | null; initialScopes: string[] }) {
   const [rows, setRows] = useState<Row[]>(initialHonors.map(toRow));
   const [until, setUntil] = useState(initialUntil ?? "");
   const [title, setTitle] = useState(initialTitle ?? "");
   const [titleEn, setTitleEn] = useState(initialTitleEn ?? "");
+  const [scopes, setScopes] = useState(initialScopes);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -26,7 +27,7 @@ export function CompetitionHonorsManager({ competitionId, initialHonors, initial
       const response = await fetch(`/api/admin/competitions/${competitionId}/honors`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ honors: rows, homepageUntil: until || null, title, titleEn }),
+        body: JSON.stringify({ honors: rows, homepageUntil: until || null, title, titleEn, homepageScopes: scopes }),
       });
       const json = await response.json();
       if (!response.ok) throw new Error(json.error ?? "Čuvanje nije uspelo");
@@ -34,6 +35,7 @@ export function CompetitionHonorsManager({ competitionId, initialHonors, initial
       setUntil(json.homepageUntil ?? "");
       setTitle(json.title ?? "");
       setTitleEn(json.titleEn ?? "");
+      setScopes(json.homepageScopes);
       setMessage({ ok: true, text: "Sačuvano." });
     } catch (error) {
       setMessage({ ok: false, text: error instanceof Error ? error.message : String(error) });
@@ -74,6 +76,15 @@ export function CompetitionHonorsManager({ competitionId, initialHonors, initial
         <label className="text-xs text-[var(--muted)]">Na početnoj do (prazno = ne prikazuj)
           <input type="date" className={input} value={until} onChange={(e) => setUntil(e.target.value)} />
         </label>
+        <fieldset className="flex items-center gap-3 text-xs text-[var(--muted)]">
+          <legend className="sr-only">Scope početne</legend>
+          {([["srb", "Srbija"], ["issf", "ISSF"]] as const).map(([scope, label]) => (
+            <label key={scope} className="flex min-h-9 items-center gap-1.5 text-sm text-[var(--ink)]">
+              <input type="checkbox" checked={scopes.includes(scope)} onChange={(e) => setScopes((current) => e.target.checked ? [...current, scope] : current.filter((s) => s !== scope))} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
         <button type="button" disabled={busy} onClick={() => void save()} className="rounded-md bg-[var(--brand-primary)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {busy ? "Čuvam…" : "Sačuvaj priznanja"}
         </button>

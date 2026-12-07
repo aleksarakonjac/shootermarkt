@@ -1,0 +1,1 @@
+ALTER TABLE "competitions" ADD COLUMN "honors_homepage_scopes" varchar(10)[] DEFAULT '{"srb","issf"}' NOT NULL;

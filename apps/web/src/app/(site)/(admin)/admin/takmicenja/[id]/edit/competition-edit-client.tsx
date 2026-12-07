@@ -48,6 +48,7 @@ interface Competition {
   honorsHomepageUntil: string | null;
   honorsTitle: string | null;
   honorsTitleEn: string | null;
+  honorsHomepageScopes: string[];
 }
 
 type Country = DropdownCountry;
@@ -469,7 +470,7 @@ export function CompetitionEditClient({ competition, countries, awardOverview }:
 
       <ResultsManager competitionId={competition.id} />
       {["continental", "world"].includes(competition.level) && <QuotaManager competitionId={competition.id} />}
-      <CompetitionHonorsManager competitionId={competition.id} initialHonors={competition.honors} initialUntil={competition.honorsHomepageUntil} initialTitle={competition.honorsTitle} initialTitleEn={competition.honorsTitleEn} />
+      <CompetitionHonorsManager competitionId={competition.id} initialHonors={competition.honors} initialUntil={competition.honorsHomepageUntil} initialTitle={competition.honorsTitle} initialTitleEn={competition.honorsTitleEn} initialScopes={competition.honorsHomepageScopes} />
       {form.awardScheme === WALTHER_YOUTH_CUP_AWARD_SCHEME && (
         awardSettingsChanged ? (
           <p className="mt-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--muted)]">

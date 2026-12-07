@@ -611,7 +611,7 @@ export async function getHomepageMain(scope: Scope) {
       };
     });
     const country = competition.countryId != null ? countryById.get(competition.countryId) : undefined;
-    return { ...competition, countryCode2: country?.code2 ?? null, nocCode: country?.nocCode ?? null, isLive: isCompetitionLive(competition.date, competition.dateEnd, today), collapsed: focusOverrideById.get(competition.id)?.collapsed ?? false, honors: honorsVisibleOnHomepage(competition.honorsHomepageUntil, today) ? competition.honors : [], discResults };
+    return { ...competition, countryCode2: country?.code2 ?? null, nocCode: country?.nocCode ?? null, isLive: isCompetitionLive(competition.date, competition.dateEnd, today), collapsed: focusOverrideById.get(competition.id)?.collapsed ?? false, honors: honorsVisibleOnHomepage(competition.honorsHomepageUntil, today) && competition.honorsHomepageScopes.includes(scope) ? competition.honors : [], discResults };
   });
   const scores = groupTopFormaScores(scoreRows);
   const map = (row: (typeof cacheRows)[number]) => ({ shooterId: row.shooterId, firstName: row.firstName, lastName: row.lastName, nationality: displayNoc(row.nationality), countryCode2: displayNoc(row.nationality) === "AIN" ? "AIN" : row.countryCode2, formaScore: Number(row.forma), trend: row.trend ?? "stable", peak: row.peakCareer == null ? null : Number(row.peakCareer), entriesCount: row.sampleSize, recentScores: scores.get(`${row.shooterId}:${row.discCode}`) ?? [] });

@@ -489,6 +489,8 @@ export const competitions = pgTable(
     // Naslov ploče priznanja (npr. "Athlete of the Year 2026"); NULL = "Priznanja {godina}".
     honorsTitle: varchar("honors_title", { length: 120 }),
     honorsTitleEn: varchar("honors_title_en", { length: 120 }),
+    // Na kojim scope-ovima početne ('srb' | 'issf') se priznanja prikazuju u In focus kartici.
+    honorsHomepageScopes: varchar("honors_homepage_scopes", { length: 10 }).array().notNull().default(["srb", "issf"]),
     organizer: varchar("organizer", { length: 50 }), // 'ISSF' | 'ESC' | 'SSS' | 'DSB' ...
     // League linkage
     leagueSeasonId: integer("league_season_id").references(() => leagueSeasons.id),
