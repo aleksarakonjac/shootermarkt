@@ -42,8 +42,8 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
   const heading = custom ?? (locale === "en" ? "Honours" : "Priznanja");
   const headingYear = custom ? null : year;
   const headingEl = (extra: string) => (
-    <h2 className={`${DISPLAY} text-2xl font-bold uppercase leading-none tracking-wide [text-wrap:balance] sm:text-3xl ${extra}`} style={{ textShadow: "0 1px 18px rgb(255 214 140 / 0.35)" }}>
-      {heading} {headingYear && <span className={`${MONO} text-lg font-medium`} style={{ color: GOLD }}>{headingYear}</span>}
+    <h2 className={`${DISPLAY} text-[1.9rem] font-extrabold uppercase leading-[0.95] tracking-[0.01em] [text-wrap:balance] sm:text-[2.6rem] ${extra}`} style={{ textShadow: "0 1px 18px rgb(255 214 140 / 0.35)" }}>
+      {heading} {headingYear && <span className={`${MONO} text-[0.55em] font-medium align-middle`} style={{ color: GOLD }}>{headingYear}</span>}
     </h2>
   );
   // Gravirana linija: zlatni razmaknuti natpis između tankih linija koje se gube u mraku, sa zvezdicama kao ornamentom.
@@ -99,7 +99,7 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
 
           <div className="min-w-0 flex-1">
             {/* Naslov ploče (npr. "Athlete of the Year 2026") i u kompaktnoj traci — i kad su dobitnici već upisani. */}
-            {compact && <p className={`${DISPLAY} ${honors.length > 0 ? "mb-2" : "mb-1.5"} text-lg font-extrabold uppercase leading-tight`} style={{ textShadow: "0 1px 18px rgb(255 214 140 / 0.35)" }}>{heading}</p>}
+            {compact && <p className={`${DISPLAY} ${honors.length > 0 ? "mb-2" : "mb-1.5"} text-xl font-extrabold uppercase leading-none [text-wrap:balance] sm:text-2xl`} style={{ textShadow: "0 1px 18px rgb(255 214 140 / 0.35)" }}>{heading}</p>}
             {status}
             {honors.length === 0 && !compact && (
               <p className="max-w-[48ch] text-base text-white/80">{en ? "Winners will be announced at this competition. Check back soon." : "Dobitnici će biti proglašeni na ovom takmičenju. Navratite uskoro."}</p>
@@ -109,12 +109,12 @@ export function CompetitionHonors({ honors, locale, logoUrl, year, title, titleE
                 const alpha2 = honor.noc ? NOC_LIST.find((entry) => entry.noc === honor.noc)?.alpha2 : null;
                 const label = honorLabel(honor, locale);
                 const name = !honor.name ? (
-                  <span className={`flex items-center ${compact ? "h-[1.6rem]" : "h-9 sm:h-10"}`}>
-                    <span aria-hidden="true" className={`honors-pending-bar block rounded ${compact ? "h-3.5" : "h-5"}`} style={{ width: `${[11, 8.5, 12.5, 9.5][index % 4]}rem`, maxWidth: "100%" }} />
+                  <span className={`flex items-center ${compact ? "h-5 sm:h-[1.3rem]" : "h-[1.55rem] sm:h-[1.9rem]"}`}>
+                    <span aria-hidden="true" className={`honors-pending-bar block rounded ${compact ? "h-3" : "h-4"}`} style={{ width: `${[11, 8.5, 12.5, 9.5][index % 4]}rem`, maxWidth: "100%" }} />
                     <span className="sr-only">{en ? "Not announced yet" : "Još nije proglašeno"}</span>
                   </span>
                 ) : (
-                  <span className={`${DISPLAY} block break-words font-extrabold uppercase leading-tight ${compact ? "text-lg" : "text-2xl sm:text-[1.7rem]"}`} style={{ letterSpacing: "-0.01em" }}>
+                  <span className={`${DISPLAY} block break-words font-extrabold uppercase leading-tight ${compact ? "text-base sm:text-[1.05rem]" : "text-xl sm:text-2xl"}`} style={{ letterSpacing: "-0.01em" }}>
                     {honor.name}
                   </span>
                 );
