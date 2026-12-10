@@ -161,6 +161,8 @@ export type FinalStructureDef = ArApFinalStructureDef | PositionsFinalStructureD
 // Qual detail stored per result
 export type SeriesQualDetail = {
   series: number[];
+  /** Samo dok strelac puca (sius-relay): ispaljeno / ukupno hitaca; qual_rank je tada predviđen plasman. */
+  live?: { shots: number; of: number };
 };
 
 export type PositionsQualDetail = {

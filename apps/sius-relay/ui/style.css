@@ -56,5 +56,14 @@ ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; max-heigh
 li { padding: 6px 8px; border-radius: 6px; background: var(--bg); }
 li time { color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
 
+.drop { display: grid; gap: 2px; padding: 16px; border: 2px dashed var(--line); border-radius: 8px; text-align: center; cursor: pointer; }
+.drop:hover, .drop.over { border-color: var(--accent); }
+.drop:focus-within { outline: 2px solid var(--accent); }
+.drop.done { border-style: solid; border-color: var(--ok); }
+.drop.busy { opacity: .6; pointer-events: none; }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; pointer-events: none; }
+.drop small { color: var(--muted); }
+#start-lines { margin-top: 10px; }
+
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 8px; max-width: 90vw; }
 #toast.err { background: var(--bad); }

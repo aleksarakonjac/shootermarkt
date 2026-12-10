@@ -74,6 +74,13 @@ function render(st) {
   else if (st.pushOkAt) light('l-site', 'ok', `poslato ${ago(st.pushOkAt, st.now)}`);
   else light('l-site', 'warn', 'čekam prvo slanje');
 
+  // Entry list: groups known to the site (its reply says so, also after a restart)
+  const loaded = st.server?.startList ?? 0;
+  if (!$('drop').classList.contains('busy')) {
+    $('drop').classList.toggle('done', loaded > 0);
+    $('start-title').textContent = !s.competitionId ? 'Prvo izaberi takmičenje' : loaded ? `Prijave učitane: ${loaded} strelaca. Prevuci nov fajl za izmenu.` : 'Prevuci ovde tabelu prijava';
+  }
+
   const cur = $('current');
   cur.textContent = s.competitionId ? `${s.competitionName ?? 'Takmičenje'} (#${s.competitionId})` : 'Nije izabrano — rezultati se ne šalju.';
   cur.className = s.competitionId ? 'current' : 'current none';
@@ -158,6 +165,7 @@ async function loadCompetitions() {
 }
 
 async function select(id, name) {
+  if (id !== currentId) $('start-lines').hidden = true; // that report was for the other competition
   try {
     await invoke('select_competition', { id, name });
     toast(id ? `Šaljem za: ${name}` : 'Slanje prekinuto');
@@ -220,6 +228,36 @@ $('settings').onsubmit = async (e) => {
   } catch (err) {
     toast(String(err), true);
   }
+};
+
+async function uploadStartList(file) {
+  if (!file) return;
+  if (!currentId) return toast('Prvo izaberi takmičenje', true);
+  if (file.size > 4 * 1024 * 1024) return toast('Fajl mora biti manji od 4 MB', true);
+  $('drop').classList.add('busy');
+  $('start-title').textContent = `Učitavam ${file.name}…`;
+  try {
+    const r = await invoke('upload_start_list', { name: file.name, bytes: [...new Uint8Array(await file.arrayBuffer())] });
+    $('start-lines').replaceChildren(...r.lines.map((l) => Object.assign(document.createElement('li'), { textContent: l })));
+    $('start-lines').hidden = false;
+    toast(`Prijave učitane: ${r.count} strelaca`);
+  } catch (e) {
+    toast(String(e), true);
+  } finally {
+    $('drop').classList.remove('busy');
+    $('start-file').value = '';
+    tick();
+  }
+}
+$('start-file').onchange = (e) => uploadStartList(e.target.files[0]);
+// A file dropped beside the box must not replace the app's page.
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => e.preventDefault());
+$('drop').ondragover = () => $('drop').classList.add('over');
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = (e) => {
+  $('drop').classList.remove('over');
+  uploadStartList(e.dataTransfer.files[0]);
 };
 
 tick();

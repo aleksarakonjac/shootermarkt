@@ -10,6 +10,11 @@ export function needsLiveFetch(row: { complete: boolean; refs: ShotRef[]; liveKe
   return !row.complete && row.refs.length > 0 && row.liveKey != null && row.shotsKey !== row.liveKey;
 }
 
+/** Relay (bez refs): ako zvanična lista nikad ne stigne, faza posle 12 h bez hica više nije uživo. */
+export function isStaleRelay(row: { refs: ShotRef[]; fetchedAt: Date }): boolean {
+  return row.refs.length === 0 && Date.now() - row.fetchedAt.getTime() > 12 * 3600_000;
+}
+
 export interface ResultShotsStage { stage: ShotStage; shots: Shot[]; /** Faza još traje — klijent osvežava. */ live: boolean }
 
 /**
@@ -21,6 +26,7 @@ export async function loadResultShots(resultId: number): Promise<{ competitionId
     .select({
       stage: resultShots.stage, shots: resultShots.shots, refs: resultShots.refs,
       liveKey: resultShots.liveKey, shotsKey: resultShots.shotsKey, complete: resultShots.complete,
+      fetchedAt: resultShots.fetchedAt,
       siusId: competitions.siusId, competitionId: competitions.id,
     })
     .from(resultShots)
@@ -41,7 +47,7 @@ export async function loadResultShots(resultId: number): Promise<{ competitionId
         console.error(`[shots] live fetch ${resultId}/${row.stage}:`, e);
       }
     }
-    return { stage: row.stage, shots, live: !row.complete };
+    return { stage: row.stage, shots, live: !row.complete && !isStaleRelay(row) };
   }));
 
   return {

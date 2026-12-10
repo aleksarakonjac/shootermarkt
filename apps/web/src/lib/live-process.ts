@@ -16,6 +16,7 @@ import { stageRemarks } from "@/lib/sius-merge";
 import { alignTeamNumbers, pairKey, teamLinkOnConflict } from "@/lib/mixed-team-link";
 import { isUnrankedRemark } from "@shootermarkt/db/pdf-import-types";
 import { relayToSiusData } from "@/lib/relay";
+import { writeRelayShots, type RelayShots } from "@/lib/relay-shots";
 import { syncCompetitionShots } from "@/lib/shots-sync";
 import { after } from "next/server";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
@@ -48,6 +49,12 @@ export async function processCompetition(
       : resolveOrCreateShooter(r, roster, age);
   };
   const rows: Array<typeof results.$inferInsert> = [];
+  const relayShots: RelayShots[] = [];
+  const collectShots = (r: SiusLiveResult, shooterId: number, slot: { disciplineId: number; disciplineCode: string; category: AgeCategory }, stage: "qual" | "final") => {
+    if (r.relayShots) relayShots.push({ shooterId, disciplineId: slot.disciplineId, disciplineCode: slot.disciplineCode, category: slot.category, stage, total: r.total, ...r.relayShots });
+  };
+  // Pogoci su dodatak: greška pri njihovom upisu ne sme da zadrži rezultate.
+  const saveShots = () => writeRelayShots(competitionId, relayShots).catch((e) => console.error(`[relay] comp ${competitionId} shots:`, e));
 
   // A discipline/category can have multiple "qual" schedule rows at different
   // times (e.g. SPW: precizna + brza paljba are separate time slots but share
@@ -107,6 +114,7 @@ export async function processCompetition(
         for (const r of eventData.qual) {
           const shooterId = await resolve(r, slot);
           if (!shooterId) continue;
+          collectShots(r, shooterId, slot, "qual");
           rows.push({
             shooterId,
             competitionId,
@@ -119,7 +127,7 @@ export async function processCompetition(
             qualified: r.qualified || null,
             qualRemark: r.remark,
             ...(stageRemarks(r) ? { remarkDetails: { qual: stageRemarks(r) } } : {}),
-            ...(r.series.length > 0 ? { qualDetail: { series: r.series } } : {}),
+            ...(r.series.length > 0 || r.live ? { qualDetail: { series: r.series, ...(r.live ? { live: r.live } : {}) } } : {}),
             source: "sius_import",
           });
         }
@@ -156,6 +164,7 @@ export async function processCompetition(
         for (const r of finalists) {
           const shooterId = await resolve(r, slot);
           if (!shooterId) continue;
+          collectShots(r, shooterId, slot, "final");
           rows.push({
             shooterId,
             competitionId,
@@ -236,6 +245,7 @@ export async function processCompetition(
   const snapshotKey = `results:${competitionId}`;
   const snapshot = JSON.stringify(dedupedRows);
   if (lastWritten.get(snapshotKey) === snapshot) {
+    await saveShots();
     await recomputeForma();
     return mixedUpserted;
   }
@@ -300,6 +310,7 @@ export async function processCompetition(
     for (const r of written) changed.add(r.shooterId);
   }
 
+  await saveShots();
   await recomputeForma();
   lastWritten.set(snapshotKey, snapshot);
 

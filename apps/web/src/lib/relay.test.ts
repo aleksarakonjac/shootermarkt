@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
-import { ageGroupsOnly, groupFromBirthYear, mergeLive, mqttUnits, relayCategory, relaySlots, relayToSiusData } from "./relay";
+import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, rankLive, relayCategory, relaySlots, relayToSiusData } from "./relay";
 
 const row = (over: Partial<LiveUnit["rows"][number]> = {}): LiveUnit["rows"][number] => ({
   rank: 1, sortOrder: 1, bib: "101", firstName: "Marko", lastName: "Testović", organisation: "SRB", birthYear: null, gender: "M", firingPoint: "1",
@@ -71,6 +71,44 @@ describe("MQTT + ODF", () => {
   });
   const arw = (group: string, rows: LiveUnit["rows"], over: Partial<LiveUnit> = {}) =>
     unit({ unitCode: `ARW|qual|${group}`, discipline: "ARW", eventName: "10m AIR RIFLE WOMEN", group, rows, ...over });
+
+  it("rankLive: strong two series beat a finished average match; finished order stays literal; no score = no rank", () => {
+    const r = (bib: string, shotNum: number, total: number | null, over = {}) => row({ bib, shotNum, total, qualMark: null, series: [], planned: 60, ...over });
+    const out = rankLive([
+      r("done618", 60, 618), r("done632", 60, 632), r("two", 20, 211), r("lucky", 1, 10.9), r("idle", 0, 0), r("dns", 0, 0, { irm: "DNS" }),
+      ...[616, 615, 614].map((t) => r(`d${t}`, 60, t)),
+    ]);
+    const rank = Object.fromEntries(out.map((x) => [x.bib, x.rank]));
+    expect(rank["done632"]).toBe(1); // 2 serije po 105.5 ne prestižu 632
+    expect(rank["two"]).toBe(2); // a prestižu 618 (prosek serije 103)
+    expect(rank["two"]).toBeLessThan(rank["lucky"]!); // jedan hitac 10.9 ne vodi
+    expect([rank["done618"]! < rank["d616"]!, rank["d616"]! < rank["d615"]!]).toEqual([true, true]);
+    expect([rank["idle"], rank["dns"], out.find((x) => x.bib === "idle")!.total]).toEqual([null, null, null]);
+    // svi završili: običan rang
+    expect(rankLive([r("a", 60, 600), r("b", 60, 601)]).map((x) => x.bib)).toEqual(["b", "a"]);
+  });
+
+  it("live marker only while shooting, gone once official", () => {
+    const rows = rankLive([row({ bib: "1", shotNum: 20, total: 200, qualMark: null })]);
+    expect(relayToSiusData([unit({ rows })]).get("APM")!.qual[0].live).toEqual({ shots: 20, of: 60 });
+    expect(relayToSiusData([unit({ rows, status: "OFFICIAL" })]).get("APM")!.qual[0].live).toBeUndefined();
+  });
+
+  it("group from the entry list when ODF never sent the shooter; same category joins the ODF list; ODF wins", () => {
+    const start = unit({ unitCode: "start|", status: "START_LIST", discipline: null, phase: null, rows: [
+      row({ bib: "1", group: "JUNIORI", birthYear: 2007 }), row({ bib: "2", group: "U16" }), row({ bib: "3", group: "U16" })] });
+    const [mqtt] = mqttUnits([lane("1", 10, 100), lane("2", 10, 99), lane("3", 10, 98)], new Map());
+    const { units, unplaced } = mergeLive([arw("U21", [row({ bib: "9", shotNum: 5, total: 50 })]), arw("U18", [row({ bib: "3", shotNum: 5, total: 50 })])], mqtt, start);
+    expect(unplaced).toEqual([]);
+    expect(Object.fromEntries(units.map((u) => [u.group, u.rows.map((r) => r.bib).sort()]))).toEqual({ U21: ["1", "9"], U18: ["3"], U16: ["2"] });
+    expect(units.find((u) => u.group === "U21")!.rows.find((r) => r.bib === "1")!.birthYear).toBe(2007);
+  });
+
+  it("mqttUnits caps stored rows but keeps updating known shooters", () => {
+    const many = Array.from({ length: MQTT_MAX_ROWS + 5 }, (_, i) => lane(String(i), 1, 10));
+    const [u] = mqttUnits([...many, lane("0", 2, 20)], new Map());
+    expect([u.rows.length, u.rows[0].total]).toEqual([MQTT_MAX_ROWS, 20]);
+  });
 
   it("mqttUnits keeps earlier relays, newer shot count wins, resolved group survives, version tracks content", () => {
     const [first] = mqttUnits([lane("1", 10, 100), lane("2", 10, 99)], new Map());

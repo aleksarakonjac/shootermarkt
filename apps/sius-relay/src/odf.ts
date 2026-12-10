@@ -66,6 +66,9 @@ export function splitOdf(buf: string): { messages: string[]; rest: string } {
   }
 }
 
+/** One shot; same fields as `Shot` in packages/db (series index is added on the server). x/y in mm from the centre, +y up. */
+export type LiveShot = { n: number; s: number; w: number; i: boolean; x: number | null; y: number | null; t: string | null };
+
 export type LiveRow = {
   rank: number | null;
   sortOrder: number;
@@ -84,6 +87,8 @@ export type LiveRow = {
   qualMark: string | null; // "Q" = qualified for the final
   irm: string | null; // DNS / DNF / DSQ
   eliminated: boolean; // final: SH_ELIMINATED=Y or IRM="RuledOut"
+  planned?: number | null; // shots in the whole stage (SH_SHOTCOUNT), e.g. 60
+  shots?: LiveShot[]; // only in transit: written to result_shots, never stored in relay_snapshots
   group?: string | null; // MQTT rows only: shooter group resolved on the server ('?' = could not resolve)
 };
 
@@ -124,6 +129,27 @@ const phaseOf = (active?: string): LiveUnit['phase'] =>
 
 const IRM = new Set(['DNS', 'DNF', 'DSQ']);
 
+/** Newest entry per shot number, in order. Finals list every shot twice (SH_SHOT and SH_FINAL_SHOT). */
+function byNumber(shots: (LiveShot | null)[]): LiveShot[] {
+  const m = new Map<number, LiveShot>();
+  for (const s of shots) if (s && s.n >= 1 && s.n <= 200) m.set(s.n, s);
+  return [...m.values()].sort((a, b) => a.n - b.n);
+}
+
+function shot(n: number | null, value: unknown, x: number | null, y: number | null, t: unknown, inner = false): LiveShot | null {
+  const s = parseFloat(String(value ?? '').trim()); // MQTT pads (" 9.8"), inner tens may carry a mark ("10x")
+  if (n == null || !Number.isInteger(n) || !Number.isFinite(s) || s < 0 || s > 10.9) return null;
+  const mm = (v: number | null) => (v == null ? null : Math.round(v * 100) / 100);
+  const xy = x != null && y != null;
+  return { n, s, w: Math.floor(s), i: inner || /[x*]/i.test(String(value)), x: xy ? mm(x) : null, y: xy ? mm(y) : null, t: t ? String(t).slice(0, 40) : null };
+}
+
+function odfShot(x: XmlNode): LiveShot | null {
+  const ext = (code: string) => kids(kid(x, 'Extensions'), 'Extension').find((e) => e.attrs.Code === code)?.attrs.Value;
+  const coord = (code: string) => { const v = num(ext(code)); return v == null ? null : v / 100; }; // 1/100 mm
+  return shot(num(x.attrs.Pos), x.attrs.Value, coord('SH_SHOT_X'), coord('SH_SHOT_Y'), ext('SH_TIMESTAMP'));
+}
+
 function parseRow(r: XmlNode, phase: LiveUnit['phase']): LiveRow {
   const competitor = kid(r, 'Competitor');
   const athlete = kid(kid(competitor, 'Composition'), 'Athlete');
@@ -136,7 +162,8 @@ function parseRow(r: XmlNode, phase: LiveUnit['phase']): LiveRow {
   const finalSeries = byPos(ers.filter((x) => x.attrs.Code === 'SH_FINAL_SERIE'));
   const series = phase === 'final' && finalSeries.length ? finalSeries : byPos(kids(kid(position, 'Extensions'), 'Extension').filter((x) => x.attrs.Code === 'SH_SECTOR'));
   // SH_SHOTCOUNT is the planned number of shots (60 even after the first series); count the fired ones.
-  const fired = ers.filter((x) => x.attrs.Code === 'SH_SHOT' || x.attrs.Code === 'SH_FINAL_SHOT').length;
+  const shots = byNumber(['SH_FINAL_SHOT', 'SH_SHOT'].flatMap((code) => ers.filter((x) => x.attrs.Code === code).map(odfShot)));
+  const fired = shots.length;
   const remark = num(r.attrs.Remark);
   const born = num(data?.BirthDayValue?.slice(0, 4));
   const irm = r.attrs.IRM ?? '';
@@ -157,6 +184,8 @@ function parseRow(r: XmlNode, phase: LiveUnit['phase']): LiveRow {
     series,
     seriesNum: null,
     shotNum: fired || num(er('SH_SHOT_NUM')?.attrs.Value),
+    planned: num(kids(kid(position, 'Extensions'), 'Extension').find((x) => x.attrs.Code === 'SH_SHOTCOUNT')?.attrs.Value),
+    shots,
     qualMark: r.attrs.QualificationMark || null,
     irm: IRM.has(irm) ? irm : null,
     eliminated: irm === 'RuledOut' || er('SH_ELIMINATED')?.attrs.Value === 'Y',
@@ -235,13 +264,19 @@ const laneNum = (v: unknown) => {
 
 /** One exerciseviewdata message → one shooter's live row, or null if unusable (no bib, team/mixed event, final). */
 export function parseLane(json: string): LaneRow | null {
-  let d: any;
   try {
-    d = JSON.parse(json);
+    return laneRow(JSON.parse(json));
   } catch {
-    return null;
+    return null; // not JSON or an unexpected shape: skip this lane, never fail the request (ODF is in it too)
   }
+}
+
+/** The broker is open to the range LAN, so text is capped before it gets stored. */
+const text = (v: unknown) => String(v ?? '').trim().slice(0, 100);
+
+function laneRow(d: any): LaneRow | null {
   const bib = String(d?.User?.MemberId ?? '').trim();
+  if (bib.length > 32) return null;
   const discipline = disciplineOf(d?.ShootName);
   // ponytail: qualification only. Finals are always on the big screen, so ODF has them; add finals here once
   // a real final has been recorded over MQTT (elimination order, shoot-offs).
@@ -250,27 +285,32 @@ export function parseLane(json: string): LaneRow | null {
 
   const shots = [...(d.ShotsInGroup ?? []), d.SelectedShot].filter(Boolean); // Demo=true on every simulator shot, so it is not a filter
   const fired = d.IsSighting ? 0 : Math.max(0, ...shots.map((s) => laneNum(s.ShotNumber) ?? 0));
+  // SiusRank sends the current series only; the agent (0.3+) adds the earlier ones it has seen as RelayShots.
+  const mm = (v: unknown) => { const n = laneNum(v); return n == null ? null : n * 1000; };
+  const all = byNumber([...(d.RelayShots ?? []), ...shots].filter(Boolean).map((s: any) =>
+    shot(laneNum(s.ShotNumber), s.Scores?.[0], mm(s.XCoordinateInM), mm(s.YCoordinateInM), s.TimeStamp, s.InnerTen === true))).filter((s) => s.n <= fired);
   const total = laneNum(d.ShootTotal?.[0]);
   const u = d.User;
   return {
     key: `${discipline}|${phase}`,
     exerciseId: String(d.ExerciseId ?? ''),
-    eventName: String(d.ShootName),
+    eventName: text(d.ShootName),
     row: {
       rank: fired ? laneNum(d.Rank) : null,
       sortOrder: 0,
       bib,
-      firstName: u.FirstName || null,
-      lastName: u.Name || u.DisplayName || '',
-      organisation: u.DisplayNation || u.NationIOC || null,
+      firstName: text(u.FirstName) || null,
+      lastName: text(u.Name || u.DisplayName),
+      organisation: text(u.DisplayNation || u.NationIOC) || null,
       birthYear: null,
       gender: null,
-      firingPoint: d.LaneNumber != null ? String(d.LaneNumber) : null,
+      firingPoint: text(d.LaneNumber) || null,
       total: fired ? total : null, // sighters / not started: no score, never 0
       inners: fired ? laneNum(d.NrOfInnerTens) : null,
-      series: fired ? (d.GroupTotals ?? []).map((g: unknown[]) => laneNum(g?.[0])).filter((v: number | null): v is number => v != null) : [],
+      series: fired ? (d.GroupTotals ?? []).slice(0, 20).map((g: unknown[]) => laneNum(g?.[0])).filter((v: number | null): v is number => v != null) : [],
       seriesNum: null,
       shotNum: fired,
+      shots: all,
       qualMark: null,
       irm: null,
       eliminated: false,

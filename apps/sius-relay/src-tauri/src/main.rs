@@ -78,6 +78,35 @@ async fn create_competition(state: tauri::State<'_, State>, competition: Value) 
     .map_err(|e| e.to_string())?
 }
 
+/// Entry list (Excel/CSV) dropped into the app → shooter groups on the site.
+#[tauri::command]
+async fn upload_start_list(state: tauri::State<'_, State>, name: String, bytes: Vec<u8>) -> Result<Value, String> {
+    let (url, token, id) = {
+        let s = lock(&state);
+        let Some(id) = s.settings.competition_id else { return Err("Prvo izaberi takmičenje".into()) };
+        if s.settings.token.is_empty() {
+            return Err("Unesi token u Podešavanjima".into());
+        }
+        (format!("{}/api/relay/start-list", s.settings.server.trim_end_matches('/')), s.settings.token.clone(), id)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = client()
+            .post(url)
+            .query(&[("competitionId", id.to_string()), ("name", name)])
+            .bearer_auth(token)
+            .header("content-type", "application/octet-stream")
+            .body(bytes)
+            .send()
+            .map_err(|e| format!("nema veze sa sajtom: {}", e.without_url()))?;
+        if !res.status().is_success() {
+            return Err(error_of(res));
+        }
+        res.json::<Value>().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         // two copies would push the same competition twice at once
@@ -93,7 +122,7 @@ fn main() {
             app.manage(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![status, save_settings, select_competition, list_competitions, create_competition])
+        .invoke_handler(tauri::generate_handler![status, save_settings, select_competition, list_competitions, create_competition, upload_start_list])
         .run(tauri::generate_context!())
         .expect("error while running Shootermarkt Relay");
 }

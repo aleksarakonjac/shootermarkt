@@ -6,7 +6,7 @@
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "label": "main", "title": "Shootermarkt Relay", "width": 820, "height": 760, "minWidth": 560, "minHeight": 480 }],
+    "windows": [{ "label": "main", "title": "Shootermarkt Relay", "width": 820, "height": 760, "minWidth": 560, "minHeight": 480, "dragDropEnabled": false }],
     "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" }
   },
   "bundle": {

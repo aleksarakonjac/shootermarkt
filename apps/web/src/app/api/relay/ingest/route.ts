@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
 import { competitions, disciplines, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
 import { parseLane, parseResult, type LaneRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
-import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots } from "@/lib/relay";
+import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, START_UNIT, withoutShots } from "@/lib/relay";
 import { revalidateCompetitionPages } from "@/lib/revalidate-public";
 
 export const maxDuration = 60;
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
   const [comp] = await db
     .select({
       id: competitions.id,
-      year: sql<number>`extract(year from ${competitions.date})::int`,
+      year: sql<number>`extract(year from ${competitions.date}::date)::int`,
       external: sql<boolean>`${competitions.issfId} is not null or ${competitions.siusId} is not null`,
       // ±2 dana oko takmičenja, po satu baze (operator postavlja dan ranije, bilten stiže dan kasnije)
       inWindow: sql<boolean>`current_date between ${competitions.date}::date - 2 and coalesce(${competitions.dateEnd}, ${competitions.date})::date + 2`,
@@ -86,7 +86,9 @@ export async function POST(req: NextRequest) {
     let roster: Awaited<ReturnType<typeof loadShooterRoster>>;
     try {
       roster = await loadShooterRoster([comp.id]);
-      live = await liveUnits(comp.id, comp.year, changed, roster);
+      const [start] = await db.select({ payload: relaySnapshots.payload }).from(relaySnapshots)
+        .where(and(eq(relaySnapshots.competitionId, comp.id), eq(relaySnapshots.unitCode, START_UNIT)));
+      live = await liveUnits(comp.id, comp.year, changed, roster, start?.payload as LiveUnit | undefined);
     } catch (e) {
       console.error(`[relay] comp ${comp.id} merge failed:`, e);
       return NextResponse.json({ error: "Obrada rezultata nije uspela, šaljem ponovo" }, { status: 500 });
@@ -105,7 +107,7 @@ export async function POST(req: NextRequest) {
     }
     await db
       .insert(relaySnapshots)
-      .values(changed.map((u) => ({ competitionId: comp.id, unitCode: u.unitCode, version: u.version, status: u.status, payload: u })))
+      .values(changed.map((u) => ({ competitionId: comp.id, unitCode: u.unitCode, version: u.version, status: u.status, payload: withoutShots(u) })))
       .onConflictDoUpdate({
         target: [relaySnapshots.competitionId, relaySnapshots.unitCode],
         set: { version: sql`excluded.version`, status: sql`excluded.status`, payload: sql`excluded.payload`, receivedAt: sql`now()` },
@@ -116,7 +118,7 @@ export async function POST(req: NextRequest) {
       .where(and(eq(relaySnapshots.competitionId, comp.id), inArray(relaySnapshots.unitCode, unchanged)));
   }
 
-  const [summary, issues] = await Promise.all([
+  const [summary, issues, [start]] = await Promise.all([
     db
       .select({
         unitCode: relaySnapshots.unitCode,
@@ -128,13 +130,15 @@ export async function POST(req: NextRequest) {
         shooters: sql<number>`jsonb_array_length(${relaySnapshots.payload}->'rows')`,
       })
       .from(relaySnapshots)
-      .where(eq(relaySnapshots.competitionId, comp.id)),
+      .where(and(eq(relaySnapshots.competitionId, comp.id), ne(relaySnapshots.unitCode, START_UNIT))),
     db
       .select({ message: relayIssues.message, at: relayIssues.createdAt })
       .from(relayIssues)
       .where(and(eq(relayIssues.competitionId, comp.id), isNull(relayIssues.resolvedAt)))
       .orderBy(desc(relayIssues.createdAt))
       .limit(50),
+    db.select({ n: sql<number>`jsonb_array_length(${relaySnapshots.payload}->'rows')` }).from(relaySnapshots)
+      .where(and(eq(relaySnapshots.competitionId, comp.id), eq(relaySnapshots.unitCode, START_UNIT))),
   ]);
 
   return NextResponse.json({
@@ -146,6 +150,7 @@ export async function POST(req: NextRequest) {
       category: unitCode.startsWith(MQTT_UNIT) ? "MQTT (svi strelci)" : relayCategory(u.group, u.eventName) ?? `? ${u.group}`,
     })),
     issues,
+    startList: start?.n ?? 0, // strelaca sa grupom iz prijava
   });
 }
 
@@ -154,7 +159,7 @@ export async function POST(req: NextRequest) {
  * strelcima (lib/relay.ts mergeLive). U takmičenju samo sa uzrasnim grupama grupa MQTT strelca bez ODF liste
  * dolazi iz godišta u bazi (upisuje se u MQTT jedinicu, traži se jednom). Ostali bez grupe → poruka operateru.
  */
-async function liveUnits(competitionId: number, year: number, changed: LiveUnit[], roster: Awaited<ReturnType<typeof loadShooterRoster>>): Promise<LiveUnit[]> {
+async function liveUnits(competitionId: number, year: number, changed: LiveUnit[], roster: Awaited<ReturnType<typeof loadShooterRoster>>, start?: LiveUnit): Promise<LiveUnit[]> {
   const keyOf = (u: LiveUnit) => `${u.discipline}|${u.phase}`;
   const keys = [...new Set(changed.filter((u) => u.discipline && u.phase).map(keyOf))];
   const loaded = keys.length
@@ -171,16 +176,16 @@ async function liveUnits(competitionId: number, year: number, changed: LiveUnit[
     const units = [...all.values()].filter((u) => keyOf(u) === key);
     const odf = units.filter((u) => !u.unitCode.startsWith(MQTT_UNIT));
     const mqtt = units.find((u) => u.unitCode.startsWith(MQTT_UNIT));
-    if (mqtt && ageGroupsOnly(odf) && await groupsFromBirthYear(mqtt, odf, year, roster) && !changed.includes(mqtt)) {
+    if (mqtt && ageGroupsOnly(odf) && await groupsFromBirthYear(mqtt, [...odf, ...(start ? [start] : [])], year, roster) && !changed.includes(mqtt)) {
       changed.push(mqtt); // nove grupe se čuvaju i kad u ovom zahtevu nije bilo novih hitaca
     }
-    const { units: merged, unplaced } = mergeLive(odf, mqtt);
+    const { units: merged, unplaced } = mergeLive(odf, mqtt, start);
     out.push(...merged);
     if (unplaced.length > 0) {
       const names = unplaced.slice(0, 3).map((r) => `${r.lastName} ${r.firstName ?? ""} (${r.bib})`.trim()).join(", ");
       await db.insert(relayIssues).values({
         competitionId, key: `mqtt-group:${key}`,
-        message: `MQTT ${key}: strelci bez poznate grupe (npr. ${names}) — uživo se ne prikazuju dok se rang lista njihove grupe jednom ne otvori u SiusRank-u.`,
+        message: `MQTT ${key}: strelci bez poznate grupe (npr. ${names}) — uživo se ne prikazuju dok se rang lista njihove grupe jednom ne otvori u SiusRank-u ili se u adminu ne ubace prijave.`,
       }).onConflictDoNothing();
     }
   }

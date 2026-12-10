@@ -27,4 +27,6 @@ test('sighters, empty bib, team events, finals and garbage are not results', () 
   assert.equal(parseLane(with_({ ShootName: '10m AIR RIFLE MIXED TEAM' })), null);
   assert.equal(parseLane(with_({ PracticeName: 'Final' })), null);
   assert.equal(parseLane('{"broken'), null);
+  assert.equal(parseLane(with_({ ShotsInGroup: 5 })), null); // wrong shape must not throw
+  assert.equal(parseLane(with_({ User: { ...d.User, MemberId: '9'.repeat(33) } })), null);
 });

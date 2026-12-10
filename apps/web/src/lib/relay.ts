@@ -22,7 +22,7 @@ export function relayCategory(group: string | null, eventName: string | null = n
   return null;
 }
 
-function toSiusResult(r: LiveRow): SiusLiveResult {
+function toSiusResult(r: LiveRow, unit: LiveUnit): SiusLiveResult {
   const firstName = r.firstName ?? "";
   return {
     rank: r.irm ? null : r.rank,
@@ -42,6 +42,9 @@ function toSiusResult(r: LiveRow): SiusLiveResult {
     shootOff: null,
     record: null,
     birthYear: r.birthYear,
+    ...(unit.phase === "qual" && !DONE.has(unit.status) && !r.irm && r.shotNum && r.planned && r.shotNum < r.planned
+      ? { live: { shots: r.shotNum, of: r.planned } } : {}),
+    ...(r.shots?.length ? { relayShots: { shots: r.shots, done: DONE.has(unit.status) } } : {}),
   };
 }
 
@@ -54,7 +57,7 @@ export function relayToSiusData(units: LiveUnit[]): Map<string, SiusLiveData> {
     const eventCode = siusEventCodes(u.discipline, category)[0];
     if (!eventCode) continue;
     const data = out.get(eventCode) ?? { qual: [], elim: [], final: [] };
-    const rows = u.rows.filter((r) => r.total != null || r.irm).map(toSiusResult);
+    const rows = u.rows.filter((r) => r.total != null || r.irm).map((r) => toSiusResult(r, u));
     if (u.phase === "qual") data.qual = rows;
     else data.final = rows;
     out.set(eventCode, data);
@@ -116,7 +119,15 @@ export function relaySlots(
 // pogađa: rezultat bez sigurne grupe se ne upisuje (pogrešna kategorija bi ostala u bazi).
 
 export const MQTT_UNIT = "mqtt|";
+/** Redovi se čuvaju kroz ceo dan, pa bez granice izmišljeni brojevi sa mreže rastu bez kraja. */
+export const MQTT_MAX_ROWS = 1000;
 const DONE = new Set(["OFFICIAL", "UNOFFICIAL"]);
+
+/** relay_snapshots jedinica sa grupama iz prijava (admin → Live relay): redovi nose samo bib, group i birthYear. */
+export const START_UNIT = "start|";
+
+/** Jedinica za relay_snapshots: pogoci idu u result_shots, ovde bi se svakih 10 s čitali i prepisivali. */
+export const withoutShots = (u: LiveUnit): LiveUnit => ({ ...u, rows: u.rows.map(({ shots: _, ...r }) => r) });
 
 /** 32-bit otisak sadržaja: verzija MQTT jedinice menja se i kad se hitac ispravi (isti broj hitaca). */
 function fingerprint(rows: LiveRow[]): number {
@@ -144,8 +155,9 @@ export function mqttUnits(lanes: LaneRow[], stored: Map<string, LiveUnit>): Live
       out.set(code, u);
     }
     const i = u.rows.findIndex((r) => r.bib === l.row.bib);
-    if (i < 0) u.rows.push(l.row);
-    else if ((l.row.shotNum ?? 0) >= (u.rows[i].shotNum ?? 0)) u.rows[i] = { ...l.row, group: u.rows[i].group };
+    if (i < 0) {
+      if (u.rows.length < MQTT_MAX_ROWS) u.rows.push(l.row);
+    } else if ((l.row.shotNum ?? 0) >= (u.rows[i].shotNum ?? 0)) u.rows[i] = { ...l.row, group: u.rows[i].group };
   }
   for (const u of out.values()) u.version = fingerprint(u.rows);
   return [...out.values()];
@@ -180,20 +192,54 @@ const byScore = (a: LiveRow, b: LiveRow) => {
   return 0;
 };
 
+/** Hitaca u kvalifikacijama 10 m kad ih ODF ne navede. */
+const QUAL_SHOTS = 60;
+/**
+ * Koliko hitaca vredi prosek cele liste pri predviđanju: posle prve serije prosek strelca nosi pola težine,
+ * posle tri serije tri četvrtine. Izmereno na 187 kvalifikacija u bazi (2026-12-11): 10 daje najmanju grešku;
+ * plasman posle 2 serije promaši u proseku 13 mesta, a po trenutnom zbiru 27.
+ */
+const PRIOR_SHOTS = 10;
+
+/**
+ * Plasman dok meč traje, po predviđenom krajnjem rezultatu (zbir + preostali hici × očekivani prosek), da strelci
+ * kasnije smene ne stoje na dnu. Ko je završio, predviđanje mu je stvarni rezultat, pa na kraju ostaje običan rang.
+ */
+export function rankLive(rows: LiveRow[]): LiveRow[] {
+  // Nije počeo: SiusRank mu ume da pošalje 0 — to nije rezultat.
+  const list = rows.map((r) => (!r.irm && !r.shotNum && r.total === 0 ? { ...r, total: null } : r));
+  const planned = Math.max(0, ...list.map((r) => r.planned ?? 0)) || QUAL_SHOTS;
+  const started = list.filter((r) => !r.irm && r.total != null).map((r) => {
+    const of = Math.max(planned, r.shotNum ?? 0);
+    return { row: { ...r, planned: of }, total: r.total!, of, fired: r.shotNum || of };
+  });
+  const avg = started.reduce((a, s) => a + s.total, 0) / (started.reduce((a, s) => a + s.fired, 0) || 1);
+  const ranked = started
+    .map((s) => ({ row: s.row, expected: s.total + ((s.of - s.fired) * (s.total + PRIOR_SHOTS * avg)) / (s.fired + PRIOR_SHOTS) }))
+    .sort((a, b) => (Math.abs(b.expected - a.expected) > 1e-6 ? b.expected - a.expected : byScore(a.row, b.row)))
+    .map(({ row }, i) => ({ ...row, rank: i + 1 }));
+  const rest = list.filter((r) => r.irm || r.total == null).map((r) => ({ ...r, rank: null }));
+  return [...ranked, ...rest].map((r, i) => ({ ...r, sortOrder: i + 1 }));
+}
+
 /**
  * Žive liste jedne discipline|faze: ODF liste + MQTT strelci. Grupa MQTT strelca = ODF lista u kojoj je
- * njegov broj (može ih biti više, npr. Regulars i U21), inače `row.group` (iz godišta). Bez grupe → `unplaced`.
+ * njegov broj (može ih biti više, npr. Regulars i U21), inače prijave (`start`), inače `row.group` (iz
+ * godišta). Bez grupe → `unplaced`.
  */
-export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined): { units: LiveUnit[]; unplaced: LiveRow[] } {
+export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: LiveUnit): { units: LiveUnit[]; unplaced: LiveRow[] } {
   const units = new Map(odf.map((u) => [groupKey(u.group), { ...u, rows: [...u.rows] }]));
+  const entries = new Map((start?.rows ?? []).map((r) => [r.bib, r]));
+  // Prijave mogu grupu da zovu drugačije ("Juniori") nego SiusRank ("U21"): ista kategorija = ista lista.
+  const odfName = (g: string) => odf.find((u) => relayCategory(u.group) === relayCategory(g))?.group ?? g;
   const member = new Map<string, string[]>();
   for (const u of odf) for (const r of u.rows) if (r.bib) member.set(r.bib, [...(member.get(r.bib) ?? []), u.group ?? ""]);
 
-  const touched = new Set<LiveUnit>();
   const unplaced: LiveRow[] = [];
   for (const row of mqtt?.rows ?? []) {
     if (!row.shotNum) continue; // probni hici / nije počeo
-    const groups = member.get(row.bib ?? "") ?? (row.group && row.group !== "?" ? [row.group] : []);
+    const entry = entries.get(row.bib);
+    const groups = member.get(row.bib ?? "") ?? (entry?.group ? [odfName(entry.group)] : row.group && row.group !== "?" ? [row.group] : []);
     if (groups.length === 0) unplaced.push(row);
     for (const g of groups) {
       let u = units.get(groupKey(g));
@@ -203,18 +249,17 @@ export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined): { units:
       }
       if (DONE.has(u.status)) continue; // zvanična lista se ne dira
       const i = u.rows.findIndex((r) => r.bib === row.bib);
-      if (i >= 0 && (u.rows[i].shotNum ?? 0) >= row.shotNum) continue;
-      const { group: _, ...live } = row;
+      if (i >= 0 && (u.rows[i].shotNum ?? 0) >= row.shotNum) {
+        // ODF pobeđuje, ali sačuvana ODF lista nema pogotke: nov MQTT hit se ne gubi.
+        if (u.rows[i].shotNum === row.shotNum && !u.rows[i].shots?.length && row.shots?.length) u.rows[i] = { ...u.rows[i], shots: row.shots };
+        continue;
+      }
+      const { group: _, ...live } = { ...row, birthYear: row.birthYear ?? entry?.birthYear ?? null };
       u.rows[i >= 0 ? i : u.rows.length] = i >= 0
-        ? { ...u.rows[i], total: live.total, inners: live.inners, series: live.series, shotNum: live.shotNum }
+        ? { ...u.rows[i], total: live.total, inners: live.inners, series: live.series, shotNum: live.shotNum, shots: live.shots }
         : live;
-      touched.add(u);
     }
   }
-  // Rang se računa ponovo u celoj listi (MQTT Rank je SiusRank-ov rang u jednoj grupi strelca).
-  for (const u of touched) {
-    const ranked = u.rows.filter((r) => !r.irm).sort(byScore);
-    u.rows = [...ranked, ...u.rows.filter((r) => r.irm)].map((r, i) => ({ ...r, sortOrder: i + 1, rank: r.irm || r.total == null ? null : ranked.indexOf(r) + 1 }));
-  }
+  for (const u of units.values()) if (u.phase === "qual" && !DONE.has(u.status)) u.rows = rankLive(u.rows);
   return { units: [...units.values()], unplaced };
 }

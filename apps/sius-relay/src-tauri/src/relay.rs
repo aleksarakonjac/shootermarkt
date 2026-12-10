@@ -8,7 +8,7 @@
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -27,6 +27,8 @@ const LANES_EVERY: Duration = Duration::from_secs(10);
 const MQTT_TOPIC: &str = "siusrank/exerciseviewdata/#"; // per-lane live view, every shooter, every shot
 const MQTT_MAX_PACKET: usize = 4 * 1024 * 1024;
 const LANE_TTL: u64 = 6 * 3600; // a shooter's view is kept (and resent) for the rest of the session, then dropped
+const LANES_FULL_EVERY: Duration = Duration::from_secs(600); // every lane with every shot; in between only what changed
+const RECENT_SHOTS: usize = 20; // shots sent with a changed lane (the site keeps the earlier ones)
 const MAX_LANES: usize = 1000; // server limit per request
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -76,8 +78,24 @@ pub struct Shared {
     mqtt_connected: bool,
     mqtt_error: Option<String>,
     mqtt_msg_at: Option<u64>,
-    lanes: HashMap<String, (u64, String)>, // "ExerciseId|bib" -> (received at, raw exerciseviewdata JSON)
+    lanes: HashMap<String, Lane>, // "ExerciseId|bib" -> newest exerciseviewdata
     lanes_dirty: HashSet<String>,
+}
+
+struct Lane {
+    at: u64,
+    view: Value,
+    shots: BTreeMap<u64, Value>, // SiusRank sends only the current series; earlier ones are collected here
+}
+
+impl Lane {
+    /// Lane JSON for the site, with the last `limit` shots.
+    fn message(&self, limit: usize) -> String {
+        let mut view = self.view.clone();
+        let skip = self.shots.len().saturating_sub(limit);
+        view["RelayShots"] = self.shots.values().skip(skip).cloned().collect();
+        view.to_string()
+    }
 }
 
 pub type State = Arc<Mutex<Shared>>;
@@ -382,9 +400,25 @@ fn mqtt_publish(flags: u8, body: &[u8]) -> Option<(String, Vec<u8>)> {
     Some((topic, payload.to_vec()))
 }
 
+/// Competition shots in one lane view, by shot number, reduced to what the site needs. Sighters never count.
+fn lane_shots(v: &Value) -> Vec<(u64, Value)> {
+    if v["IsSighting"].as_bool() == Some(true) {
+        return Vec::new();
+    }
+    let group = v["ShotsInGroup"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    group
+        .iter()
+        .chain(std::iter::once(&v["SelectedShot"]))
+        .filter_map(|s| {
+            let n = s["ShotNumber"].as_u64().filter(|n| (1..=200).contains(n))?;
+            let keep = ["ShotNumber", "Scores", "XCoordinateInM", "YCoordinateInM", "TimeStamp", "InnerTen"];
+            Some((n, keep.iter().map(|k| (k.to_string(), s[*k].clone())).collect::<serde_json::Map<_, _>>().into()))
+        })
+        .collect()
+}
+
 /// Key of a live lane view: one per shooter per phase, so every relay of the day stays (lanes get reused).
-fn lane_key(json: &str) -> Option<String> {
-    let v: Value = serde_json::from_str(json).ok()?;
+fn lane_key(v: &Value) -> Option<String> {
     let bib = v["User"]["MemberId"].as_str()?.trim();
     if bib.is_empty() {
         return None;
@@ -478,17 +512,21 @@ fn mqtt_session(state: &State, mut sock: TcpStream, gen: u64, attempt: &mut usiz
                 }
                 3 => {
                     let Some((_, payload)) = mqtt_publish(kind & 0x0f, &body) else { continue };
-                    let json = String::from_utf8_lossy(&payload).into_owned();
-                    let Some(key) = lane_key(&json) else { continue };
+                    let Ok(mut view) = serde_json::from_slice::<Value>(&payload) else { continue };
+                    let Some(key) = lane_key(&view) else { continue };
+                    let shots = lane_shots(&view);
+                    view["TargetsViewData"] = Value::Null; // the same shots again
                     let t = now();
                     let mut s = lock(state);
                     s.mqtt_msg_at = Some(t);
-                    if s.lanes.get(&key).map(|(_, x)| x) != Some(&json) {
-                        s.lanes.insert(key.clone(), (t, json));
+                    if s.lanes.get(&key).map(|l| &l.view) != Some(&view) {
+                        let mut all = s.lanes.remove(&key).map(|l| l.shots).unwrap_or_default();
+                        all.extend(shots);
+                        s.lanes.insert(key.clone(), Lane { at: t, view, shots: all });
                         s.lanes_dirty.insert(key);
                     }
                     if s.lanes.len() > MAX_LANES / 2 {
-                        s.lanes.retain(|_, (at, _)| t - *at < LANE_TTL);
+                        s.lanes.retain(|_, l| t - l.at < LANE_TTL);
                     }
                 }
                 _ => {} // CONNACK ok, SUBACK, PINGRESP
@@ -517,9 +555,10 @@ fn pusher(state: State) {
     let http = client();
     let mut last_full: Option<Instant> = None;
     let mut last_lanes: Option<Instant> = None;
+    let mut last_lanes_full: Option<Instant> = None;
     loop {
         thread::sleep(PUSH_EVERY);
-        let (url, token, id, full, codes, lane_keys, body) = {
+        let (url, token, id, full, lanes_full, codes, lane_keys, body) = {
             let mut s = lock(&state);
             let Some(id) = s.settings.competition_id else { continue };
             if s.settings.token.is_empty() {
@@ -527,13 +566,14 @@ fn pusher(state: State) {
             }
             let full = s.force_full || last_full.map_or(true, |t| t.elapsed() >= RESEND_ALL);
             let codes: Vec<String> = if full { s.latest.keys().cloned().collect() } else { s.dirty.iter().filter(|c| s.latest.contains_key(*c)).cloned().collect() };
-            let lanes_due = full || last_lanes.map_or(true, |t| t.elapsed() >= LANES_EVERY);
-            let lane_keys: Vec<String> = match (full, lanes_due) {
+            let lanes_full = s.force_full || last_lanes_full.map_or(true, |t| t.elapsed() >= LANES_FULL_EVERY);
+            let lanes_due = lanes_full || last_lanes.map_or(true, |t| t.elapsed() >= LANES_EVERY);
+            let lane_keys: Vec<String> = match (lanes_full, lanes_due) {
                 (true, _) => s.lanes.keys().cloned().collect(),
                 (false, true) => s.lanes_dirty.iter().filter(|k| s.lanes.contains_key(*k)).cloned().collect(),
                 _ => Vec::new(),
             };
-            if codes.is_empty() && lane_keys.is_empty() && !full {
+            if codes.is_empty() && lane_keys.is_empty() && !full && !lanes_full {
                 continue;
             }
             s.dirty.clear(); // re-added below on failure; new data meanwhile re-marks itself
@@ -543,9 +583,10 @@ fn pusher(state: State) {
             }
             s.force_full = false;
             let messages: Vec<&String> = codes.iter().filter_map(|c| s.latest.get(c).map(|(_, x)| x)).collect();
-            let lanes: Vec<&String> = lane_keys.iter().filter_map(|k| s.lanes.get(k).map(|(_, x)| x)).take(MAX_LANES).collect();
+            let limit = if lanes_full { usize::MAX } else { RECENT_SHOTS };
+            let lanes: Vec<String> = lane_keys.iter().filter_map(|k| s.lanes.get(k).map(|l| l.message(limit))).take(MAX_LANES).collect();
             let body = serde_json::to_vec(&serde_json::json!({ "competitionId": id, "messages": messages, "lanes": lanes })).unwrap_or_default();
-            (format!("{}/api/relay/ingest", s.settings.server.trim_end_matches('/')), s.settings.token.clone(), id, full, codes, lane_keys, body)
+            (format!("{}/api/relay/ingest", s.settings.server.trim_end_matches('/')), s.settings.token.clone(), id, full, lanes_full, codes, lane_keys, body)
         };
 
         let mut gz = GzEncoder::new(Vec::new(), Compression::default());
@@ -568,6 +609,9 @@ fn pusher(state: State) {
             Ok(res) if res.status().is_success() => {
                 if full {
                     last_full = Some(Instant::now());
+                }
+                if lanes_full {
+                    last_lanes_full = Some(Instant::now());
                 }
                 s.push_ok_at = Some(now());
                 s.push_error = None;
@@ -624,13 +668,30 @@ mod tests {
         let (kind, b) = mqtt_take(&mut buf).unwrap().unwrap();
         let (topic, payload) = mqtt_publish(kind & 0x0f, &b).unwrap();
         assert_eq!(topic, "siusrank/exerciseviewdata/lane_016");
-        assert_eq!(lane_key(std::str::from_utf8(&payload).unwrap()).as_deref(), Some("e1|1901"));
+        assert_eq!(lane_key(&serde_json::from_slice(&payload).unwrap()).as_deref(), Some("e1|1901"));
         let (_, b) = mqtt_take(&mut buf).unwrap().unwrap();
         assert_eq!(b.len(), 303);
         assert!(mqtt_take(&mut buf).unwrap().is_none()); // partial packet stays
         assert_eq!(buf, vec![0x30]);
-        assert_eq!(lane_key(r#"{"ExerciseId":"e1","User":{"MemberId":" "}}"#), None);
+        assert_eq!(lane_key(&serde_json::json!({"ExerciseId":"e1","User":{"MemberId":" "}})), None);
         assert!(mqtt_take(&mut vec![0x30, 0xff, 0xff, 0xff, 0xff, 0x01]).is_err());
+    }
+
+    #[test]
+    fn lane_shots_collect_series_without_sighters() {
+        let view = |from: u64, sighting: bool| {
+            let shots: Vec<Value> = (from..from + 10).map(|n| serde_json::json!({"ShotNumber": n, "Scores": ["10.1"], "Id": "x"})).collect();
+            serde_json::json!({"IsSighting": sighting, "ShotsInGroup": shots, "SelectedShot": null})
+        };
+        let mut lane = Lane { at: 0, view: view(11, false), shots: BTreeMap::new() };
+        for v in [view(1, true), view(1, false), view(11, false), view(21, false)] {
+            lane.shots.extend(lane_shots(&v));
+        }
+        assert!(lane_shots(&view(1, true)).is_empty());
+        let sent = |limit| serde_json::from_str::<Value>(&lane.message(limit)).unwrap()["RelayShots"].as_array().unwrap().clone();
+        assert_eq!((sent(usize::MAX).len(), sent(20).len()), (30, 20));
+        assert_eq!(sent(20)[0]["ShotNumber"], 11);
+        assert_eq!(sent(20)[0]["Id"], Value::Null);
     }
 
     #[test]

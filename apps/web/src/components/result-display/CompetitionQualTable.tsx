@@ -296,6 +296,10 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
     return ra - rb;
   });
 
+  // Relay: dok neko još puca, plasman je predviđen (lib/relay rankLive), pa uz strelca stoji koliko je ispalio.
+  const liveOf = (r: CompResultRow) => (r.qualDetail && "live" in r.qualDetail ? r.qualDetail.live ?? null : null);
+  const predicted = sorted.some((r) => liveOf(r) != null);
+
   const flashing = useRowFlash(sorted.map((r) => [r.id, `${r.qualTotal}|${r.qualRank}|${r.qualInners}|${r.remark}|${r.qualified}|${JSON.stringify(r.qualDetail)}`] as const));
   const remarkCodes = assignRemarkCodes(sorted.map((r) => remarkText(r.remark, r.remarkDetails)));
   const remarkLegend: RemarkLegendItem[] = sorted
@@ -351,7 +355,8 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
     const si = sheetId == null ? -1 : sorted.findIndex((r) => r.id === sheetId);
     const sr = si >= 0 ? sorted[si] : null;
     const ranked = sorted.filter((x) => !isUnrankedRemark(x.remark) && x.qualTotal != null);
-    const leaderTotal = ranked.length ? Math.max(...ranked.map((x) => parseFloat(x.qualTotal!))) : null;
+    // Uživo zbirovi nisu uporedivi (neko puca prvu, neko poslednju seriju).
+    const leaderTotal = ranked.length && !predicted ? Math.max(...ranked.map((x) => parseFloat(x.qualTotal!))) : null;
     const qualifiedTotals = ranked.filter((x) => x.qualified === true).map((x) => parseFloat(x.qualTotal!));
     const cutoffTotal = qualifiedTotals.length ? Math.min(...qualifiedTotals) : null;
     const body = sr && (
@@ -553,6 +558,11 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
                     ) : (
                       <span className={`flex flex-col items-center gap-1 max-sm:[&_button]:text-xs max-sm:[&_span]:text-xs ${panelOpen ? "" : "sm:flex-row sm:gap-1.5"}`}>
                         {isTopQual && <QualifiedBadge />}
+                        {liveOf(r) && (
+                          <span className="whitespace-nowrap font-[family-name:var(--font-jetbrains-mono)] text-xs tabular-nums text-[var(--muted)]" title={locale === "en" ? "Shots fired" : "Ispaljeno hitaca"}>
+                            {liveOf(r)!.shots}/{liveOf(r)!.of}
+                          </span>
+                        )}
                         {remarkLabel(null, r.remarkDetails, remarkCodes[idx]) && <RemarkBadge remark={remarkLabel(null, r.remarkDetails, remarkCodes[idx])!} code={remarkCodes[idx]} details={r.remarkDetails} label={`${r.lastName} ${r.firstName}`} className="" />}
                       </span>
                     )}
@@ -628,6 +638,11 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
         </div>
       </div>
       <RemarkLegend items={remarkLegend} />
+      {predicted && (
+        <p className="px-3 py-2 text-xs text-[var(--muted)]">
+          {locale === "en" ? "Live: places are predicted from the average so far, until everyone finishes." : "Uživo: plasman je predviđen po dosadašnjem proseku, dok svi ne završe."}
+        </p>
+      )}
       <BottomSheet open={sheet.sr != null && !desktop} onClose={() => setSheetId(null)} label={sheet.sr ? `${sheet.sr.firstName} ${sheet.sr.lastName}` : ""}>
         {sheet.body}
       </BottomSheet>

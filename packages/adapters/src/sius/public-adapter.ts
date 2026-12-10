@@ -50,6 +50,9 @@ async function pubSeries<T>(query: string, group: string): Promise<{ raw: T; gro
   return { raw, group: used };
 }
 
+/** Isti oblik kao LiveShot u apps/sius-relay/src/odf.ts. */
+export type LiveShotData = { n: number; s: number; w: number; i: boolean; x: number | null; y: number | null; t: string | null };
+
 export interface SiusLiveResult extends SiusExtraRemarks {
   /** null = SIUS gave no rank (DSQ/DNS rows). Such rows carry a status remark and total 0. */
   rank: number | null;
@@ -67,6 +70,10 @@ export interface SiusLiveResult extends SiusExtraRemarks {
   qualificationRemark?: string | null;
   /** Samo sius-relay (ODF BirthDate); results.sius.com ga ne daje. */
   birthYear?: number | null;
+  /** Samo sius-relay: strelac još puca (ispaljeno / ukupno hitaca). */
+  live?: { shots: number; of: number };
+  /** Samo sius-relay: pogoci iz ove poruke i da li je lista zvanična. */
+  relayShots?: { shots: LiveShotData[]; done: boolean };
   /** Gde povući pojedinačne pogotke (jedan po pod-fazi u kojoj se strelac pojavljuje). Relay ih nema. */
   shotRefs?: ShotRef[];
 }

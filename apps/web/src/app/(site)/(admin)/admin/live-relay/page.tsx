@@ -1,12 +1,13 @@
 import { db } from "@shootermarkt/db";
 import { clubs, competitions, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
 import { alias } from "drizzle-orm/pg-core";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
-import { MQTT_UNIT, relayCategory } from "@/lib/relay";
+import { MQTT_UNIT, relayCategory, START_UNIT } from "@/lib/relay";
 import { LiveRelayClient, type RelayIssueRow, type RelayUnitView } from "./live-relay-client";
+import { StartListForm } from "./start-list-form";
 
 export const metadata: Metadata = { title: "Admin · Live relay" };
 
@@ -29,11 +30,31 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
     })
     .from(relaySnapshots)
     .innerJoin(competitions, eq(relaySnapshots.competitionId, competitions.id))
+    .where(ne(relaySnapshots.unitCode, START_UNIT))
     .groupBy(competitions.id)
     .orderBy(desc(lastAt))
     .limit(30);
 
   const selected = list.find((c) => String(c.id) === sp.c) ?? list[0];
+
+  // Takmičenja na koja relay sme da šalje (isti uslov kao lista u agentu), za učitavanje prijava unapred.
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const upcoming = await db
+    .select({
+      id: competitions.id,
+      name: sql<string>`coalesce(${competitions.nameSr}, ${competitions.name})`,
+      date: competitions.date,
+      loaded: sql<number>`coalesce(jsonb_array_length(${relaySnapshots.payload}->'rows'), 0)`,
+    })
+    .from(competitions)
+    .leftJoin(relaySnapshots, and(eq(relaySnapshots.competitionId, competitions.id), eq(relaySnapshots.unitCode, START_UNIT)))
+    .where(and(
+      gte(sql`coalesce(${competitions.dateEnd}, ${competitions.date})`, day(-2)), lte(competitions.date, day(120)),
+      isNull(competitions.issfId), isNull(competitions.siusId),
+    ))
+    .orderBy(asc(competitions.date))
+    .limit(200);
+  const startList = <StartListForm competitions={upcoming} selectedId={upcoming.find((c) => c.id === selected?.id)?.id ?? null} />;
 
   const header = (
     <div className="mb-6">
@@ -54,6 +75,7 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
     return (
       <div>
         {header}
+        {startList}
         <p className="text-sm text-[var(--muted)]">Nijedno takmičenje još nije stiglo sa agenta.</p>
       </div>
     );
@@ -64,7 +86,7 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
     db
       .select({ payload: relaySnapshots.payload, ago: sql<number>`extract(epoch from now() - ${relaySnapshots.receivedAt})::int` })
       .from(relaySnapshots)
-      .where(eq(relaySnapshots.competitionId, selected.id)),
+      .where(and(eq(relaySnapshots.competitionId, selected.id), ne(relaySnapshots.unitCode, START_UNIT))),
     db
       .select({
         id: relayIssues.id,
@@ -99,7 +121,7 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
       discipline: u.discipline,
       // MQTT jedinica = svi strelci sa linija (sirovo); upisuje se kroz ODF grupe, ne kao seniori
       category: u.unitCode.startsWith(MQTT_UNIT) ? "MQTT" : relayCategory(u.group ?? null, u.eventName),
-      group: u.unitCode.startsWith(MQTT_UNIT) ? "svi strelci, grupa iz ODF lista ili godišta" : u.group ?? null,
+      group: u.unitCode.startsWith(MQTT_UNIT) ? "svi strelci, grupa iz ODF lista, prijava ili godišta" : u.group ?? null,
       phase: u.phase,
       eventName: u.eventName,
       status: u.status,
@@ -117,6 +139,7 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
   return (
     <div>
       {header}
+      {startList}
       <nav className="mb-5 flex flex-wrap gap-2" aria-label="Takmičenja">
         {list.map((c) => {
           const online = c.ago <= ONLINE_SECONDS;
