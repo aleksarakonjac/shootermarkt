@@ -80,10 +80,11 @@ export type LiveRow = {
   inners: number | null; // SH_INNER_TENS
   series: number[]; // qual: SH_SECTOR, final: SH_FINAL_SERIE
   seriesNum: number | null;
-  shotNum: number | null; // SH_SHOTCOUNT
+  shotNum: number | null; // fired shots (SH_SHOT elements)
   qualMark: string | null; // "Q" = qualified for the final
   irm: string | null; // DNS / DNF / DSQ
   eliminated: boolean; // final: SH_ELIMINATED=Y or IRM="RuledOut"
+  group?: string | null; // MQTT rows only: shooter group resolved on the server ('?' = could not resolve)
 };
 
 export type LiveUnit = {
@@ -134,7 +135,8 @@ function parseRow(r: XmlNode, phase: LiveUnit['phase']): LiveRow {
   const position = er('SH_POSITION');
   const finalSeries = byPos(ers.filter((x) => x.attrs.Code === 'SH_FINAL_SERIE'));
   const series = phase === 'final' && finalSeries.length ? finalSeries : byPos(kids(kid(position, 'Extensions'), 'Extension').filter((x) => x.attrs.Code === 'SH_SECTOR'));
-  const shotCount = kids(kid(position, 'Extensions'), 'Extension').find((x) => x.attrs.Code === 'SH_SHOTCOUNT')?.attrs.Value;
+  // SH_SHOTCOUNT is the planned number of shots (60 even after the first series); count the fired ones.
+  const fired = ers.filter((x) => x.attrs.Code === 'SH_SHOT' || x.attrs.Code === 'SH_FINAL_SHOT').length;
   const remark = num(r.attrs.Remark);
   const born = num(data?.BirthDayValue?.slice(0, 4));
   const irm = r.attrs.IRM ?? '';
@@ -154,7 +156,7 @@ function parseRow(r: XmlNode, phase: LiveUnit['phase']): LiveRow {
     inners: num(er('SH_INNER_TENS')?.attrs.Value),
     series,
     seriesNum: null,
-    shotNum: num(shotCount ?? er('SH_SHOT_NUM')?.attrs.Value),
+    shotNum: fired || num(er('SH_SHOT_NUM')?.attrs.Value),
     qualMark: r.attrs.QualificationMark || null,
     irm: IRM.has(irm) ? irm : null,
     eliminated: irm === 'RuledOut' || er('SH_ELIMINATED')?.attrs.Value === 'Y',
@@ -178,7 +180,7 @@ function versionOf(date?: string, time?: string, fallback?: string): number {
 
 /**
  * Parse one SiusRank individual ranking (DT_RT_CUMULATIVE_RESULT, ProductType IndividualResults).
- * Returns null for start lists, team rankings, empty rankings and single-relay views (a subset of the overall
+ * Returns null for start lists, team rankings and single-relay views (a subset of the overall
  * ranking of the same event/phase/group, which SiusRank publishes alongside).
  */
 export function parseResult(xml: string): LiveUnit | null {
@@ -190,8 +192,8 @@ export function parseResult(xml: string): LiveUnit | null {
   // Per-relay views carry RelayIndex in the header (SH_RELAY may be missing); the overall ranking has neither.
   const relay = kids(kid(comp, 'UnitInfos'), 'UnitInfo').find((x) => x.attrs.Code === 'SH_RELAY')?.attrs.Value ?? '0';
   if (relay !== '0' || eh.RelayIndex != null) return null;
+  // Empty lists are kept: an empty "Regulars" while shooters shoot means every shooter sits in an age group.
   const results = kids(comp, 'CumulativeResult');
-  if (results.length === 0) return null; // e.g. "Regulars" when every shooter sits in an age group
   const h = body.attrs;
   const phase = phaseOf(eh.ActivePhase);
   const status =
@@ -209,5 +211,69 @@ export function parseResult(xml: string): LiveUnit | null {
     rows: results
       .map((r) => parseRow(r, phase))
       .sort((a, b) => a.sortOrder - b.sortOrder),
+  };
+}
+
+// ── MQTT ─────────────────────────────────────────────────────────────────────
+// SiusRank internal MQTT broker, topic siusrank/exerciseviewdata/lane_NNN (JSON, verified on SiusRank 15.0.1 in
+// a live replay of WYC 2026 ARW, 2026-12-09). Published on every shot for every lane, whatever the operator has
+// open in the UI — the only SiusRank feed that covers age groups nobody opened. Already processed by SiusRank:
+// totals, series, inner tens and Rank (= rank within the shooter's group). It does NOT carry the group itself
+// (User.UserGroup is empty), so the server resolves the group (ODF lists, birth year) — see apps/web/src/lib/relay.ts.
+
+export type LaneRow = {
+  key: string; // "ARW|qual" — discipline|phase
+  exerciseId: string; // SiusRank phase id
+  eventName: string;
+  row: LiveRow;
+};
+
+const laneNum = (v: unknown) => {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').trim());
+  return String(v ?? '').trim() !== '' && Number.isFinite(n) ? n : null;
+};
+
+/** One exerciseviewdata message → one shooter's live row, or null if unusable (no bib, team/mixed event, final). */
+export function parseLane(json: string): LaneRow | null {
+  let d: any;
+  try {
+    d = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  const bib = String(d?.User?.MemberId ?? '').trim();
+  const discipline = disciplineOf(d?.ShootName);
+  // ponytail: qualification only. Finals are always on the big screen, so ODF has them; add finals here once
+  // a real final has been recorded over MQTT (elimination order, shoot-offs).
+  const phase = /^QUAL/i.test(d?.PracticeName ?? '') ? 'qual' : null;
+  if (!bib || !discipline || !phase) return null;
+
+  const shots = [...(d.ShotsInGroup ?? []), d.SelectedShot].filter(Boolean); // Demo=true on every simulator shot, so it is not a filter
+  const fired = d.IsSighting ? 0 : Math.max(0, ...shots.map((s) => laneNum(s.ShotNumber) ?? 0));
+  const total = laneNum(d.ShootTotal?.[0]);
+  const u = d.User;
+  return {
+    key: `${discipline}|${phase}`,
+    exerciseId: String(d.ExerciseId ?? ''),
+    eventName: String(d.ShootName),
+    row: {
+      rank: fired ? laneNum(d.Rank) : null,
+      sortOrder: 0,
+      bib,
+      firstName: u.FirstName || null,
+      lastName: u.Name || u.DisplayName || '',
+      organisation: u.DisplayNation || u.NationIOC || null,
+      birthYear: null,
+      gender: null,
+      firingPoint: d.LaneNumber != null ? String(d.LaneNumber) : null,
+      total: fired ? total : null, // sighters / not started: no score, never 0
+      inners: fired ? laneNum(d.NrOfInnerTens) : null,
+      series: fired ? (d.GroupTotals ?? []).map((g: unknown[]) => laneNum(g?.[0])).filter((v: number | null): v is number => v != null) : [],
+      seriesNum: null,
+      shotNum: fired,
+      qualMark: null,
+      irm: null,
+      eliminated: false,
+    },
   };
 }

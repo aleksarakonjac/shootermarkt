@@ -19,7 +19,7 @@ test('real SiusRank qualification ranking (OFFICIAL, age group, DNS)', () => {
   const [a, b, dns] = u.rows;
   assert.deepEqual(
     { rank: a.rank, bib: a.bib, last: a.lastName, first: a.firstName, org: a.organisation, born: a.birthYear, total: a.total, inners: a.inners, shots: a.shotNum },
-    { rank: 1, bib: '1901', last: 'TESTOVIC', first: 'Ana', org: 'SRB', born: 2007, total: 631.6, inners: 55, shots: 60 },
+    { rank: 1, bib: '1901', last: 'TESTOVIC', first: 'Ana', org: 'SRB', born: 2007, total: 631.6, inners: 55, shots: 2 }, // fixture keeps 2 of 60 shots; SH_SHOTCOUNT (planned) stays 60
   );
   assert.equal(a.series.length, 6);
   assert.equal(Math.round(a.series.reduce((x, y) => x + y, 0) * 10) / 10, a.total);
@@ -45,7 +45,7 @@ test('real SiusRank final: final series, RuledOut = eliminated (not an IRM), mix
   assert.deepEqual({ rank: out.rank, eliminated: out.eliminated, irm: out.irm }, { rank: 5, eliminated: true, irm: null });
 });
 
-test('skips start lists, team rankings, single-relay views and empty rankings', () => {
+test('skips start lists, team rankings and single-relay views; keeps empty rankings', () => {
   const doc = (type: string, header: string, info = '<UnitInfo Code="SH_RELAY" Value="0" />', rows = '<CumulativeResult Rank="1" SortOrder="1" />') =>
     `<OdfBody DocumentType="${type}" Date="20261128" Time="100000000"><Competition><ExtendedHeader EventCode="ARW" ActivePhase="Qualification" ` +
     `EventUnitName="10m AIR RIFLE WOMEN" ${header} /><UnitInfos>${info}</UnitInfos>${rows}</Competition></OdfBody>`;
@@ -54,7 +54,7 @@ test('skips start lists, team rankings, single-relay views and empty rankings', 
   assert.equal(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="TeamResults"')), null);
   assert.equal(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="IndividualResults"', '<UnitInfo Code="SH_RELAY" Value="2" />')), null);
   assert.equal(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="IndividualResults" RelayIndex="0"', '')), null);
-  assert.equal(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="IndividualResults"', undefined, '')), null);
+  assert.deepEqual(parseResult(doc('DT_RT_CUMULATIVE_RESULT', 'ProductType="IndividualResults"', undefined, ''))?.rows, []); // empty list is a signal
   assert.equal(parseResult('<OdfBody DocumentType="DT_KA"/>'), null);
 });
 

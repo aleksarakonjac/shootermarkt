@@ -17,7 +17,7 @@ details[open] summary { margin-bottom: 12px; }
 .lights { display: flex; gap: 18px; }
 .light { display: flex; align-items: center; gap: 8px; }
 .light div { display: grid; }
-.light small { color: var(--muted); max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.light small { color: var(--muted); max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); flex: none; }
 .ok .dot { background: var(--ok); }
 .warn .dot { background: var(--warn); }

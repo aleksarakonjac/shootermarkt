@@ -14,7 +14,7 @@ fn status(state: tauri::State<State>) -> Value {
 
 /// Token left empty in the form = keep the saved one (the UI never receives it back).
 #[tauri::command]
-fn save_settings(state: tauri::State<State>, server: String, token: String, host: String, port: u16, dump: bool) -> Result<(), String> {
+fn save_settings(state: tauri::State<State>, server: String, token: String, host: String, port: u16, mqtt_port: u16, dump: bool) -> Result<(), String> {
     let server = server.trim().trim_end_matches('/').to_string();
     if !server.starts_with("https://") && !server.starts_with("http://localhost") && !server.starts_with("http://127.0.0.1") {
         return Err("Adresa sajta mora počinjati sa https://".into());
@@ -27,6 +27,7 @@ fn save_settings(state: tauri::State<State>, server: String, token: String, host
     }
     next.host = host.trim().to_string();
     next.port = port;
+    next.mqtt_port = mqtt_port;
     next.dump = dump;
     s.update_settings(next)
 }

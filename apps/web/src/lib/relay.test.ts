@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
-import { relayCategory, relaySlots, relayToSiusData } from "./relay";
+import { ageGroupsOnly, groupFromBirthYear, mergeLive, mqttUnits, relayCategory, relaySlots, relayToSiusData } from "./relay";
 
 const row = (over: Partial<LiveUnit["rows"][number]> = {}): LiveUnit["rows"][number] => ({
   rank: 1, sortOrder: 1, bib: "101", firstName: "Marko", lastName: "Testović", organisation: "SRB", birthYear: null, gender: "M", firingPoint: "1",
@@ -61,5 +61,67 @@ describe("relayToSiusData", () => {
       expect.objectContaining({ competitionId: 7, disciplineId: 3, stage: "qual", category: "senior", endTime: at }),
       expect.objectContaining({ disciplineId: 3, stage: "final", endTime: null }),
     ]);
+  });
+});
+
+describe("MQTT + ODF", () => {
+  const lane = (bib: string, shotNum: number, total: number | null, over: Partial<LiveUnit["rows"][number]> = {}) => ({
+    key: "ARW|qual", exerciseId: "x", eventName: "10m AIR RIFLE WOMEN",
+    row: row({ bib, shotNum, total, rank: 1, qualMark: null, inners: 1, series: [], ...over }),
+  });
+  const arw = (group: string, rows: LiveUnit["rows"], over: Partial<LiveUnit> = {}) =>
+    unit({ unitCode: `ARW|qual|${group}`, discipline: "ARW", eventName: "10m AIR RIFLE WOMEN", group, rows, ...over });
+
+  it("mqttUnits keeps earlier relays, newer shot count wins, resolved group survives, version tracks content", () => {
+    const [first] = mqttUnits([lane("1", 10, 100), lane("2", 10, 99)], new Map());
+    expect(first.unitCode).toBe("mqtt|ARW|qual");
+    first.rows[0].group = "U16";
+    const [next] = mqttUnits([lane("1", 20, 205), lane("1", 15, 150)], new Map([[first.unitCode, first]]));
+    expect(next.rows.map((r) => [r.bib, r.shotNum, r.group])).toEqual([["1", 20, "U16"], ["2", 10, undefined]]);
+    const [fixed] = mqttUnits([lane("1", 20, 204.9)], new Map([[next.unitCode, next]]));
+    expect(fixed.version).not.toBe(next.version); // shot corrected, same count
+  });
+
+  it("mergeLive: shooter placed by ODF membership or birth-year group, never guessed; official lists untouched", () => {
+    const odf = [
+      arw("Regulars", []),
+      arw("U16", [row({ bib: "1", shotNum: 10, total: 100, rank: 1 })]),
+      arw("U21", [row({ bib: "9", shotNum: 60, total: 600 })], { status: "OFFICIAL" }),
+    ];
+    const [mqtt] = mqttUnits([
+      lane("1", 20, 200), // in open U16 list, MQTT newer
+      lane("2", 30, 310, { group: "U16" }), // not in any list, group from birth year
+      lane("3", 30, 320, { group: "U18" }), // group nobody opened → new list
+      lane("4", 30, 330), // unknown group → not placed
+      lane("5", 0, null, { group: "U16" }), // sighters
+      lane("9", 50, 500), // official U21 list wins
+    ], new Map());
+    const { units, unplaced } = mergeLive(odf, mqtt);
+    const g = (name: string) => units.find((u) => u.group === name)!;
+    expect(g("U16").rows.map((r) => [r.bib, r.total, r.rank])).toEqual([["2", 310, 1], ["1", 200, 2]]);
+    expect(g("U18")).toMatchObject({ unitCode: "ARW|qual|U18", status: "LIVE", rows: [{ bib: "3", rank: 1 }] });
+    expect(g("U21").rows).toEqual(odf[2].rows);
+    expect(g("Regulars").rows).toEqual([]);
+    expect(unplaced.map((r) => r.bib)).toEqual(["4"]);
+    expect(g("U16").rows.every((r) => !("group" in r))).toBe(true);
+  });
+
+  it("ODF row with the same or more shots wins over MQTT; ODF qualification mark is kept", () => {
+    const odf = [arw("Regulars", [row({ bib: "1", shotNum: 60, total: 600, qualMark: "Q" }), row({ bib: "2", shotNum: 50, total: 500, qualMark: null })])];
+    const [mqtt] = mqttUnits([lane("1", 60, 599), lane("2", 60, 601)], new Map());
+    const rows = mergeLive(odf, mqtt).units[0].rows;
+    expect(rows.map((r) => [r.bib, r.total, r.rank, r.qualMark])).toEqual([["2", 601, 1, null], ["1", 600, 2, "Q"]]);
+  });
+
+  it("birth-year groups only when every shooter sits in an age group (empty Regulars)", () => {
+    expect(ageGroupsOnly([arw("Regulars", []), arw("U16", [row()])])).toBe(true);
+    expect(ageGroupsOnly([arw("Regulars", [row()]), arw("U21", [row()])])).toBe(false);
+    expect(ageGroupsOnly([arw("U16", [row()])])).toBe(false); // Regulars not seen yet: unknown
+    expect([2011, 2009, 2006, 2000, null].map((y) => groupFromBirthYear(y, 2026))).toEqual(["U16", "U18", "U21", "?", "?"]);
+  });
+
+  it("empty lists never become results or slots", () => {
+    expect(relayToSiusData([arw("Regulars", [])]).size).toBe(0);
+    expect(relaySlots(1, [{ payload: arw("Regulars", []), receivedAt: new Date() }], new Map([["ARW", 2]]))).toEqual([]);
   });
 });

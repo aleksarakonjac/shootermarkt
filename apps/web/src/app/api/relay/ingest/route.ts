@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
-import { competitions, disciplines, relayIssues, relaySnapshots } from "@shootermarkt/db/schema";
-import { parseResult, type LiveUnit } from "@shootermarkt/sius-relay/odf";
+import { competitions, disciplines, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
+import { parseLane, parseResult, type LaneRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
-import { readRelayJson, relayAuthorized, relayCategory, relaySlots } from "@/lib/relay";
+import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots } from "@/lib/relay";
 import { revalidateCompetitionPages } from "@/lib/revalidate-public";
 
 export const maxDuration = 60;
@@ -22,8 +22,11 @@ export async function POST(req: NextRequest) {
   if (!relayAuthorized(req.headers.get("authorization"))) {
     return NextResponse.json({ error: "Pogrešan token" }, { status: 401 });
   }
-  const body = (await readRelayJson(req, MAX_JSON)) as { competitionId?: unknown; messages?: unknown } | null;
+  const body = (await readRelayJson(req, MAX_JSON)) as { competitionId?: unknown; messages?: unknown; lanes?: unknown } | null;
   const { competitionId, messages } = body ?? {};
+  // lanes: siusrank/exerciseviewdata (MQTT), jedan JSON po strelcu — agent v0.3+. Neispravan MQTT deo se
+  // preskače, a ODF iz istog zahteva se obrađuje: MQTT nikad ne sme da obori zvanični izvor.
+  const lanes = Array.isArray(body?.lanes) && body.lanes.length <= 1000 ? body.lanes.filter((m): m is string => typeof m === "string") : [];
   if (
     !Number.isInteger(competitionId) || !Array.isArray(messages) || messages.length > 200 ||
     !messages.every((m) => typeof m === "string")
@@ -34,6 +37,7 @@ export async function POST(req: NextRequest) {
   const [comp] = await db
     .select({
       id: competitions.id,
+      year: sql<number>`extract(year from ${competitions.date})::int`,
       external: sql<boolean>`${competitions.issfId} is not null or ${competitions.siusId} is not null`,
       // ±2 dana oko takmičenja, po satu baze (operator postavlja dan ranije, bilten stiže dan kasnije)
       inWindow: sql<boolean>`current_date between ${competitions.date}::date - 2 and coalesce(${competitions.dateEnd}, ${competitions.date})::date + 2`,
@@ -60,19 +64,39 @@ export async function POST(req: NextRequest) {
     .from(relaySnapshots)
     .where(eq(relaySnapshots.competitionId, comp.id));
   const known = new Map(stored.map((s) => [s.unitCode, s]));
+  const isChanged = (u: LiveUnit) => known.get(u.unitCode)?.version !== u.version || known.get(u.unitCode)?.status !== u.status;
+
+  // MQTT: novi hici se upisuju preko sačuvane MQTT jedinice discipline (strelci ranijih smena ostaju).
+  const laneRows = lanes.map(parseLane).filter((l): l is LaneRow => !!l);
+  const mqttCodes = [...new Set(laneRows.map((l) => MQTT_UNIT + l.key))];
+  const prevMqtt = mqttCodes.length
+    ? await db.select({ unitCode: relaySnapshots.unitCode, payload: relaySnapshots.payload }).from(relaySnapshots)
+      .where(and(eq(relaySnapshots.competitionId, comp.id), inArray(relaySnapshots.unitCode, mqttCodes)))
+    : [];
+  const mqtt = mqttUnits(laneRows, new Map(prevMqtt.map((s) => [s.unitCode, s.payload as LiveUnit])));
+
   // Obrađuju se i upisuju samo promenjene jedinice; ostale (heartbeat na ~30 s) samo osvežavaju received_at.
-  const changed = [...units.values()].filter((u) => known.get(u.unitCode)?.version !== u.version || known.get(u.unitCode)?.status !== u.status);
-  const unchanged = [...units.keys()].filter((code) => !changed.some((u) => u.unitCode === code));
+  const changed = [...units.values(), ...mqtt].filter(isChanged);
+  const unchanged = [...units.keys(), ...mqtt.map((u) => u.unitCode)].filter((code) => !changed.some((u) => u.unitCode === code));
 
   let upserted = 0;
   if (changed.length > 0) {
     const now = new Date();
-    const codes = [...new Set(changed.map((u) => u.discipline).filter((c): c is string => !!c))];
+    let live: LiveUnit[];
+    let roster: Awaited<ReturnType<typeof loadShooterRoster>>;
+    try {
+      roster = await loadShooterRoster([comp.id]);
+      live = await liveUnits(comp.id, comp.year, changed, roster);
+    } catch (e) {
+      console.error(`[relay] comp ${comp.id} merge failed:`, e);
+      return NextResponse.json({ error: "Obrada rezultata nije uspela, šaljem ponovo" }, { status: 500 });
+    }
+    const codes = [...new Set(live.map((u) => u.discipline).filter((c): c is string => !!c))];
     const ids = codes.length ? await db.select({ id: disciplines.id, code: disciplines.code }).from(disciplines).where(inArray(disciplines.code, codes as (typeof disciplines.code.enumValues)[number][])) : [];
-    const slots = relaySlots(comp.id, changed.map((payload) => ({ payload, receivedAt: now })), new Map(ids.map((d) => [d.code as string, d.id])));
+    const slots = relaySlots(comp.id, live.map((payload) => ({ payload, receivedAt: now })), new Map(ids.map((d) => [d.code as string, d.id])));
     if (slots.length > 0) {
       try {
-        upserted = await processCompetition(comp.id, slots, await loadShooterRoster([comp.id]), changed);
+        upserted = await processCompetition(comp.id, slots, roster, live);
       } catch (e) {
         console.error(`[relay] comp ${comp.id} failed:`, e);
         return NextResponse.json({ error: "Obrada rezultata nije uspela, šaljem ponovo" }, { status: 500 });
@@ -95,6 +119,7 @@ export async function POST(req: NextRequest) {
   const [summary, issues] = await Promise.all([
     db
       .select({
+        unitCode: relaySnapshots.unitCode,
         discipline: sql<string | null>`${relaySnapshots.payload}->>'discipline'`,
         phase: sql<string | null>`${relaySnapshots.payload}->>'phase'`,
         eventName: sql<string | null>`${relaySnapshots.payload}->>'eventName'`,
@@ -116,7 +141,66 @@ export async function POST(req: NextRequest) {
     ok: true,
     received: units.size,
     upserted,
-    units: summary.map((u) => ({ ...u, category: relayCategory(u.group, u.eventName) ?? `? ${u.group}` })),
+    units: summary.map(({ unitCode, ...u }) => ({
+      ...u,
+      category: unitCode.startsWith(MQTT_UNIT) ? "MQTT (svi strelci)" : relayCategory(u.group, u.eventName) ?? `? ${u.group}`,
+    })),
     issues,
   });
+}
+
+/**
+ * Liste za obradu: za svaku disciplinu|fazu sa promenom, sve ODF liste (sačuvane + nove) spojene sa MQTT
+ * strelcima (lib/relay.ts mergeLive). U takmičenju samo sa uzrasnim grupama grupa MQTT strelca bez ODF liste
+ * dolazi iz godišta u bazi (upisuje se u MQTT jedinicu, traži se jednom). Ostali bez grupe → poruka operateru.
+ */
+async function liveUnits(competitionId: number, year: number, changed: LiveUnit[], roster: Awaited<ReturnType<typeof loadShooterRoster>>): Promise<LiveUnit[]> {
+  const keyOf = (u: LiveUnit) => `${u.discipline}|${u.phase}`;
+  const keys = [...new Set(changed.filter((u) => u.discipline && u.phase).map(keyOf))];
+  const loaded = keys.length
+    ? (await db.select({ payload: relaySnapshots.payload }).from(relaySnapshots).where(and(
+      eq(relaySnapshots.competitionId, competitionId),
+      inArray(sql<string>`(${relaySnapshots.payload}->>'discipline') || '|' || (${relaySnapshots.payload}->>'phase')`, keys),
+    ))).map((s) => s.payload as LiveUnit)
+    : [];
+  const all = new Map(loaded.map((u) => [u.unitCode, u]));
+  for (const u of changed) all.set(u.unitCode, u); // najnovije iz ovog zahteva
+
+  const out: LiveUnit[] = changed.filter((u) => !u.discipline || !u.phase);
+  for (const key of keys) {
+    const units = [...all.values()].filter((u) => keyOf(u) === key);
+    const odf = units.filter((u) => !u.unitCode.startsWith(MQTT_UNIT));
+    const mqtt = units.find((u) => u.unitCode.startsWith(MQTT_UNIT));
+    if (mqtt && ageGroupsOnly(odf) && await groupsFromBirthYear(mqtt, odf, year, roster) && !changed.includes(mqtt)) {
+      changed.push(mqtt); // nove grupe se čuvaju i kad u ovom zahtevu nije bilo novih hitaca
+    }
+    const { units: merged, unplaced } = mergeLive(odf, mqtt);
+    out.push(...merged);
+    if (unplaced.length > 0) {
+      const names = unplaced.slice(0, 3).map((r) => `${r.lastName} ${r.firstName ?? ""} (${r.bib})`.trim()).join(", ");
+      await db.insert(relayIssues).values({
+        competitionId, key: `mqtt-group:${key}`,
+        message: `MQTT ${key}: strelci bez poznate grupe (npr. ${names}) — uživo se ne prikazuju dok se rang lista njihove grupe jednom ne otvori u SiusRank-u.`,
+      }).onConflictDoNothing();
+    }
+  }
+  return out;
+}
+
+/** Grupa iz godišta za MQTT strelce koji nisu ni u jednoj ODF listi; "?" = nije nađen (ne traži se ponovo). */
+async function groupsFromBirthYear(mqtt: LiveUnit, odf: LiveUnit[], year: number, roster: Awaited<ReturnType<typeof loadShooterRoster>>): Promise<boolean> {
+  const listed = new Set(odf.flatMap((u) => u.rows.map((r) => r.bib)));
+  const todo = mqtt.rows.filter((r) => r.group == null && r.shotNum && !listed.has(r.bib));
+  if (todo.length === 0) return false;
+  const ids = new Map<typeof todo[number], number>();
+  for (const r of todo) {
+    const m = await roster.match(r.firstName ?? "", r.lastName, r.organisation);
+    if (m.kind === "exact") ids.set(r, m.id);
+  }
+  const years = ids.size
+    ? new Map((await db.select({ id: shooters.id, birthYear: shooters.birthYear }).from(shooters).where(inArray(shooters.id, [...ids.values()]))).map((s) => [s.id, s.birthYear]))
+    : new Map<number, number | null>();
+  for (const r of todo) r.group = groupFromBirthYear(years.get(ids.get(r) ?? -1), year);
+  mqtt.version = (mqtt.version + 1) | 0; // grupa je deo sadržaja: sačuvaj je
+  return true;
 }

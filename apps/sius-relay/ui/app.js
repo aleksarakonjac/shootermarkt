@@ -44,6 +44,7 @@ function render(st) {
     f.server.value = s.server;
     f.host.value = s.host;
     f.port.value = s.port;
+    f.mqttPort.value = s.mqttPort;
     f.dump.checked = s.dump;
     $('token').placeholder = s.hasToken ? 'sačuvan — upiši novi samo za promenu' : 'token dobijaš od admina sajta';
     $('dump-path').textContent = `Fajl: ${st.dumpPath}`;
@@ -58,6 +59,13 @@ function render(st) {
   } else {
     light('l-sius', 'bad', `nije povezan${st.siusError ? ': ' + st.siusError : ''}`);
   }
+
+  // MQTT: every shooter live, whatever is open in SiusRank (ODF stays the official source)
+  if (s.mqttPort === 0) light('l-mqtt', 'warn', 'isključeno — uživo samo grupe otvorene u SiusRank-u');
+  else if (st.mqttConnected) {
+    const last = ago(st.mqttMsgAt, st.now);
+    light('l-mqtt', 'ok', `${st.shooters} strelaca${last ? `, poslednji hitac ${last}` : ', čekam hice'}`);
+  } else light('l-mqtt', 'bad', `nije povezan${st.mqttError ? ': ' + st.mqttError : ''} — ODF i dalje radi`);
 
   // Site
   if (!s.hasToken) light('l-site', 'bad', 'nema tokena (Podešavanja)');
@@ -203,7 +211,7 @@ $('settings').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
   try {
-    await invoke('save_settings', { server: f.server.value, token: f.token.value, host: f.host.value, port: Number(f.port.value), dump: f.dump.checked });
+    await invoke('save_settings', { server: f.server.value, token: f.token.value, host: f.host.value, port: Number(f.port.value), mqttPort: Number(f.mqttPort.value), dump: f.dump.checked });
     f.token.value = '';
     settingsLoaded = false;
     toast('Sačuvano');

@@ -1,7 +1,11 @@
-// Thin, dumb relay: read SiusRank's ODF server (read-only TCP), keep the newest ranking per unit,
-// POST the raw XML (gzip) to shootermarkt.com. All parsing happens server-side, so a parser fix after
-// the first real dump is a website deploy, never a reinstall on the operator's laptop.
-use flate2::{write::GzEncoder, Compression};
+// Thin, dumb relay: read SiusRank's ODF server (read-only TCP) and its internal MQTT broker (subscribe-only),
+// keep the newest ranking per unit and the newest live view per shooter, POST them raw (gzip) to
+// shootermarkt.com. All parsing happens server-side, so a parser fix after the first real dump is a website
+// deploy, never a reinstall on the operator's laptop.
+//
+// SiusRank is the official results provider: the relay never writes to it, never publishes on its broker,
+// never touches its files. Each source runs in its own thread; one failing never stops the other.
+use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -18,6 +22,12 @@ const MAX_DUMP: u64 = 500 * 1024 * 1024;
 const BACKOFF: [u64; 4] = [1, 2, 5, 10];
 const PUSH_EVERY: Duration = Duration::from_secs(3);
 const RESEND_ALL: Duration = Duration::from_secs(30); // heartbeat + heals any lost request
+// ponytail: MQTT changes on every shot; 10 s keeps the site live without a request per shot. Lower if needed.
+const LANES_EVERY: Duration = Duration::from_secs(10);
+const MQTT_TOPIC: &str = "siusrank/exerciseviewdata/#"; // per-lane live view, every shooter, every shot
+const MQTT_MAX_PACKET: usize = 4 * 1024 * 1024;
+const LANE_TTL: u64 = 6 * 3600; // a shooter's view is kept (and resent) for the rest of the session, then dropped
+const MAX_LANES: usize = 1000; // server limit per request
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -26,6 +36,7 @@ pub struct Settings {
     pub token: String,
     pub host: String,
     pub port: u16,
+    pub mqtt_port: u16, // SiusRank's internal broker; 0 = off
     pub competition_id: Option<i64>,
     pub competition_name: Option<String>,
     pub dump: bool,
@@ -38,6 +49,7 @@ impl Default for Settings {
             token: String::new(),
             host: "127.0.0.1".into(),
             port: 4100,
+            mqtt_port: 1883,
             competition_id: None,
             competition_name: None,
             dump: false,
@@ -61,6 +73,11 @@ pub struct Shared {
     push_ok_at: Option<u64>,
     push_error: Option<String>,
     server: Value, // last server reply: units + issues
+    mqtt_connected: bool,
+    mqtt_error: Option<String>,
+    mqtt_msg_at: Option<u64>,
+    lanes: HashMap<String, (u64, String)>, // "ExerciseId|bib" -> (received at, raw exerciseviewdata JSON)
+    lanes_dirty: HashSet<String>,
 }
 
 pub type State = Arc<Mutex<Shared>>;
@@ -79,7 +96,9 @@ pub fn init(config_dir: PathBuf, data_dir: PathBuf) -> State {
     let state: State = Arc::new(Mutex::new(Shared { settings, settings_path, dump_path: data_dir.join("odf_dump.bin"), ..Default::default() }));
     let (r, p) = (state.clone(), state.clone());
     thread::spawn(move || reader(r));
+    let m = state.clone();
     thread::spawn(move || pusher(p));
+    thread::spawn(move || mqtt_reader(m));
     state
 }
 
@@ -93,7 +112,7 @@ impl Shared {
     }
 
     pub fn update_settings(&mut self, next: Settings) -> Result<(), String> {
-        if next.host != self.settings.host || next.port != self.settings.port {
+        if next.host != self.settings.host || next.port != self.settings.port || next.mqtt_port != self.settings.mqtt_port {
             self.conn_gen += 1;
         }
         if next.competition_id != self.settings.competition_id {
@@ -108,7 +127,7 @@ impl Shared {
     pub fn status(&self) -> Value {
         let s = &self.settings;
         serde_json::json!({
-            "settings": { "server": s.server, "hasToken": !s.token.is_empty(), "host": s.host, "port": s.port,
+            "settings": { "server": s.server, "hasToken": !s.token.is_empty(), "host": s.host, "port": s.port, "mqttPort": s.mqtt_port,
                           "competitionId": s.competition_id, "competitionName": s.competition_name, "dump": s.dump },
             "dumpPath": self.dump_path.to_string_lossy(),
             "siusConnected": self.sius_connected,
@@ -117,6 +136,10 @@ impl Shared {
             "messages": self.messages,
             "units": self.latest.len(),
             "pending": self.dirty.len(),
+            "mqttConnected": self.mqtt_connected,
+            "mqttError": self.mqtt_error,
+            "mqttMsgAt": self.mqtt_msg_at,
+            "shooters": self.lanes.len(),
             "pushOkAt": self.push_ok_at,
             "pushError": self.push_error,
             "server": self.server,
@@ -290,6 +313,190 @@ fn append_dump(path: &PathBuf, bytes: &[u8]) {
     }
 }
 
+// ── SiusRank MQTT broker (subscribe-only) ───────────────────────────────────
+// Minimal MQTT 3.1.1 client: CONNECT, one SUBSCRIBE at QoS 0, PINGREQ. It never sends PUBLISH, so it cannot
+// change anything in SiusRank; its own client id never collides with SiusRank's clients (a duplicate id would
+// kick the other client off the broker).
+
+fn mqtt_str(out: &mut Vec<u8>, s: &str) {
+    out.extend_from_slice(&(s.len() as u16).to_be_bytes());
+    out.extend_from_slice(s.as_bytes());
+}
+
+fn mqtt_packet(kind: u8, body: &[u8]) -> Vec<u8> {
+    let mut out = vec![kind];
+    let mut len = body.len();
+    loop {
+        let mut b = (len % 128) as u8;
+        len /= 128;
+        if len > 0 {
+            b |= 0x80;
+        }
+        out.push(b);
+        if len == 0 {
+            break;
+        }
+    }
+    out.extend_from_slice(body);
+    out
+}
+
+/// One complete packet (first byte, body) from the front of the buffer, or None if it has not fully arrived.
+fn mqtt_take(buf: &mut Vec<u8>) -> Result<Option<(u8, Vec<u8>)>, String> {
+    let (mut len, mut mult, mut i) = (0usize, 1usize, 1usize);
+    loop {
+        let Some(&b) = buf.get(i) else { return Ok(None) };
+        len += (b & 0x7f) as usize * mult;
+        i += 1;
+        if b & 0x80 == 0 {
+            break;
+        }
+        mult *= 128;
+        if i > 4 {
+            return Err("neispravan MQTT paket".into());
+        }
+    }
+    if len > MQTT_MAX_PACKET {
+        return Err("prevelik MQTT paket".into());
+    }
+    if buf.len() < i + len {
+        return Ok(None);
+    }
+    let kind = buf[0];
+    let body = buf[i..i + len].to_vec();
+    buf.drain(..i + len);
+    Ok(Some((kind, body)))
+}
+
+/// PUBLISH body → (topic, payload); gzip payloads (SiusRank compresses everything) are unpacked.
+fn mqtt_publish(flags: u8, body: &[u8]) -> Option<(String, Vec<u8>)> {
+    let tlen = u16::from_be_bytes([*body.first()?, *body.get(1)?]) as usize;
+    let topic = String::from_utf8_lossy(body.get(2..2 + tlen)?).into_owned();
+    let start = 2 + tlen + if (flags >> 1) & 3 > 0 { 2 } else { 0 }; // packet id only for QoS > 0
+    let payload = body.get(start..)?;
+    if payload.starts_with(&[0x1f, 0x8b]) {
+        let mut out = Vec::new();
+        GzDecoder::new(payload).take(MQTT_MAX_PACKET as u64 * 8).read_to_end(&mut out).ok()?;
+        return Some((topic, out));
+    }
+    Some((topic, payload.to_vec()))
+}
+
+/// Key of a live lane view: one per shooter per phase, so every relay of the day stays (lanes get reused).
+fn lane_key(json: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let bib = v["User"]["MemberId"].as_str()?.trim();
+    if bib.is_empty() {
+        return None;
+    }
+    Some(format!("{}|{}", v["ExerciseId"].as_str().unwrap_or(""), bib))
+}
+
+fn mqtt_reader(state: State) {
+    let mut attempt = 0usize;
+    loop {
+        let (host, port, gen) = {
+            let s = lock(&state);
+            (s.settings.host.clone(), s.settings.mqtt_port, s.conn_gen)
+        };
+        if port == 0 {
+            {
+                let mut s = lock(&state);
+                s.mqtt_connected = false;
+                s.mqtt_error = Some("isključeno".into());
+            }
+            thread::sleep(Duration::from_secs(1));
+            continue;
+        }
+        let addr = (host.as_str(), port).to_socket_addrs().ok().and_then(|mut a| a.next());
+        let err = match addr.ok_or("neispravna adresa".to_string()).and_then(|a| TcpStream::connect_timeout(&a, Duration::from_secs(3)).map_err(|e| e.to_string())) {
+            Ok(sock) => mqtt_session(&state, sock, gen, &mut attempt),
+            Err(e) => e,
+        };
+        {
+            let mut s = lock(&state);
+            s.mqtt_connected = false;
+            s.mqtt_error = Some(err);
+        }
+        let wait = BACKOFF[attempt.min(BACKOFF.len() - 1)];
+        attempt += 1;
+        for _ in 0..wait * 4 {
+            if lock(&state).conn_gen != gen {
+                break;
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+    }
+}
+
+/// Subscribes and reads until the broker drops us (or host/port change). Returns the reason.
+fn mqtt_session(state: &State, mut sock: TcpStream, gen: u64, attempt: &mut usize) -> String {
+    let _ = sock.set_read_timeout(Some(Duration::from_secs(1)));
+    let id = format!("shootermarkt-relay-{}-{}", std::process::id(), now());
+    let mut connect = Vec::new();
+    mqtt_str(&mut connect, "MQTT");
+    connect.extend_from_slice(&[4, 0x02, 0, 30]); // 3.1.1, clean session, keep-alive 30 s
+    mqtt_str(&mut connect, &id);
+    let mut sub = vec![0, 1];
+    mqtt_str(&mut sub, MQTT_TOPIC);
+    sub.push(0); // QoS 0
+    if let Err(e) = sock.write_all(&mqtt_packet(0x10, &connect)).and_then(|_| sock.write_all(&mqtt_packet(0x82, &sub))) {
+        return e.to_string();
+    }
+    let mut buf = Vec::new();
+    let mut chunk = vec![0u8; 64 * 1024];
+    let mut last_ping = Instant::now();
+    loop {
+        if lock(state).conn_gen != gen {
+            return "promenjena adresa".into();
+        }
+        if last_ping.elapsed() >= Duration::from_secs(20) {
+            if let Err(e) = sock.write_all(&[0xc0, 0]) {
+                return e.to_string();
+            }
+            last_ping = Instant::now();
+        }
+        match sock.read(&mut chunk) {
+            Ok(0) => return "SiusRank MQTT je zatvorio vezu".into(),
+            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => continue,
+            Err(e) => return e.to_string(),
+        }
+        loop {
+            let (kind, body) = match mqtt_take(&mut buf) {
+                Ok(Some(p)) => p,
+                Ok(None) => break,
+                Err(e) => return e,
+            };
+            match kind >> 4 {
+                2 if body.get(1) != Some(&0) => return format!("broker odbio vezu (kod {:?})", body.get(1)),
+                9 => {
+                    *attempt = 0;
+                    let mut s = lock(state);
+                    s.mqtt_connected = true;
+                    s.mqtt_error = None;
+                }
+                3 => {
+                    let Some((_, payload)) = mqtt_publish(kind & 0x0f, &body) else { continue };
+                    let json = String::from_utf8_lossy(&payload).into_owned();
+                    let Some(key) = lane_key(&json) else { continue };
+                    let t = now();
+                    let mut s = lock(state);
+                    s.mqtt_msg_at = Some(t);
+                    if s.lanes.get(&key).map(|(_, x)| x) != Some(&json) {
+                        s.lanes.insert(key.clone(), (t, json));
+                        s.lanes_dirty.insert(key);
+                    }
+                    if s.lanes.len() > MAX_LANES / 2 {
+                        s.lanes.retain(|_, (at, _)| t - *at < LANE_TTL);
+                    }
+                }
+                _ => {} // CONNACK ok, SUBACK, PINGRESP
+            }
+        }
+    }
+}
+
 // ── push to shootermarkt.com ────────────────────────────────────────────────
 
 pub fn client() -> reqwest::blocking::Client {
@@ -309,9 +516,10 @@ pub fn error_of(res: reqwest::blocking::Response) -> String {
 fn pusher(state: State) {
     let http = client();
     let mut last_full: Option<Instant> = None;
+    let mut last_lanes: Option<Instant> = None;
     loop {
         thread::sleep(PUSH_EVERY);
-        let (url, token, id, codes, body) = {
+        let (url, token, id, full, codes, lane_keys, body) = {
             let mut s = lock(&state);
             let Some(id) = s.settings.competition_id else { continue };
             if s.settings.token.is_empty() {
@@ -319,14 +527,25 @@ fn pusher(state: State) {
             }
             let full = s.force_full || last_full.map_or(true, |t| t.elapsed() >= RESEND_ALL);
             let codes: Vec<String> = if full { s.latest.keys().cloned().collect() } else { s.dirty.iter().filter(|c| s.latest.contains_key(*c)).cloned().collect() };
-            if codes.is_empty() && !full {
+            let lanes_due = full || last_lanes.map_or(true, |t| t.elapsed() >= LANES_EVERY);
+            let lane_keys: Vec<String> = match (full, lanes_due) {
+                (true, _) => s.lanes.keys().cloned().collect(),
+                (false, true) => s.lanes_dirty.iter().filter(|k| s.lanes.contains_key(*k)).cloned().collect(),
+                _ => Vec::new(),
+            };
+            if codes.is_empty() && lane_keys.is_empty() && !full {
                 continue;
             }
             s.dirty.clear(); // re-added below on failure; new data meanwhile re-marks itself
+            if lanes_due {
+                s.lanes_dirty.clear();
+                last_lanes = Some(Instant::now());
+            }
             s.force_full = false;
             let messages: Vec<&String> = codes.iter().filter_map(|c| s.latest.get(c).map(|(_, x)| x)).collect();
-            let body = serde_json::to_vec(&serde_json::json!({ "competitionId": id, "messages": messages })).unwrap_or_default();
-            (format!("{}/api/relay/ingest", s.settings.server.trim_end_matches('/')), s.settings.token.clone(), id, codes, body)
+            let lanes: Vec<&String> = lane_keys.iter().filter_map(|k| s.lanes.get(k).map(|(_, x)| x)).take(MAX_LANES).collect();
+            let body = serde_json::to_vec(&serde_json::json!({ "competitionId": id, "messages": messages, "lanes": lanes })).unwrap_or_default();
+            (format!("{}/api/relay/ingest", s.settings.server.trim_end_matches('/')), s.settings.token.clone(), id, full, codes, lane_keys, body)
         };
 
         let mut gz = GzEncoder::new(Vec::new(), Compression::default());
@@ -347,7 +566,7 @@ fn pusher(state: State) {
         }
         match result {
             Ok(res) if res.status().is_success() => {
-                if codes.len() == s.latest.len() {
+                if full {
                     last_full = Some(Instant::now());
                 }
                 s.push_ok_at = Some(now());
@@ -358,10 +577,12 @@ fn pusher(state: State) {
             }
             Ok(res) => {
                 s.dirty.extend(codes);
+                s.lanes_dirty.extend(lane_keys);
                 s.push_error = Some(error_of(res));
             }
             Err(e) => {
                 s.dirty.extend(codes);
+                s.lanes_dirty.extend(lane_keys);
                 s.push_error = Some(format!("nema veze sa sajtom: {e}"));
             }
         }
@@ -386,6 +607,30 @@ mod tests {
         assert_eq!(msgs.len(), 1);
         assert_eq!(attr(&msgs[0], "DocumentCode"), Some("B"));
         assert!(buf.is_empty());
+    }
+
+    #[test]
+    fn mqtt_framing_publish_and_lane_key() {
+        let json = r#"{"ExerciseId":"e1","User":{"MemberId":"1901"},"ShootTotal":["99.0"]}"#;
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        gz.write_all(json.as_bytes()).unwrap();
+        let mut body = Vec::new();
+        mqtt_str(&mut body, "siusrank/exerciseviewdata/lane_016");
+        body.extend_from_slice(&gz.finish().unwrap());
+        let mut big = vec![b'x'; 300]; // two-byte remaining length
+        big.splice(0..0, [0u8, 1, b't']);
+        let mut buf = [mqtt_packet(0x30, &body), mqtt_packet(0x30, &big), vec![0x30]].concat();
+
+        let (kind, b) = mqtt_take(&mut buf).unwrap().unwrap();
+        let (topic, payload) = mqtt_publish(kind & 0x0f, &b).unwrap();
+        assert_eq!(topic, "siusrank/exerciseviewdata/lane_016");
+        assert_eq!(lane_key(std::str::from_utf8(&payload).unwrap()).as_deref(), Some("e1|1901"));
+        let (_, b) = mqtt_take(&mut buf).unwrap().unwrap();
+        assert_eq!(b.len(), 303);
+        assert!(mqtt_take(&mut buf).unwrap().is_none()); // partial packet stays
+        assert_eq!(buf, vec![0x30]);
+        assert_eq!(lane_key(r#"{"ExerciseId":"e1","User":{"MemberId":" "}}"#), None);
+        assert!(mqtt_take(&mut vec![0x30, 0xff, 0xff, 0xff, 0xff, 0x01]).is_err());
     }
 
     #[test]

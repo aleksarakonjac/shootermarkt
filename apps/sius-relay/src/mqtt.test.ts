@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { parseLane } from './odf.ts';
+
+// Real exerciseviewdata message (SiusRank 15.0.1, simulator replay of WYC 2026 ARW); athlete replaced with an invented one.
+const lane = readFileSync(new URL('./fixtures/siusrank-arw-qual-lane.mqtt.json', import.meta.url), 'utf8');
+
+test('real exerciseviewdata → live row (processed by SiusRank: total, series, inners, group rank)', () => {
+  const l = parseLane(lane)!;
+  assert.equal(l.key, 'ARW|qual');
+  assert.equal(l.eventName, '10m AIR RIFLE WOMEN');
+  const r = l.row;
+  assert.deepEqual(
+    { bib: r.bib, last: r.lastName, first: r.firstName, org: r.organisation, total: r.total, inners: r.inners, rank: r.rank, shots: r.shotNum, fp: r.firingPoint },
+    { bib: '1901', last: 'TESTOVIC', first: 'Ana', org: 'SRB', total: 614, inners: 39, rank: 10, shots: 60, fp: '16' },
+  );
+  assert.deepEqual(r.series, [101.2, 102.9, 102.6, 102.9, 101.3, 103.1]);
+});
+
+test('sighters, empty bib, team events, finals and garbage are not results', () => {
+  const d = JSON.parse(lane);
+  const with_ = (patch: object) => JSON.stringify({ ...d, ...patch });
+  const sighting = parseLane(with_({ IsSighting: true, ShootTotal: ['0.0'] }))!;
+  assert.deepEqual({ total: sighting.row.total, shots: sighting.row.shotNum, rank: sighting.row.rank, series: sighting.row.series }, { total: null, shots: 0, rank: null, series: [] });
+  assert.equal(parseLane(with_({ User: { ...d.User, MemberId: '' } })), null);
+  assert.equal(parseLane(with_({ ShootName: '10m AIR RIFLE MIXED TEAM' })), null);
+  assert.equal(parseLane(with_({ PracticeName: 'Final' })), null);
+  assert.equal(parseLane('{"broken'), null);
+});

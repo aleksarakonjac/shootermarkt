@@ -5,7 +5,7 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
-import { relayCategory } from "@/lib/relay";
+import { MQTT_UNIT, relayCategory } from "@/lib/relay";
 import { LiveRelayClient, type RelayIssueRow, type RelayUnitView } from "./live-relay-client";
 
 export const metadata: Metadata = { title: "Admin · Live relay" };
@@ -97,8 +97,9 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
     .map(({ u, ago }) => ({
       unitCode: u.unitCode,
       discipline: u.discipline,
-      category: relayCategory(u.group ?? null, u.eventName),
-      group: u.group ?? null,
+      // MQTT jedinica = svi strelci sa linija (sirovo); upisuje se kroz ODF grupe, ne kao seniori
+      category: u.unitCode.startsWith(MQTT_UNIT) ? "MQTT" : relayCategory(u.group ?? null, u.eventName),
+      group: u.unitCode.startsWith(MQTT_UNIT) ? "svi strelci, grupa iz ODF lista ili godišta" : u.group ?? null,
       phase: u.phase,
       eventName: u.eventName,
       status: u.status,
