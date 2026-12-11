@@ -17,6 +17,7 @@ import {
   unique,
   check,
   customType,
+  uuid,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import type { ReviewRow, RemarkDetails } from "./pdf-import-types";
@@ -994,6 +995,28 @@ export const relaySnapshots = pgTable(
   },
   (t) => [uniqueIndex("relay_snapshots_unit_unique").on(t.competitionId, t.unitCode)]
 );
+
+// ── Hici uživo (Supabase Realtime). Pravila i budžet: apps/web/src/lib/live-viewers.ts ──
+// Takmičenje koje relay trenutno šalje: kad se poslednji put javio i startni broj → strelac ("ARW|1062").
+export const relayLive = pgTable("relay_live", {
+  competitionId: integer("competition_id").primaryKey().references(() => competitions.id, { onDelete: "cascade" }),
+  bibs: jsonb("bibs").$type<Record<string, number>>().notNull().default({}),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Gledaoci sa Realtime mestom; ko se ne javi, gubi mesto.
+export const liveViewers = pgTable("live_viewers", {
+  id: uuid("id").primaryKey(),
+  competitionId: integer("competition_id").notNull(),
+  discipline: varchar("discipline", { length: 16 }).notNull(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Poslato Realtime poruka po mesecu ("2026-12"), da besplatni tier ne bude probijen.
+export const liveUsage = pgTable("live_usage", {
+  month: varchar("month", { length: 7 }).primaryKey(),
+  messages: integer("messages").notNull().default(0),
+});
 
 // Poruke za operatera (GUI agenta) i admina: novi strelac, mogući duplikat… Ključ sprečava ponavljanje svakog minuta.
 export const relayIssues = pgTable(

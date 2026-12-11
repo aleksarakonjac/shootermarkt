@@ -1,6 +1,6 @@
 {
   "name": "@shootermarkt/sius-relay",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Shootermarkt Relay: desktop app (Tauri) that reads SiusRank's ODF feed on the SIUS operator laptop and relays it to shootermarkt.com; plus the server-side ODF parser and a mock SiusRank",

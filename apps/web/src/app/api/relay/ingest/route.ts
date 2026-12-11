@@ -6,6 +6,7 @@ import { parseLane, parseResult, type LaneRow, type LiveUnit } from "@shootermar
 import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
 import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, START_UNIT, withoutShots } from "@/lib/relay";
+import { broadcastLive, liveInterval, liveState, touchRelay } from "@/lib/live-viewers";
 import { revalidateCompetitionPages } from "@/lib/revalidate-public";
 
 export const maxDuration = 60;
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
   const unchanged = [...units.keys(), ...mqtt.map((u) => u.unitCode)].filter((code) => !changed.some((u) => u.unitCode === code));
 
   let upserted = 0;
+  const bibs = new Map<string, number>(); // "ARW|startni broj" → strelac, za hice uživo
   if (changed.length > 0) {
     const now = new Date();
     let live: LiveUnit[];
@@ -98,7 +100,7 @@ export async function POST(req: NextRequest) {
     const slots = relaySlots(comp.id, live.map((payload) => ({ payload, receivedAt: now })), new Map(ids.map((d) => [d.code as string, d.id])));
     if (slots.length > 0) {
       try {
-        upserted = await processCompetition(comp.id, slots, roster, live);
+        upserted = await processCompetition(comp.id, slots, roster, live, bibs);
       } catch (e) {
         console.error(`[relay] comp ${comp.id} failed:`, e);
         return NextResponse.json({ error: "Obrada rezultata nije uspela, šaljem ponovo" }, { status: 500 });
@@ -117,6 +119,15 @@ export async function POST(req: NextRequest) {
     await db.update(relaySnapshots).set({ receivedAt: sql`now()` })
       .where(and(eq(relaySnapshots.competitionId, comp.id), inArray(relaySnapshots.unitCode, unchanged)));
   }
+
+  // Hici uživo su dodatak: greška ovde ne sme da vrati 500 za rezultate koji su već upisani.
+  const viewers = await touchRelay(comp.id, bibs).then(() => liveState(comp.id)).catch((e) => {
+    console.error(`[live] comp ${comp.id}:`, e);
+    return null;
+  });
+  // Lista je postala zvanična: gledaoci povlače stranicu (hici uživo to ne nose).
+  const official = [...new Set(changed.filter((u) => u.discipline && /OFFICIAL$/.test(u.status) && known.get(u.unitCode)?.status !== u.status).map((u) => u.discipline!))];
+  if (viewers && official.length > 0) await broadcastLive(comp.id, viewers, official.map((discipline) => ({ discipline, event: "refresh", payload: {} })));
 
   const [summary, issues, [start]] = await Promise.all([
     db
@@ -150,6 +161,7 @@ export async function POST(req: NextRequest) {
       category: unitCode.startsWith(MQTT_UNIT) ? "MQTT (svi strelci)" : relayCategory(u.group, u.eventName) ?? `? ${u.group}`,
     })),
     issues,
+    liveMs: liveInterval(viewers && !viewers.overBudget ? viewers.total : 0),
     startList: start?.n ?? 0, // strelaca sa grupom iz prijava
   });
 }

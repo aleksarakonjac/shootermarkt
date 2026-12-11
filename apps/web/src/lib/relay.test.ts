@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
-import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, rankLive, relayCategory, relaySlots, relayToSiusData } from "./relay";
+import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, relayCategory, relaySlots, relayToSiusData } from "./relay";
+import { rankLive } from "./live-rank";
 
 const row = (over: Partial<LiveUnit["rows"][number]> = {}): LiveUnit["rows"][number] => ({
   rank: 1, sortOrder: 1, bib: "101", firstName: "Marko", lastName: "Testović", organisation: "SRB", birthYear: null, gender: "M", firingPoint: "1",

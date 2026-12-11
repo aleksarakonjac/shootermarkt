@@ -70,6 +70,8 @@ export interface SiusLiveResult extends SiusExtraRemarks {
   qualificationRemark?: string | null;
   /** Samo sius-relay (ODF BirthDate); results.sius.com ga ne daje. */
   birthYear?: number | null;
+  /** Samo sius-relay: startni broj. */
+  bib?: string | null;
   /** Samo sius-relay: strelac još puca (ispaljeno / ukupno hitaca). */
   live?: { shots: number; of: number };
   /** Samo sius-relay: pogoci iz ove poruke i da li je lista zvanična. */

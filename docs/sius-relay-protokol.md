@@ -22,6 +22,10 @@ krajnji rezultat (dosadašnji zbir + preostali hici po proseku strelca, blago po
 piše koliko je hitaca ispaljeno (npr. 20/60). Ko je završio, predviđanje mu je stvarni rezultat, pa na kraju ostaje
 običan rang. Konačan rang uvek dolazi iz zvanične ODF liste.
 
+**Hici uživo** (relay 0.5+): relay na 2–5 s šalje nove hice na `/api/relay/live`, a sajt ih preko Supabase Realtime-a
+prosleđuje gledaocima otvorene discipline. U bazu ide samo `/api/relay/ingest`, na 30 s. Besplatni tier čuvaju najviše
+150 gledalaca odjednom i 1,5M poruka mesečno (`apps/web/src/lib/live-viewers.ts`); ostali osvežavaju stranicu na minut.
+
 **Pogoci** (položaj na meti) se čuvaju za svakog strelca i crtaju na sajtu. MQTT šalje samo tekuću seriju, pa relay
 sakuplja ranije; zvanična ODF lista na kraju donosi sve hice.
 

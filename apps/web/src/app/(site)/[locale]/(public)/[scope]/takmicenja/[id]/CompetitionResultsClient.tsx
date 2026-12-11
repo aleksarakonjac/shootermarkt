@@ -28,6 +28,9 @@ import type { TeamRow } from "@/lib/competition-teams";
 import { startNavigationProgress, finishNavigationProgress } from "@/components/NavigationProgress";
 import { isOlympicDiscipline } from "@/lib/olympic-disciplines";
 import { isQualOnlyDiscipline, shouldShowFinalMedals, shouldShowQualMedals, type FinalSlot } from "@/lib/final-medals";
+import { useLiveResults } from "@/hooks/use-live-results";
+import { applyLive } from "@/lib/live-patch";
+import { LiveShotsContext } from "@/components/result-display/ResultShots";
 import { findLinkedGroup } from "@/lib/linked-group";
 import { normalizeFinalDetailsForDisplay } from "@/lib/final-detail";
 import { categoryLabel, localizeMatchName } from "@/lib/match-name";
@@ -140,6 +143,8 @@ interface Props {
   endedOnServer?: boolean;
   /** Termini satnice (svi stage-ovi): dok neki traje, stranica se osvežava svakih 30 s. */
   liveWindows?: Array<{ startTime: string; endTime: string | null }>;
+  /** Domaće takmičenje: rezultati stižu sa relay-a, hici uživo preko Realtime-a. */
+  relay?: boolean;
   /** Forma po strelcu i disciplini ("shooterId|CODE") za detail sheet. */
   formaByKey?: Record<string, SheetForma>;
 }
@@ -272,7 +277,7 @@ function CompetitionResultsWithSearch(props: Props) {
   return <CompetitionResultsView {...props} search={useSearchParams().toString()} />;
 }
 
-function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel, timezone, finalSlots = [], qualSlots = [], noFinalGroups = [], liveWindows = NO_WINDOWS, dateFrom, dateTo, endedOnServer = false, search }: Props & { search: string }) {
+function CompetitionResultsView({ groups, mixedGroups, competitionId, relay = false, locale, competitionLevel, timezone, finalSlots = [], qualSlots = [], noFinalGroups = [], liveWindows = NO_WINDOWS, dateFrom, dateTo, endedOnServer = false, search }: Props & { search: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const detailRef = useRef<HTMLDivElement>(null);
@@ -367,12 +372,13 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
       const start = Date.parse(w.startTime);
       return { from: start - 5 * 60_000, to: (w.endTime ? Date.parse(w.endTime) : start + 3 * 3600_000) + 30 * 60_000 };
     });
+    if (relay) return; // useLiveResults
     const poll = window.setInterval(() => {
       const now = Date.now();
       if (document.visibilityState === "visible" && (liveNoSchedule() || windows.some((w) => now >= w.from && now <= w.to))) doRefresh();
     }, 30_000); // pola ritma crona: novi upis stiže najkasnije ~30 s posle kraja obrade
     return () => window.clearInterval(poll);
-  }, [liveWindows, liveNoSchedule, doRefresh]);
+  }, [relay, liveWindows, liveNoSchedule, doRefresh]);
 
   // Plutajuće dugme za osvežavanje prikazujemo dok takmičenje traje (ili uskoro počinje).
   const liveSpans = useMemo(() => liveWindows.map((w) => {
@@ -386,6 +392,16 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
     const id = window.setInterval(check, 30_000);
     return () => window.clearInterval(id);
   }, [liveSpans, liveNoSchedule]);
+
+  // Hici uživo se samo prikazuju preko učitanih redova; sve ostalo (izbor, pregled) radi sa sačuvanim.
+  const liveDiscipline = selection?.kind === "individual" ? groups.find((g) => g.key === selection.disciplineCode)?.code ?? null : null;
+  const { patches, connected } = useLiveResults({ enabled: relay && isLive, competitionId, discipline: liveDiscipline, onRefresh: doRefresh });
+  const liveGroups = useMemo(() => applyLive(groups, liveDiscipline, patches), [groups, liveDiscipline, patches]);
+  const liveShots = useMemo(() => ({
+    connected,
+    byResult: new Map(groups.filter((g) => g.code === liveDiscipline).flatMap((g) => g.categories).flatMap((c) => c.results)
+      .flatMap((r) => { const p = patches.get(r.shooterId); return p ? [[r.id, p.shots] as const] : []; })),
+  }), [connected, groups, liveDiscipline, patches]);
 
   if (groups.length === 0 && mixedGroups.length === 0) {
     return (
@@ -431,8 +447,9 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
         </motion.div>
       ) : (
         <motion.div ref={detailRef} key="detail" variants={fadeVariants} initial="hidden" animate="visible" exit="exit" className="scroll-mt-24" onAnimationStart={(def) => { if (def === "visible" && !refreshing_.current) detailRef.current?.scrollIntoView({ block: "start" }); }}>
+          <LiveShotsContext value={liveShots}>
           <CompetitionDetail
-            groups={groups}
+            groups={liveGroups}
             mixedGroups={mixedGroups}
             selection={selection}
             locale={locale}
@@ -450,6 +467,7 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
               setSelectionUrl(next, true);
             }}
           />
+          </LiveShotsContext>
         </motion.div>
       )}
     </AnimatePresence>

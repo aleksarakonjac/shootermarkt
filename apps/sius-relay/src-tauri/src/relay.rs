@@ -22,8 +22,11 @@ const MAX_DUMP: u64 = 500 * 1024 * 1024;
 const BACKOFF: [u64; 4] = [1, 2, 5, 10];
 const PUSH_EVERY: Duration = Duration::from_secs(3);
 const RESEND_ALL: Duration = Duration::from_secs(30); // heartbeat + heals any lost request
-// ponytail: MQTT changes on every shot; 10 s keeps the site live without a request per shot. Lower if needed.
-const LANES_EVERY: Duration = Duration::from_secs(10);
+// Full results go to the database; shots reach viewers sooner through live_pusher, so this stays rare (free tier).
+const LANES_EVERY: Duration = Duration::from_secs(30);
+const ODF_EVERY: Duration = Duration::from_secs(10); // official lists, or ODF as the only source (no MQTT)
+const LIVE_IDLE_MS: u64 = 10_000; // nobody is watching; the server answers with the pace it wants (liveMs)
+const LIVE_SHOTS: usize = 3;
 const MQTT_TOPIC: &str = "siusrank/exerciseviewdata/#"; // per-lane live view, every shooter, every shot
 const MQTT_MAX_PACKET: usize = 4 * 1024 * 1024;
 const LANE_TTL: u64 = 6 * 3600; // a shooter's view is kept (and resent) for the rest of the session, then dropped
@@ -80,6 +83,8 @@ pub struct Shared {
     mqtt_msg_at: Option<u64>,
     lanes: HashMap<String, Lane>, // "ExerciseId|bib" -> newest exerciseviewdata
     lanes_dirty: HashSet<String>,
+    live_dirty: HashSet<String>, // same, for live_pusher
+    live_ms: u64,
 }
 
 struct Lane {
@@ -116,6 +121,8 @@ pub fn init(config_dir: PathBuf, data_dir: PathBuf) -> State {
     thread::spawn(move || reader(r));
     let m = state.clone();
     thread::spawn(move || pusher(p));
+    let l = state.clone();
+    thread::spawn(move || live_pusher(l));
     thread::spawn(move || mqtt_reader(m));
     state
 }
@@ -523,6 +530,7 @@ fn mqtt_session(state: &State, mut sock: TcpStream, gen: u64, attempt: &mut usiz
                         let mut all = s.lanes.remove(&key).map(|l| l.shots).unwrap_or_default();
                         all.extend(shots);
                         s.lanes.insert(key.clone(), Lane { at: t, view, shots: all });
+                        s.live_dirty.insert(key.clone());
                         s.lanes_dirty.insert(key);
                     }
                     if s.lanes.len() > MAX_LANES / 2 {
@@ -555,6 +563,7 @@ fn pusher(state: State) {
     let http = client();
     let mut last_full: Option<Instant> = None;
     let mut last_lanes: Option<Instant> = None;
+    let mut last_push: Option<Instant> = None;
     let mut last_lanes_full: Option<Instant> = None;
     loop {
         thread::sleep(PUSH_EVERY);
@@ -576,6 +585,14 @@ fn pusher(state: State) {
             if codes.is_empty() && lane_keys.is_empty() && !full && !lanes_full {
                 continue;
             }
+            if !full && !lanes_due {
+                // Only ODF is waiting. With MQTT running it can wait for the next lanes push, unless a list became official.
+                let urgent = !s.mqtt_connected || codes.iter().any(|c| s.latest.get(c).is_some_and(|(_, x)| x.contains("OFFICIAL")));
+                if !urgent || last_push.is_some_and(|t| t.elapsed() < ODF_EVERY) {
+                    continue;
+                }
+            }
+            last_push = Some(Instant::now());
             s.dirty.clear(); // re-added below on failure; new data meanwhile re-marks itself
             if lanes_due {
                 s.lanes_dirty.clear();
@@ -616,6 +633,7 @@ fn pusher(state: State) {
                 s.push_ok_at = Some(now());
                 s.push_error = None;
                 if let Ok(v) = res.json::<Value>() {
+                    s.live_ms = v["liveMs"].as_u64().unwrap_or(LIVE_IDLE_MS);
                     s.server = v;
                 }
             }
@@ -630,6 +648,36 @@ fn pusher(state: State) {
                 s.push_error = Some(format!("nema veze sa sajtom: {e}"));
             }
         }
+    }
+}
+
+/// Fast path: shots fired since the last send go straight to the people watching, at the pace the server asks for.
+/// Best effort and separate from pusher(): whatever is lost here still reaches the site with the next full push.
+fn live_pusher(state: State) {
+    let http = reqwest::blocking::Client::builder().timeout(Duration::from_secs(5)).build().expect("http client");
+    let mut last = Instant::now();
+    loop {
+        thread::sleep(Duration::from_millis(200));
+        let (url, token, body) = {
+            let mut s = lock(&state);
+            if last.elapsed() < Duration::from_millis(s.live_ms.clamp(1_000, 60_000)) || s.live_dirty.is_empty() {
+                continue;
+            }
+            let Some(id) = s.settings.competition_id.filter(|_| !s.settings.token.is_empty()) else { continue };
+            let keys = std::mem::take(&mut s.live_dirty);
+            let lanes: Vec<String> = keys.iter().filter_map(|k| s.lanes.get(k).map(|l| l.message(LIVE_SHOTS))).take(MAX_LANES).collect();
+            let body = serde_json::to_vec(&serde_json::json!({ "competitionId": id, "lanes": lanes })).unwrap_or_default();
+            (format!("{}/api/relay/live", s.settings.server.trim_end_matches('/')), s.settings.token.clone(), body)
+        };
+        last = Instant::now();
+        let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+        let Ok(bytes) = gz.write_all(&body).and_then(|_| gz.finish()) else { continue };
+        let reply = http.post(&url).bearer_auth(&token).header("content-type", "application/json").header("content-encoding", "gzip").body(bytes).send();
+        let ms = match reply {
+            Ok(r) if r.status().is_success() => r.json::<Value>().ok().and_then(|v| v["liveMs"].as_u64()),
+            _ => None, // older site, no network: slow down
+        };
+        lock(&state).live_ms = ms.unwrap_or(LIVE_IDLE_MS);
     }
 }
 

@@ -40,13 +40,16 @@ export async function processCompetition(
   roster: ShooterRoster,
   /** sius-relay: ODF snapshot sa laptopa SIUS operatera umesto results.sius.com. */
   relayUnits?: LiveUnit[],
+  /** Puni se tokom obrade: "ARW|startni broj" → strelac (za hice uživo, api/relay/live). */
+  relayBibs?: Map<string, number>,
 ): Promise<number> {
   const { siusId, issfId } = slots[0];
-  const resolve = (r: SiusLiveResult, slot: { category: AgeCategory; startTime: Date; disciplineCode: string }) => {
+  const resolve = async (r: SiusLiveResult, slot: { category: AgeCategory; startTime: Date; disciplineCode: string }) => {
     const age = { category: slot.category, date: slot.startTime };
-    return relayUnits
-      ? resolveOrCreateRelayShooter(r, roster, { ...age, gender: slot.disciplineCode.endsWith("W") ? "F" : "M", birthYear: r.birthYear }, competitionId, slot.disciplineCode)
-      : resolveOrCreateShooter(r, roster, age);
+    if (!relayUnits) return resolveOrCreateShooter(r, roster, age);
+    const id = await resolveOrCreateRelayShooter(r, roster, { ...age, gender: slot.disciplineCode.endsWith("W") ? "F" : "M", birthYear: r.birthYear }, competitionId, slot.disciplineCode);
+    if (r.bib) relayBibs?.set(`${slot.disciplineCode}|${r.bib}`, id);
+    return id;
   };
   const rows: Array<typeof results.$inferInsert> = [];
   const relayShots: RelayShots[] = [];

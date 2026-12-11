@@ -1,13 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Target, X } from "lucide-react";
 import type { Shot, ShotStage } from "@shootermarkt/db/schema";
 import { groupStats, shotScore, targetSpecFor, targetsFor } from "@/lib/target";
 import { TargetPlot } from "./TargetPlot";
 import { hitScoring, POSITION_NAME, seriesGroups, shotScoresDecimal } from "@/lib/shot-series";
 
+/** Hici koji stižu uživo (use-live-results), po rezultatu; dok veza radi, meta se ređe učitava sa servera. */
+export const LiveShotsContext = createContext<{ connected: boolean; byResult: ReadonlyMap<number, Shot[]> }>({ connected: false, byResult: new Map() });
+
 type Stage = { stage: ShotStage; shots: Shot[]; live?: boolean };
+
+/** Dopunjava kvalifikacije hicima koji su stigli uživo (samo dok je faza u toku). */
+function withLive(stages: Stage[] | null, shots: Shot[] | undefined): Stage[] | null {
+  if (!stages || !shots?.length) return stages;
+  return stages.map((s) => {
+    if (s.stage !== "qual" || !s.live) return s;
+    const seen = new Set(s.shots.map((x) => x.n));
+    const fresh = shots.filter((x) => !seen.has(x.n));
+    return fresh.length ? { ...s, shots: [...s.shots, ...fresh].sort((a, b) => a.n - b.n) } : s;
+  });
+}
 
 const STAGE_LABEL: Record<ShotStage, { sr: string; en: string }> = {
   elim: { sr: "Eliminacije", en: "Eliminations" },
@@ -17,6 +31,7 @@ const STAGE_LABEL: Record<ShotStage, { sr: string; en: string }> = {
 
 /** Dok faza traje, meta se osvežava; route pita SIUS samo kad rang lista pokaže nov pogodak. */
 const LIVE_REFRESH_MS = 30_000;
+const LIVE_CONNECTED_REFRESH_MS = 120_000;
 
 const VALUE = "font-semibold tabular-nums text-[var(--ink)] font-[family-name:var(--font-jetbrains-mono)]";
 const BTN = "rounded-md px-2.5 py-1 text-sm font-semibold tabular-nums transition-colors";
@@ -80,7 +95,12 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
   const en = locale === "en";
   const drawable = targetSpecFor(disciplineCode) != null;
   const [open, setOpen] = useState(toggle !== "show");
-  const [stages, setStages] = useState<Stage[] | null>(null);
+  const { connected, byResult } = useContext(LiveShotsContext);
+  const liveShots = byResult.get(resultId);
+  const connectedRef = useRef(connected);
+  useEffect(() => { connectedRef.current = connected; }, [connected]);
+  const [loaded, setStages] = useState<Stage[] | null>(null);
+  const stages = useMemo(() => withLive(loaded, liveShots), [loaded, liveShots]);
   const [stageSel, setStageSel] = useState<ShotStage | null>(null);
   const [series, setSeries] = useState<string | null>(null);
   // Izabran pogodak u seriji (dugme) i pogodak pod kursorom na meti; hover ima prednost.
@@ -115,7 +135,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
         .then((d: { stages: Stage[] }) => {
           if (!alive) return;
           setStages(d.stages);
-          if (d.stages.some((s) => s.live)) timer = setTimeout(load, LIVE_REFRESH_MS);
+          if (d.stages.some((s) => s.live)) timer = setTimeout(load, connectedRef.current ? LIVE_CONNECTED_REFRESH_MS : LIVE_REFRESH_MS);
         })
         .catch(() => alive && setStages((s) => s ?? []));
     load();
