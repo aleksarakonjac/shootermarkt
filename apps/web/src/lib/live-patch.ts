@@ -26,6 +26,16 @@ type Row = { id: number; shooterId: number; qualTotal: string | null; qualRank: 
 
 const liveOf = (r: Row) => (r.qualDetail && "live" in r.qualDetail ? r.qualDetail.live ?? null : null);
 
+/** Stigao je hitac koji učitana stranica ne može da prikaže: strelca još nema, ili mu je lista bila prerano zvanična. */
+export function needsRefresh(groups: Array<{ code: string; categories: Array<{ results: Row[] }> }>, discipline: string | null, patches: LivePatches): boolean {
+  if (!discipline || patches.size === 0) return false;
+  const rows = groups.filter((g) => g.code === discipline).flatMap((g) => g.categories).flatMap((c) => c.results);
+  return [...patches].some(([id, p]) => {
+    const mine = rows.filter((r) => r.shooterId === id);
+    return mine.length === 0 || mine.some((r) => !liveOf(r) && !r.qualRemark && Number(r.qualTotal ?? 0) < p.total);
+  });
+}
+
 /** Redovi stranice + hici uživo, sa novim predviđenim plasmanom. Ko je završio (ili je lista zvanična) ne dira se. */
 export function applyLive<R extends Row, C extends { results: R[] }, G extends { code: string; categories: C[] }>(groups: G[], discipline: string | null, patches: LivePatches): G[] {
   if (!discipline || patches.size === 0) return groups;

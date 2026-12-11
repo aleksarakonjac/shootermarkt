@@ -105,6 +105,15 @@ describe("MQTT + ODF", () => {
     expect(units.find((u) => u.group === "U21")!.rows.find((r) => r.bib === "1")!.birthYear).toBe(2007);
   });
 
+  it("a list approved mid-match stays live until the shooting stops; a DNF does not reopen it", () => {
+    const list = (over: Partial<LiveUnit["rows"][number]>) => [arw("U16", [row({ bib: "1", shotNum: 20, total: 200, ...over }), row({ bib: "2", shotNum: 60, total: 600 })], { status: "OFFICIAL" })];
+    const [mqtt] = mqttUnits([lane("1", 30, 300), lane("2", 60, 600)], new Map());
+    const [open] = mergeLive(list({}), mqtt).units;
+    expect([open.status, open.rows.find((r) => r.bib === "1")!.total]).toEqual(["LIVE", 300]);
+    for (const final of [list({ irm: "DNF" }), list({ shotNum: 30, total: 300 })]) expect(mergeLive(final, mqtt).units[0].status).toBe("OFFICIAL");
+    expect(mergeLive(list({ shotNum: null, total: null }), mqtt).units[0].status).toBe("LIVE"); // sledeća smena
+  });
+
   it("mqttUnits caps stored rows but keeps updating known shooters", () => {
     const many = Array.from({ length: MQTT_MAX_ROWS + 5 }, (_, i) => lane(String(i), 1, 10));
     const [u] = mqttUnits([...many, lane("0", 2, 20)], new Map());

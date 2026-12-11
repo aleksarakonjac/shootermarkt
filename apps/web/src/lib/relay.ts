@@ -190,7 +190,12 @@ export function groupFromBirthYear(birthYear: number | null | undefined, year: n
  * godišta). Bez grupe → `unplaced`.
  */
 export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: LiveUnit): { units: LiveUnit[]; unplaced: LiveRow[] } {
-  const units = new Map(odf.map((u) => [groupKey(u.group), { ...u, rows: [...u.rows] }]));
+  // SiusRank podrazumevano otvara rang listu kao "Approved", i usred meča. Ako neko sa nje ima više hitaca
+  // (a nije DNF/DSQ), gađa se i dalje: lista se vodi kao živa, inače bi grupa ostala zamrznuta.
+  const fired = new Map((mqtt?.rows ?? []).map((r) => [r.bib, r.shotNum ?? 0]));
+  const premature = (u: LiveUnit) => DONE.has(u.status) && u.rows.some((r) =>
+    !r.irm && (r.shotNum != null || r.total == null) && (fired.get(r.bib) ?? 0) > (r.shotNum ?? 0));
+  const units = new Map(odf.map((u) => [groupKey(u.group), { ...u, status: premature(u) ? "LIVE" : u.status, rows: [...u.rows] }]));
   const entries = new Map((start?.rows ?? []).map((r) => [r.bib, r]));
   // Prijave mogu grupu da zovu drugačije ("Juniori") nego SiusRank ("U21"): ista kategorija = ista lista.
   const odfName = (g: string) => odf.find((u) => relayCategory(u.group) === relayCategory(g))?.group ?? g;

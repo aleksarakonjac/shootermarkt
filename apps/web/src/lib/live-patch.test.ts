@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLive, mergePatches, packShots, type LiveTuple } from "./live-patch";
+import { applyLive, mergePatches, needsRefresh, packShots, type LiveTuple } from "./live-patch";
 import { liveInterval, MAX_VIEWERS } from "./live-viewers";
 
 const row = (id: number, total: string, shots: number | null) => ({
@@ -23,6 +23,10 @@ describe("live patch", () => {
     p = mergePatches(p, [hit(10, 590, 59), hit(10, 600, 60)]);
     expect(p.get(10)).toMatchObject({ shotNum: 60, shots: [{ n: 60, x: 1.23 }] });
     expect(applyLive(groups, "ARW", p)[0].categories[0].results[0].qualDetail).toEqual({ series: [600] });
+  });
+  it("asks for a refresh only for shots the loaded page cannot show", () => {
+    const need = (t: LiveTuple) => needsRefresh(groups, "ARW", mergePatches(new Map(), [t]));
+    expect([need(hit(10, 110, 11)), need(hit(30, 620, 60)), need(hit(30, 630, 60)), need(hit(77, 10, 1))]).toEqual([false, false, true, true]);
   });
   it("stays under the Supabase free limit of 100 messages/s", () => {
     for (let v = 1; v <= MAX_VIEWERS; v++) expect((v + 1) / (liveInterval(v) / 1000)).toBeLessThan(50);

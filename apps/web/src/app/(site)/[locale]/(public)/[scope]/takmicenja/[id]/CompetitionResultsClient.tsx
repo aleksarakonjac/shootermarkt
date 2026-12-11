@@ -29,7 +29,7 @@ import { startNavigationProgress, finishNavigationProgress } from "@/components/
 import { isOlympicDiscipline } from "@/lib/olympic-disciplines";
 import { isQualOnlyDiscipline, shouldShowFinalMedals, shouldShowQualMedals, type FinalSlot } from "@/lib/final-medals";
 import { useLiveResults } from "@/hooks/use-live-results";
-import { applyLive } from "@/lib/live-patch";
+import { applyLive, needsRefresh } from "@/lib/live-patch";
 import { LiveShotsContext } from "@/components/result-display/ResultShots";
 import { findLinkedGroup } from "@/lib/linked-group";
 import { normalizeFinalDetailsForDisplay } from "@/lib/final-detail";
@@ -396,6 +396,13 @@ function CompetitionResultsView({ groups, mixedGroups, competitionId, relay = fa
   // Hici uživo se samo prikazuju preko učitanih redova; sve ostalo (izbor, pregled) radi sa sačuvanim.
   const liveDiscipline = selection?.kind === "individual" ? groups.find((g) => g.key === selection.disciplineCode)?.code ?? null : null;
   const { patches, connected } = useLiveResults({ enabled: relay && isLive, competitionId, discipline: liveDiscipline, onRefresh: doRefresh });
+  const missing = useMemo(() => needsRefresh(groups, liveDiscipline, patches), [groups, liveDiscipline, patches]);
+  useEffect(() => {
+    if (!missing) return;
+    // Baza se puni na 30 s; gledaoci se razmaknu da ne osveže svi odjednom.
+    const id = window.setTimeout(doRefresh, 30_000 + Math.random() * 30_000);
+    return () => window.clearTimeout(id);
+  }, [missing, groups, doRefresh]);
   const liveGroups = useMemo(() => applyLive(groups, liveDiscipline, patches), [groups, liveDiscipline, patches]);
   const liveShots = useMemo(() => ({
     connected,
