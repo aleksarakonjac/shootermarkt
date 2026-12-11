@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-
 import { db } from "@shootermarkt/db";
 import { MIXED_TEAM_CODES } from "@shootermarkt/adapters/sius/public-adapter";
 import { competitions, disciplines, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
-import { parseLane, parseResult, type LaneRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
+import { parseLane, parseResult, unknownLanes, type LaneRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
 import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, START_UNIT, withoutShots, youthGroup } from "@/lib/relay";
@@ -69,6 +69,16 @@ export async function POST(req: NextRequest) {
   const isChanged = (u: LiveUnit) => known.get(u.unitCode)?.version !== u.version || known.get(u.unitCode)?.status !== u.status;
 
   // MQTT: novi hici se upisuju preko sačuvane MQTT jedinice discipline (strelci ranijih smena ostaju).
+  // Hici koje sajt ne ume da svrsta ne smeju da nestanu bez traga: poruka u admin → Live relay.
+  const unknown = unknownLanes(lanes);
+  if (unknown.length > 0) {
+    const message = `Hici stižu, ali sajt ne prepoznaje disciplinu / fazu: ${unknown.join(", ")}.`;
+    await db.insert(relayIssues).values({ competitionId: comp.id, key: "mqtt-name", message }).onConflictDoUpdate({
+      target: [relayIssues.competitionId, relayIssues.key],
+      set: { message, resolvedAt: null },
+      setWhere: ne(relayIssues.message, message),
+    }).catch((e) => console.error(`[relay] comp ${comp.id} unknown lanes:`, e));
+  }
   const laneRows = lanes.map(parseLane).filter((l): l is LaneRow => !!l);
   const reprocess = stored.filter((s) => s.unitCode.startsWith(MQTT_UNIT) && s.version === REPROCESS).map((s) => s.unitCode);
   const mqttCodes = [...new Set([...laneRows.map((l) => MQTT_UNIT + l.key), ...reprocess])];

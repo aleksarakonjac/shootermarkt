@@ -115,12 +115,17 @@ const num = (v: string | undefined) => {
 };
 
 export function disciplineOf(eventName?: string, gender?: string): string | null {
-  const s = (eventName ?? '').toUpperCase().replace(/\s+/g, ' ');
-  const kind = /AIR RIFLE/.test(s) ? 'AR' : /AIR PISTOL/.test(s) ? 'AP' : null;
-  if (/MIXED/.test(s)) return kind && `${kind}MT`;
-  if (/TEAM/.test(s)) return null;
+  // Domestic operators also type Serbian names ("Vazdušna puška") and bare codes ("APM").
+  const s = (eventName ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[\s_.-]+/g, ' ');
+  const code = /\bA([RP])(MT|M|W)\b/.exec(s);
+  if (code) return `A${code[1]}${code[2]}`;
+  // Any name will do, as long as it is not a smallbore or another distance, which the site does not carry live.
+  const air = !/\b(25|50|100|300) ?M\b|RAPID|SPORT|STANDARD|FREE|CENT(ER|RE)|\bMK\b|PRONE|LEZECI|POSITION|TROSTAV|RUNNING|\b3 ?P\b/.test(s);
+  const kind = air && /RIFLE|PUSK/.test(s) ? 'AR' : air && /PISTOL|PISTOLJ/.test(s) ? 'AP' : null;
+  if (/MIXED|\bMIKS\b/.test(s)) return kind && `${kind}MT`;
+  if (/TEAM|EKIP/.test(s)) return null;
   // Event name first ("…Women" / "…Men"): a wrong Gender attribute must not move women into a men's event.
-  const named = /\bWOMEN\b/.test(s) ? 'W' : /\bMEN\b/.test(s) ? 'M' : null;
+  const named = /\bWOMEN\b|\bZENE\b|SENIORKE|JUNIORKE/.test(s) ? 'W' : /\bMEN\b|MUSKARCI/.test(s) ? 'M' : null;
   const g = (gender ?? '').toUpperCase();
   const sex = named ?? (g === 'M' ? 'M' : g === 'W' || g === 'F' ? 'W' : null);
   return kind && sex ? kind + sex : null;
@@ -330,16 +335,30 @@ export function parseLane(json: string): LaneRow | null {
   }
 }
 
+/** Lanes whose event or phase name the site does not know: "event / phase". They are dropped, so it must be visible. */
+export function unknownLanes(lanes: string[]): string[] {
+  const out = new Set<string>();
+  for (const json of lanes) {
+    if (parseLane(json)) continue;
+    try {
+      const d = JSON.parse(json);
+      if (!/FINAL|ELIM/i.test(text(d?.PracticeName))) out.add(`„${text(d?.ShootName)}“ / „${text(d?.PracticeName)}“`);
+    } catch { /* not JSON */ }
+  }
+  return [...out].slice(0, 5);
+}
+
 /** The broker is open to the range LAN, so text is capped before it gets stored. */
 const text = (v: unknown) => String(v ?? '').trim().slice(0, 100);
 
 function laneRow(d: any): LaneRow | null {
   const bib = String(d?.User?.MemberId ?? '').trim();
   if (bib.length > 32) return null;
-  const discipline = disciplineOf(d?.ShootName);
+  // A small domestic match shoots everyone together, under a name without men/women: one list, kept as the men's event.
+  const discipline = disciplineOf(d?.ShootName, 'M');
   // ponytail: qualification only. Finals are always on the big screen, so ODF has them; add finals here once
   // a real final has been recorded over MQTT (elimination order, shoot-offs).
-  const phase = /^QUAL/i.test(d?.PracticeName ?? '') ? 'qual' : null;
+  const phase = /FINAL|ELIM/i.test(text(d?.PracticeName)) ? null : 'qual'; // domestic matches name the phase freely
   if (!bib || !discipline || !phase) return null;
 
   const shots = [...(d.ShotsInGroup ?? []), d.SelectedShot].filter(Boolean); // Demo=true on every simulator shot, so it is not a filter

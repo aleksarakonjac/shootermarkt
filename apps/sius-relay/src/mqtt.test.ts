@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { parseLane } from './odf.ts';
+import { unknownLanes, parseLane } from './odf.ts';
 
 // Real exerciseviewdata message (SiusRank 15.0.1, simulator replay of WYC 2026 ARW); athlete replaced with an invented one.
 const lane = readFileSync(new URL('./fixtures/siusrank-arw-qual-lane.mqtt.json', import.meta.url), 'utf8');
@@ -36,4 +36,12 @@ test('pistol total carries the inner tens ("275-  5x")', () => {
   const d = JSON.parse(lane);
   const r = parseLane(JSON.stringify({ ...d, ShootName: '10m AIR PISTOL WOMEN', ShootTotal: ['275-  5x'], GroupTotals: [['93'], ['96'], ['86']], NrOfInnerTens: 5 }))!.row;
   assert.deepEqual([r.total, r.inners, r.series], [275, 5, [93, 96, 86]]);
+});
+
+test('domestic event names: Serbian, bare code, no men/women; an unknown one is reported', () => {
+  const lane = (ShootName: string, PracticeName = 'Qualification') => JSON.stringify({ ShootName, PracticeName, ExerciseId: 'x', User: { MemberId: '1', Name: 'A' } });
+  for (const [name, key] of [['10m Air Pistol', 'APM|qual'], ['air pistol Opsta', 'APM|qual'], ['Pistolj opsta', 'APM|qual'], ['Vazdušni pištolj', 'APM|qual'], ['Vazdušna puška žene', 'ARW|qual'], ['APW', 'APW|qual'], ['10m Air Rifle Women', 'ARW|qual'], ['10m Air Rifle Men Junior', 'ARM|qual']])
+    assert.equal(parseLane(lane(name))?.key, key);
+  assert.equal(parseLane(lane('50m Rifle 3 Positions')), null);
+  assert.deepEqual(unknownLanes([lane('Skeet'), lane('APM'), lane('APM', 'Final'), 'x']), ['„Skeet“ / „Qualification“']);
 });
