@@ -34,6 +34,11 @@ const LANE_TTL: u64 = 6 * 3600; // a shooter's view is kept (and resent) for the
 const LANES_FULL_EVERY: Duration = Duration::from_secs(600); // every lane with every shot; in between only what changed
 const RECENT_SHOTS: usize = 20; // shots sent with a changed lane (the site keeps the earlier ones)
 const MAX_LANES: usize = 1000; // server limit per request
+// SiusData's monitor port (AuxMonPort in siusdata.ini): every shot of every lane, whatever SiusRank has active.
+// Listen-only: the relay never sends a byte, so SiusData cannot be changed through it.
+const SD_TYPES: [&str; 5] = ["_NAME", "_SHOT", "_GRPH", "_SUBT", "_PRCH"]; // the rest (totals, states) is not used
+const SD_LANE_LINES: usize = 400; // per lane, oldest dropped (60 shots + sighters + markers fit)
+const SD_MAX_LANES: usize = 200;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -43,6 +48,8 @@ pub struct Settings {
     pub host: String,
     pub port: u16,
     pub mqtt_port: u16, // SiusRank's internal broker; 0 = off
+    pub siusdata: bool, // second source: SiusData's monitor port, for phases SiusRank does not have active
+    pub siusdata_port: u16,
     pub competition_id: Option<i64>,
     pub competition_name: Option<String>,
     pub dump: bool,
@@ -56,6 +63,8 @@ impl Default for Settings {
             host: "127.0.0.1".into(),
             port: 4100,
             mqtt_port: 1883,
+            siusdata: false,
+            siusdata_port: 4000,
             competition_id: None,
             competition_name: None,
             dump: false,
@@ -68,7 +77,9 @@ pub struct Shared {
     pub settings: Settings,
     settings_path: PathBuf,
     pub dump_path: PathBuf,
+    sd_dump_path: PathBuf,
     conn_gen: u64, // bumped when host/port change → reader reconnects
+    sd_gen: u64,   // same for the SiusData listener (switch, port)
     sius_connected: bool,
     sius_error: Option<String>,
     last_msg_at: Option<u64>,
@@ -86,6 +97,18 @@ pub struct Shared {
     lanes_dirty: HashSet<String>,
     live_dirty: HashSet<String>, // same, for live_pusher
     live_ms: u64,
+    sd_connected: bool,
+    sd_error: Option<String>,
+    sd_msg_at: Option<u64>,
+    sd_shots: u64,
+    sd_lanes: HashMap<String, SdLane>, // lane number -> its lines since the shooter on it changed
+    sd_dirty: HashSet<String>,
+}
+
+#[derive(Default)]
+struct SdLane {
+    name: String, // last _NAME line (sent first): a different one = new shooter on the lane
+    lines: std::collections::VecDeque<String>,
 }
 
 struct Lane {
@@ -117,7 +140,7 @@ fn now() -> u64 {
 pub fn init(config_dir: PathBuf, data_dir: PathBuf) -> State {
     let settings_path = config_dir.join("settings.json");
     let settings = fs::read_to_string(&settings_path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let state: State = Arc::new(Mutex::new(Shared { settings, settings_path, dump_path: data_dir.join("odf_dump.bin"), ..Default::default() }));
+    let state: State = Arc::new(Mutex::new(Shared { settings, settings_path, dump_path: data_dir.join("odf_dump.bin"), sd_dump_path: data_dir.join("siusdata_dump.txt"), ..Default::default() }));
     let (r, p) = (state.clone(), state.clone());
     thread::spawn(move || reader(r));
     let m = state.clone();
@@ -125,6 +148,8 @@ pub fn init(config_dir: PathBuf, data_dir: PathBuf) -> State {
     let l = state.clone();
     thread::spawn(move || live_pusher(l));
     thread::spawn(move || mqtt_reader(m));
+    let d = state.clone();
+    thread::spawn(move || sd_reader(d));
     state
 }
 
@@ -144,11 +169,17 @@ impl Shared {
         self.lanes.clear();
         self.lanes_dirty.clear();
         self.live_dirty.clear();
+        self.sd_lanes.clear();
+        self.sd_dirty.clear();
     }
 
     pub fn update_settings(&mut self, next: Settings) -> Result<(), String> {
         if next.host != self.settings.host || next.port != self.settings.port || next.mqtt_port != self.settings.mqtt_port {
             self.conn_gen += 1;
+        }
+        // its own counter: switching SiusData on/off never reconnects SiusRank
+        if next.host != self.settings.host || next.siusdata != self.settings.siusdata || next.siusdata_port != self.settings.siusdata_port {
+            self.sd_gen += 1;
         }
         if next.competition_id != self.settings.competition_id {
             self.server = Value::Null;
@@ -163,6 +194,7 @@ impl Shared {
         let s = &self.settings;
         serde_json::json!({
             "settings": { "server": s.server, "hasToken": !s.token.is_empty(), "host": s.host, "port": s.port, "mqttPort": s.mqtt_port,
+                          "siusdata": s.siusdata, "siusdataPort": s.siusdata_port,
                           "competitionId": s.competition_id, "competitionName": s.competition_name, "dump": s.dump },
             "dumpPath": self.dump_path.to_string_lossy(),
             "siusConnected": self.sius_connected,
@@ -175,6 +207,11 @@ impl Shared {
             "mqttError": self.mqtt_error,
             "mqttMsgAt": self.mqtt_msg_at,
             "shooters": self.lanes.len(),
+            "sdConnected": self.sd_connected,
+            "sdError": self.sd_error,
+            "sdMsgAt": self.sd_msg_at,
+            "sdShots": self.sd_shots,
+            "sdLanes": self.sd_lanes.len(),
             "pushOkAt": self.push_ok_at,
             "pushError": self.push_error,
             "server": self.server,
@@ -558,6 +595,127 @@ fn mqtt_session(state: &State, mut sock: TcpStream, gen: u64, attempt: &mut usiz
     }
 }
 
+// ── SiusData monitor port (listen-only) ─────────────────────────────────────
+// SiusData pushes `_TYPE;laneIdx;lane;…` text lines to every client; a new client first gets the whole history.
+// A slow reader could hold SiusData up, so the socket is always drained at once into a capped buffer.
+
+/// Adds one line to its lane. Returns true when the site has something new for that lane.
+fn sd_line(lanes: &mut HashMap<String, SdLane>, line: &str) -> Option<String> {
+    let mut f = line.split(';');
+    let kind = f.next()?;
+    if !SD_TYPES.contains(&kind) {
+        return None;
+    }
+    let lane = f.nth(1)?.trim();
+    if lane.is_empty() || lane.len() > 8 || (!lanes.contains_key(lane) && lanes.len() >= SD_MAX_LANES) {
+        return None;
+    }
+    let l = lanes.entry(lane.to_string()).or_default();
+    if kind == "_NAME" {
+        if l.name == line {
+            return None; // same shooter announced again
+        }
+        l.name = line.to_string();
+        l.lines.clear();
+        return Some(lane.to_string());
+    }
+    l.lines.push_back(line.to_string());
+    if l.lines.len() > SD_LANE_LINES {
+        l.lines.pop_front();
+    }
+    Some(lane.to_string())
+}
+
+fn sd_reader(state: State) {
+    let mut attempt = 0usize;
+    loop {
+        let (on, host, port, gen) = {
+            let s = lock(&state);
+            (s.settings.siusdata, s.settings.host.clone(), s.settings.siusdata_port, s.sd_gen)
+        };
+        if !on || port == 0 {
+            {
+                let mut s = lock(&state);
+                s.sd_connected = false;
+                s.sd_error = Some("isključeno".into());
+                s.sd_lanes.clear();
+                s.sd_dirty.clear();
+            }
+            attempt = 0;
+            thread::sleep(Duration::from_millis(500));
+            continue;
+        }
+        let addr = (host.as_str(), port).to_socket_addrs().ok().and_then(|mut a| a.next());
+        let err = match addr.ok_or("neispravna adresa".to_string()).and_then(|a| TcpStream::connect_timeout(&a, Duration::from_secs(3)).map_err(|e| e.to_string())) {
+            Ok(sock) => {
+                attempt = 0;
+                {
+                    let mut s = lock(&state);
+                    s.sd_connected = true;
+                    s.sd_error = None;
+                    s.sd_lanes.clear(); // SiusData sends the whole history again
+                }
+                sd_stream(&state, sock, gen)
+            }
+            Err(e) => e,
+        };
+        {
+            let mut s = lock(&state);
+            s.sd_connected = false;
+            s.sd_error = Some(err);
+        }
+        let wait = BACKOFF[attempt.min(BACKOFF.len() - 1)];
+        attempt += 1;
+        for _ in 0..wait * 4 {
+            if lock(&state).sd_gen != gen {
+                break;
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
+    }
+}
+
+/// Reads until SiusData drops us or the switch goes off (the socket closes at once). Returns the reason.
+fn sd_stream(state: &State, mut sock: TcpStream, gen: u64) -> String {
+    let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
+    let mut pending: Vec<u8> = Vec::new();
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        if lock(state).sd_gen != gen {
+            let _ = sock.shutdown(std::net::Shutdown::Both);
+            return "isključeno".into();
+        }
+        let n = match sock.read(&mut chunk) {
+            Ok(0) => return "SiusData je zatvorio vezu".into(),
+            Ok(n) => n,
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => continue,
+            Err(e) => return e.to_string(),
+        };
+        pending.extend_from_slice(&chunk[..n]);
+        let Some(end) = pending.iter().rposition(|&b| b == b'\n') else {
+            if pending.len() > MAX_PENDING {
+                pending.clear();
+            }
+            continue;
+        };
+        let text = String::from_utf8_lossy(&pending[..=end]).into_owned();
+        pending.drain(..=end);
+        let mut s = lock(state);
+        if s.settings.dump {
+            append_dump(&s.sd_dump_path, text.as_bytes());
+        }
+        s.sd_msg_at = Some(now());
+        for line in text.split('\n').map(|l| l.trim_end_matches('\r')).filter(|l| !l.is_empty()) {
+            if line.starts_with("_SHOT;") {
+                s.sd_shots += 1;
+            }
+            if let Some(lane) = sd_line(&mut s.sd_lanes, line) {
+                s.sd_dirty.insert(lane);
+            }
+        }
+    }
+}
+
 // ── push to shootermarkt.com ────────────────────────────────────────────────
 
 pub fn client() -> reqwest::blocking::Client {
@@ -582,7 +740,7 @@ fn pusher(state: State) {
     let mut last_lanes_full: Option<Instant> = None;
     loop {
         thread::sleep(PUSH_EVERY);
-        let (url, token, id, full, lanes_full, codes, lane_keys, body) = {
+        let (url, token, id, full, lanes_full, codes, lane_keys, sd_keys, body) = {
             let mut s = lock(&state);
             let Some(id) = s.settings.competition_id else { continue };
             if s.settings.token.is_empty() {
@@ -597,7 +755,12 @@ fn pusher(state: State) {
                 (false, true) => s.lanes_dirty.iter().filter(|k| s.lanes.contains_key(*k)).cloned().collect(),
                 _ => Vec::new(),
             };
-            if codes.is_empty() && lane_keys.is_empty() && !full && !lanes_full {
+            let sd_keys: Vec<String> = match (lanes_full, lanes_due) {
+                (true, _) => s.sd_lanes.keys().cloned().collect(),
+                (false, true) => s.sd_dirty.iter().filter(|k| s.sd_lanes.contains_key(*k)).cloned().collect(),
+                _ => Vec::new(),
+            };
+            if codes.is_empty() && lane_keys.is_empty() && sd_keys.is_empty() && !full && !lanes_full {
                 continue;
             }
             if !full && !lanes_due {
@@ -612,14 +775,20 @@ fn pusher(state: State) {
             s.dirty.clear(); // re-added below on failure; new data meanwhile re-marks itself
             if lanes_due {
                 s.lanes_dirty.clear();
+                s.sd_dirty.clear();
                 last_lanes = Some(Instant::now());
             }
             s.force_full = false;
             let messages: Vec<&String> = codes.iter().filter_map(|c| s.latest.get(c).map(|(_, x)| x)).collect();
             let limit = if lanes_full { usize::MAX } else { RECENT_SHOTS };
             let lanes: Vec<String> = lane_keys.iter().filter_map(|k| s.lanes.get(k).map(|l| l.message(limit))).take(MAX_LANES).collect();
-            let body = serde_json::to_vec(&serde_json::json!({ "competitionId": id, "messages": messages, "lanes": lanes })).unwrap_or_default();
-            (format!("{}/api/relay/ingest", s.settings.server.trim_end_matches('/')), s.settings.token.clone(), id, full, lanes_full, codes, lane_keys, body)
+            let sd: Vec<String> = if s.settings.siusdata {
+                sd_keys.iter().filter_map(|k| s.sd_lanes.get(k).map(|l| std::iter::once(&l.name).chain(&l.lines).cloned().collect::<Vec<_>>().join("\n"))).take(MAX_LANES).collect()
+            } else {
+                Vec::new()
+            };
+            let body = serde_json::to_vec(&serde_json::json!({ "competitionId": id, "messages": messages, "lanes": lanes, "sdLanes": sd })).unwrap_or_default();
+            (format!("{}/api/relay/ingest", s.settings.server.trim_end_matches('/')), s.settings.token.clone(), id, full, lanes_full, codes, lane_keys, sd_keys, body)
         };
 
         let mut gz = GzEncoder::new(Vec::new(), Compression::default());
@@ -656,11 +825,13 @@ fn pusher(state: State) {
             Ok(res) => {
                 s.dirty.extend(codes);
                 s.lanes_dirty.extend(lane_keys);
+                s.sd_dirty.extend(sd_keys);
                 s.push_error = Some(error_of(res));
             }
             Err(e) => {
                 s.dirty.extend(codes);
                 s.lanes_dirty.extend(lane_keys);
+                s.sd_dirty.extend(sd_keys);
                 s.push_error = Some(format!("nema veze sa sajtom: {e}"));
             }
         }
@@ -756,6 +927,70 @@ mod tests {
         assert_eq!((sent(usize::MAX).len(), sent(20).len()), (30, 20));
         assert_eq!(sent(20)[0]["ShotNumber"], 11);
         assert_eq!(sent(20)[0]["Id"], Value::Null);
+    }
+
+    #[test]
+    fn siusdata_lanes_reset_on_new_shooter() {
+        let mut lanes = HashMap::new();
+        assert_eq!(sd_line(&mut lanes, "_TOTL;0;1;0;103;T;0").as_deref(), None);
+        assert_eq!(sd_line(&mut lanes, "_NAME;0;1;0;101;A").as_deref(), Some("1"));
+        assert_eq!(sd_line(&mut lanes, "_SHOT;0;1;0;60;2;t;3;1;0;10;100").as_deref(), Some("1"));
+        assert_eq!(sd_line(&mut lanes, "_NAME;0;1;0;101;A"), None); // repeated: shots stay
+        assert_eq!(lanes["1"].lines.len(), 1);
+        sd_line(&mut lanes, "_NAME;0;1;0;102;B");
+        assert_eq!((lanes["1"].lines.len(), lanes["1"].name.as_str()), (0, "_NAME;0;1;0;102;B"));
+        for _ in 0..SD_LANE_LINES + 5 {
+            sd_line(&mut lanes, "_SHOT;0;1;0;60;2;t;3;1;0;10;100");
+        }
+        assert_eq!(lanes["1"].lines.len(), SD_LANE_LINES);
+        assert_eq!(sd_line(&mut lanes, "_SHOT;0;").as_deref(), None);
+    }
+
+    #[test]
+    fn siusdata_listens_only_and_switch_closes_at_once() {
+        use std::net::TcpListener;
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let state: State = Arc::new(Mutex::new(Shared::default()));
+        {
+            let mut s = lock(&state);
+            s.settings.host = "127.0.0.1".into();
+            s.settings.siusdata = true;
+            s.settings.siusdata_port = port;
+        }
+        let r = state.clone();
+        thread::spawn(move || sd_reader(r));
+        let (mut sock, _) = server.accept().unwrap();
+        // split mid-line, CRLF, an unused type
+        sock.write_all(b"_NAME;0;3;0;101;A\r\n_TOTL;0;3;0;103;T;0\r\n_SHOT;0;3;0;60;5;t;3;1;0;9;99;0;1;0;0;900\r\n_SHO").unwrap();
+        sock.write_all(b"T;0;3;0;60;6;t;3;1;0;9;97;0;2;0;0;900\r\n").unwrap();
+        let wait = |f: &dyn Fn(&Shared) -> bool| {
+            for _ in 0..40 {
+                if f(&lock(&state)) {
+                    return true;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            false
+        };
+        assert!(wait(&|s| s.sd_lanes.get("3").is_some_and(|l| l.lines.len() == 2)));
+        {
+            let s = lock(&state);
+            assert_eq!((s.sd_shots, s.sd_lanes["3"].name.as_str(), s.sd_connected), (2, "_NAME;0;3;0;101;A", true));
+            assert!(s.sd_dirty.contains("3"));
+        }
+        // switch off: the relay hangs up, never having sent anything
+        {
+            let mut s = lock(&state);
+            let mut next = s.settings.clone();
+            next.siusdata = false;
+            s.sd_gen += 1;
+            s.settings = next;
+        }
+        let _ = sock.set_read_timeout(Some(Duration::from_secs(3)));
+        let mut buf = [0u8; 16];
+        assert_eq!(sock.read(&mut buf).unwrap(), 0);
+        assert!(wait(&|s| !s.sd_connected && s.sd_lanes.is_empty()));
     }
 
     #[test]

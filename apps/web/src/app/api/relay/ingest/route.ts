@@ -3,10 +3,11 @@ import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-
 import { db } from "@shootermarkt/db";
 import { MIXED_TEAM_CODES } from "@shootermarkt/adapters/sius/public-adapter";
 import { competitions, disciplines, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
-import { laneRemarks, parseLane, parseResult, unknownLanes, type LaneRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
+import { laneRemarks, parseLane, parseResult, unknownLanes, type LaneRow, type LiveRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
+import { parseSdLane, type SdLane } from "@shootermarkt/sius-relay/siusdata";
 import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
-import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, START_UNIT, withoutShots, youthGroup } from "@/lib/relay";
+import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, sdLaneRows, START_UNIT, withoutShots, youthGroup, type SdKnown } from "@/lib/relay";
 import { broadcastLive, liveInterval, liveState, touchRelay } from "@/lib/live-viewers";
 import { revalidateCompetitionPages } from "@/lib/revalidate-public";
 
@@ -26,11 +27,14 @@ export async function POST(req: NextRequest) {
   if (!relayAuthorized(req.headers.get("authorization"))) {
     return NextResponse.json({ error: "Pogrešan token" }, { status: 401 });
   }
-  const body = (await readRelayJson(req, MAX_JSON)) as { competitionId?: unknown; messages?: unknown; lanes?: unknown } | null;
+  const body = (await readRelayJson(req, MAX_JSON)) as { competitionId?: unknown; messages?: unknown; lanes?: unknown; sdLanes?: unknown } | null;
   const { competitionId, messages } = body ?? {};
   // lanes: siusrank/exerciseviewdata (MQTT), jedan JSON po strelcu — agent v0.3+. Neispravan MQTT deo se
   // preskače, a ODF iz istog zahteva se obrađuje: MQTT nikad ne sme da obori zvanični izvor.
   const lanes = Array.isArray(body?.lanes) && body.lanes.length <= 1000 ? body.lanes.filter((m): m is string => typeof m === "string") : [];
+  // sdLanes: SiusData linije po liniji gađanja (agent 0.6+, samo kad operater uključi prekidač). Isto pravilo kao MQTT.
+  const sdLanes = Array.isArray(body?.sdLanes) && body.sdLanes.length <= 1000
+    ? body.sdLanes.filter((m): m is string => typeof m === "string" && m.length <= 200_000) : [];
   if (
     !Number.isInteger(competitionId) || !Array.isArray(messages) || messages.length > 200 ||
     !messages.every((m) => typeof m === "string")
@@ -92,6 +96,13 @@ export async function POST(req: NextRequest) {
     }).catch((e) => console.error(`[relay] comp ${comp.id} lane remarks:`, e));
   }
   const laneRows = lanes.map(parseLane).filter((l): l is LaneRow => !!l);
+  if (sdLanes.length > 0) {
+    try {
+      laneRows.push(...await siusDataRows(comp.id, sdLanes));
+    } catch (e) {
+      console.error(`[relay] comp ${comp.id} siusdata:`, e); // rezervni izvor nikad ne obara SiusRank podatke
+    }
+  }
   const reprocess = stored.filter((s) => s.unitCode.startsWith(MQTT_UNIT) && s.version === REPROCESS).map((s) => s.unitCode);
   const mqttCodes = [...new Set([...laneRows.map((l) => MQTT_UNIT + l.key), ...reprocess])];
   const prevMqtt = mqttCodes.length
@@ -246,6 +257,51 @@ async function liveUnits(competitionId: number, year: number, changed: LiveUnit[
     }
   }
   return out;
+}
+
+/**
+ * SiusData linije → MQTT redovi strelaca koje rang liste / MQTT ovog takmičenja već poznaju. Ostali se javljaju
+ * operateru (Relay), a uzorak sirovih linija se čuva za proveru formata (prvi put na pravom SiusData-u).
+ */
+async function siusDataRows(competitionId: number, texts: string[]): Promise<LaneRow[]> {
+  const lanes = texts.map(parseSdLane).filter((l): l is SdLane => !!l);
+  const sample = texts.find((t) => t.includes("_SHOT;"));
+  if (sample) {
+    const message = sample.slice(-6000);
+    await db.insert(relayIssues).values({ competitionId, key: "siusdata-sample", message, resolvedAt: sql`now()` }).onConflictDoUpdate({
+      target: [relayIssues.competitionId, relayIssues.key], set: { message }, setWhere: ne(relayIssues.message, message),
+    });
+  }
+  const bibs = [...new Set(lanes.filter((l) => l.shots.length > 0).map((l) => l.bib))];
+  const known = new Map<string, SdKnown[]>();
+  if (bibs.length > 0) {
+    const rows = await db.execute<{ discipline: string; status: string; mqtt: boolean; row: LiveRow }>(sql`
+      select s.payload->>'discipline' as discipline, s.status, starts_with(s.unit_code, ${MQTT_UNIT}) as mqtt, r as row
+      from relay_snapshots s, jsonb_array_elements(s.payload->'rows') r
+      where s.competition_id = ${competitionId} and s.payload->>'phase' = 'qual' and s.payload->>'discipline' is not null
+        and r->>'bib' in (${sql.join(bibs.map((b) => sql`${b}`), sql`, `)})
+    `);
+    for (const r of rows) {
+      // gotov = zvanična lista na kojoj već ima rezultat (prazna "Approved" lista neaktivne faze nije gotova)
+      const done = !r.mqtt && /OFFICIAL$/.test(r.status) && r.row.total != null && !r.row.irm;
+      known.set(r.row.bib!, [...(known.get(r.row.bib!) ?? []), { discipline: r.discipline, row: r.row, done }]);
+    }
+  }
+  const { rows, unknown } = sdLaneRows(lanes, known);
+  const key = `${GROUP_ISSUE}siusdata`;
+  if (unknown.length > 0) {
+    const list = unknown.slice(0, 5).map((l) => `${l.bib} (linija ${l.lane})`).join(", ");
+    const message = `SiusData: ${unknown.length} strelaca nije na rang listi nijedne discipline (${list}) — otvori rang listu njihove discipline u SiusRank-u.`;
+    await db.insert(relayIssues).values({ competitionId, key, message }).onConflictDoUpdate({
+      target: [relayIssues.competitionId, relayIssues.key],
+      set: { message, resolvedAt: null },
+      setWhere: or(isNotNull(relayIssues.resolvedAt), ne(relayIssues.message, message)),
+    });
+  } else {
+    await db.update(relayIssues).set({ resolvedAt: sql`now()` })
+      .where(and(eq(relayIssues.competitionId, competitionId), eq(relayIssues.key, key), isNull(relayIssues.resolvedAt)));
+  }
+  return rows;
 }
 
 /** Startni broj → grupe iz kvalifikacija (jedne discipline, ili svih pojedinačnih za miks) i prijava. */

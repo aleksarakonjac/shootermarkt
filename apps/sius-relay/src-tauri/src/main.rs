@@ -15,7 +15,7 @@ fn status(state: tauri::State<State>) -> Value {
 
 /// Token left empty in the form = keep the saved one (the UI never receives it back).
 #[tauri::command]
-fn save_settings(state: tauri::State<State>, server: String, token: String, host: String, port: u16, mqtt_port: u16, dump: bool) -> Result<(), String> {
+fn save_settings(state: tauri::State<State>, server: String, token: String, host: String, port: u16, mqtt_port: u16, siusdata_port: u16, dump: bool) -> Result<(), String> {
     let server = server.trim().trim_end_matches('/').to_string();
     if !server.starts_with("https://") && !server.starts_with("http://localhost") && !server.starts_with("http://127.0.0.1") {
         return Err("Adresa sajta mora počinjati sa https://".into());
@@ -29,7 +29,17 @@ fn save_settings(state: tauri::State<State>, server: String, token: String, host
     next.host = host.trim().to_string();
     next.port = port;
     next.mqtt_port = mqtt_port;
+    next.siusdata_port = siusdata_port;
     next.dump = dump;
+    s.update_settings(next)
+}
+
+/// The switch on the main screen: SiusData as a second source, on or off at once.
+#[tauri::command]
+fn set_siusdata(state: tauri::State<State>, on: bool) -> Result<(), String> {
+    let mut s = lock(&state);
+    let mut next = s.settings.clone();
+    next.siusdata = on;
     s.update_settings(next)
 }
 
@@ -147,7 +157,7 @@ fn main() {
             app.manage(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![status, save_settings, select_competition, list_competitions, create_competition, upload_start_list, check_update, install_update])
+        .invoke_handler(tauri::generate_handler![status, save_settings, set_siusdata, select_competition, list_competitions, create_competition, upload_start_list, check_update, install_update])
         .run(tauri::generate_context!())
         .expect("error while running Shootermarkt Relay");
 }

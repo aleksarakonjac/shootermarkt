@@ -12,6 +12,7 @@
     <div class="lights">
       <div class="light" id="l-sius"><span class="dot"></span><div><b>SiusRank ODF</b><small id="t-sius">—</small></div></div>
       <div class="light" id="l-mqtt"><span class="dot"></span><div><b>SiusRank uživo</b><small id="t-mqtt">—</small></div></div>
+      <div class="light" id="l-sd"><span class="dot"></span><div><b><label class="switch"><input type="checkbox" id="sd-on" /> SiusData (rezerva)</label></b><small id="t-sd">—</small></div></div>
       <div class="light" id="l-site"><span class="dot"></span><div><b>Sajt</b><small id="t-site">—</small></div></div>
     </div>
   </header>
@@ -118,7 +119,8 @@
         <label>SiusRank adresa<input name="host" required /></label>
         <label>ODF port<input name="port" type="number" min="1" max="65535" required /></label>
         <label>MQTT port (0 = isključeno)<input name="mqttPort" type="number" min="0" max="65535" required /></label>
-        <label class="wide inline"><input type="checkbox" name="dump" /> Snimaj sirove ODF podatke (dijagnostika)</label>
+        <label>SiusData port (AuxMonPort)<input name="siusdataPort" type="number" min="1" max="65535" required /></label>
+        <label class="wide inline"><input type="checkbox" name="dump" /> Snimaj sirove ODF i SiusData podatke (dijagnostika)</label>
         <p class="hint wide" id="dump-path"></p>
         <div class="wide row end"><button type="submit">Sačuvaj</button></div>
       </form>

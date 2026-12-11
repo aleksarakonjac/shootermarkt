@@ -3,6 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { MIXED_TEAM_CODES, resolveTeamNoc, type SiusLiveData, type SiusLiveResult, type SiusMixedTeamData, type SiusTeamResult } from "@shootermarkt/adapters/sius/public-adapter";
 import type { AgeCategory } from "@shootermarkt/db/schema";
 import { sumSeries, type LaneRow, type LiveRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
+import type { SdLane } from "@shootermarkt/sius-relay/siusdata";
 import { rankLive } from "@/lib/live-rank";
 import { siusEventCodes } from "@/lib/sius-event-code";
 
@@ -210,12 +211,68 @@ export function mqttUnits(lanes: LaneRow[], stored: Map<string, LiveUnit>, repro
       out.set(code, u);
     }
     const i = u.rows.findIndex((r) => r.bib === l.row.bib);
+    const prev = u.rows[i];
     if (i < 0) {
-      if (u.rows.length < MQTT_MAX_ROWS) u.rows.push(l.row);
-    } else if ((l.row.shotNum ?? 0) >= (u.rows[i].shotNum ?? 0)) u.rows[i] = { ...l.row, group: u.rows[i].group };
+      const sd = l.row.rankShots ? { ...l.row, shots: (l.row.shots ?? []).filter((s) => s.n > l.row.rankShots!) } : l.row;
+      if (u.rows.length < MQTT_MAX_ROWS) u.rows.push(sd);
+    } else if (l.row.sd) {
+      // SiusData samo dopunjuje: hice koje SiusRank već ima (i možda ispravio) ne prepisuje, ni isto stanje ponovo.
+      const n = l.row.shotNum ?? 0;
+      if (prev.sd ? n >= (prev.shotNum ?? 0) : n > (prev.shotNum ?? 0)) {
+        const rankShots = Math.max(l.row.rankShots ?? 0, prev.sd ? prev.rankShots ?? 0 : prev.shotNum ?? 0);
+        u.rows[i] = {
+          ...l.row, firstName: prev.firstName, lastName: prev.lastName, organisation: prev.organisation, birthYear: prev.birthYear,
+          group: prev.group, irm: prev.irm, rankShots, shots: (l.row.shots ?? []).filter((s) => s.n > rankShots),
+        };
+      }
+    } else if ((l.row.shotNum ?? 0) >= (prev.shotNum ?? 0)) u.rows[i] = { ...l.row, group: prev.group };
   }
   for (const u of out.values()) u.version = fingerprint(u.rows);
   return [...out.values()];
+}
+
+// ── SiusData (port 4000 / AuxMonPort): svi hici svih linija, i faze koju SiusRank nema aktivnu ──────────────
+// SiusData ne zna disciplinu ni grupu: strelac se prepoznaje po startnom broju sa rang liste ili MQTT-a ovog
+// takmičenja, a puška/pištolj sa mete mora da se slaže. Nesiguran strelac se ne upisuje (vidi ga operater).
+
+/** Gde se startni broj već pojavio u kvalifikacijama: disciplina, red (ime, klub) i da li je tamo već gotov. */
+export type SdKnown = { discipline: string; row: LiveRow; done: boolean };
+
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+/** SiusData linije → MQTT redovi (`sd`), i brojevi koji nisu mogli da se svrstaju. */
+export function sdLaneRows(lanes: SdLane[], known: Map<string, SdKnown[]>): { rows: LaneRow[]; unknown: SdLane[] } {
+  const rows: LaneRow[] = [];
+  const unknown: SdLane[] = [];
+  for (const l of lanes) {
+    if (l.shots.length === 0) continue;
+    const seen = known.get(l.bib) ?? [];
+    const done = new Set(seen.filter((k) => k.done).map((k) => k.discipline));
+    const fits = (d: string) => !done.has(d) && !MIXED_TEAM_CODES.has(d) && (!l.target || d.startsWith(l.target === "rifle" ? "AR" : "AP"));
+    const disciplines = [...new Set(seen.map((k) => k.discipline).filter(fits))];
+    if (disciplines.length !== 1) {
+      unknown.push(l);
+      continue;
+    }
+    const discipline = disciplines[0];
+    const who = seen.find((k) => k.discipline === discipline)!.row;
+    // hici koje SiusRank (rang lista ili MQTT) već ima ostaju njegovi: mogao je da ih ispravi ili kazni
+    const rankShots = Math.max(0, ...seen.filter((k) => k.discipline === discipline && !k.row.sd).map((k) => k.row.shotNum ?? 0));
+    const rifle = discipline.startsWith("AR");
+    const value = (s: SdLane["shots"][number]) => (rifle ? s.s : s.w);
+    const series: number[] = [];
+    for (const s of l.shots) series[Math.floor((s.n - 1) / 10)] = round1((series[Math.floor((s.n - 1) / 10)] ?? 0) + value(s));
+    rows.push({
+      key: `${discipline}|qual`, exerciseId: "", eventName: "",
+      row: {
+        rank: null, sortOrder: 0, bib: l.bib, firstName: who.firstName, lastName: who.lastName, organisation: who.organisation,
+        birthYear: who.birthYear, gender: null, firingPoint: l.lane || null,
+        total: round1(l.shots.reduce((a, s) => a + value(s), 0)), inners: rifle ? null : l.shots.filter((s) => s.i).length,
+        series, seriesNum: null, shotNum: l.shots.length, shots: l.shots, qualMark: null, irm: null, eliminated: false, sd: true, rankShots,
+      },
+    });
+  }
+  return { rows, unknown };
 }
 
 /**

@@ -59,6 +59,24 @@ sakuplja ranije; zvanična ODF lista na kraju donosi sve hice.
 | Relay se ugasi ili restartuje | sajt čuva sve strelce koje je već video | samo ga ponovo upali |
 | Bilo šta drugo | relay se gasi bez uticaja na SiusRank | ugasi relay i nastavi takmičenje; rezultati se kasnije unose iz biltena |
 
+## SiusData kao rezervni izvor (Relay 0.6.0+, prekidač na glavnom ekranu)
+
+SiusRank vuče hice samo za aktivnu fazu. SiusData ima sve linije, pa Relay uz prekidač „SiusData (rezerva)“ sluša
+njegov monitor port (`AuxMonPort` u `siusdata.ini`, podrazumevano 4000) — samo čita, nikad ništa ne šalje.
+Podrazumevano je isključeno. Ako SiusRank ili SiusData počnu da koče, operater isključi prekidač: veza se zatvara
+odmah, SiusRank (ODF, MQTT) radi kao i pre.
+
+Na sajtu (`sdLaneRows`, `mqttUnits` u `apps/web/src/lib/relay.ts`):
+- strelac se prepoznaje po startnom broju sa rang liste / MQTT-a ovog takmičenja; puška/pištolj sa mete mora da se
+  slaže; nepoznat ili dvosmislen broj se ne upisuje i operater vidi poruku „otvori rang listu…“;
+- SiusRank uvek ima prednost: hici koje već ima (možda ispravljene ili kažnjene) se ne prepisuju, a isto stanje se
+  ne upisuje ponovo; SiusData dodaje samo novije hice. Kad SiusRank stigne do istog broja hitaca, njegov red važi;
+- DNS/DNF/DSQ i ispravke dolaze samo iz SiusRank-a.
+
+Format linija je proveren samo na SiusData simulatoru (2026-12-11): probni hitac = bit 32 u polju 9 ili `_GRPH`
+polje 9 = 0. Poslednji uzorak sirovih linija se čuva u `relay_issues` (ključ `siusdata-sample`) za proveru na pravom
+takmičenju.
+
 ## Rezervni putevi (bez koda u relay-u, za sada)
 
 - **Exports folder** (`Exports/<disciplina>/<faza>/Shots/<broj>.csv`): SiusRank piše fajlove samo za aktivnu smenu,

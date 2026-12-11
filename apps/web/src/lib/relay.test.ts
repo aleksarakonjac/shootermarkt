@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { readFileSync } from "node:fs";
 import { parseResult } from "@shootermarkt/sius-relay/odf";
-import { ageGroupsOnly, byEntryGroups, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, relayCategory, relaySlots, relayTeams, relayToSiusData, youthGroup } from "./relay";
+import { ageGroupsOnly, byEntryGroups, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, relayCategory, relaySlots, relayTeams, relayToSiusData, sdLaneRows, youthGroup } from "./relay";
 import { rankLive } from "./live-rank";
 
 const row = (over: Partial<LiveUnit["rows"][number]> = {}): LiveUnit["rows"][number] => ({
@@ -249,5 +249,42 @@ describe("ODF lists grouped by club", () => {
   it("are official only when every club list is", () => {
     expect(byEntryGroups([unit("A", [row("1", 1)], "OFFICIAL"), unit("B", [row("2", 1)], "LIVE")], start)[0].status).toBe("LIVE");
     expect(byEntryGroups([unit("A", [row("1", 1)], "OFFICIAL"), unit("B", [row("2", 1)], "OFFICIAL")], start)[0].status).toBe("OFFICIAL");
+  });
+});
+
+describe("SiusData", () => {
+  const shots = (n: number, s = 10.1, from = 1) => Array.from({ length: n }, (_, i) => ({ n: from + i, s, w: Math.floor(s), i: false, x: 0.5, y: 0.5, t: null }));
+  const sd = (bib: string, n: number, target: "rifle" | "pistol" | null = "rifle") => ({ lane: "4", bib, name: "x", shots: shots(n), target });
+  const known = (discipline: string, over: Partial<LiveUnit["rows"][number]> = {}, done = false) => ({ discipline, done, row: row({ bib: "101", lastName: "PETROVIC", firstName: "Ana", ...over }) });
+
+  it("places a shooter by start number, with the name from the rank list", () => {
+    const { rows, unknown } = sdLaneRows([sd("101", 12)], new Map([["101", [known("ARW")]]]));
+    expect(unknown).toHaveLength(0);
+    expect(rows[0].key).toBe("ARW|qual");
+    expect(rows[0].row).toMatchObject({ lastName: "PETROVIC", total: 121.2, series: [101, 20.2], shotNum: 12, firingPoint: "4", sd: true });
+  });
+
+  it("skips unknown, ambiguous, finished and wrong-target shooters", () => {
+    const m = new Map([["101", [known("ARW"), known("APM")]], ["102", [{ ...known("ARW", { bib: "102" }, true) }]], ["103", [{ ...known("APM", { bib: "103" }) }]]]);
+    const { rows, unknown } = sdLaneRows([sd("101", 3, null), sd("102", 3), sd("103", 3), sd("104", 3), sd("105", 0)], m);
+    expect(rows).toHaveLength(0);
+    expect(unknown.map((l) => l.bib)).toEqual(["101", "102", "103", "104"]);
+    expect(sdLaneRows([sd("101", 3, "pistol")], m).rows[0].key).toBe("APM|qual"); // the target decides
+  });
+
+  it("never overwrites what SiusRank already has, only adds newer shots", () => {
+    const stored = { competitionCode: "", unitCode: "mqtt|ARW|qual", version: 0, status: "LIVE", discipline: "ARW", phase: "qual" as const, eventName: "", group: null, generatedAt: null,
+      rows: [row({ bib: "101", lastName: "PETROVIC", shotNum: 10, total: 104, group: "U18" })] };
+    const at = (n: number) => sdLaneRows([sd("101", n)], new Map([["101", [known("ARW", { shotNum: 10 })]]])).rows;
+    // same count as SiusRank: nothing changes
+    expect(mqttUnits(at(10), new Map([["mqtt|ARW|qual", stored]]))[0].rows[0]).toEqual(stored.rows[0]);
+    // more shots: SiusData row, but SiusRank's shots 1-10 are not sent again
+    const [u] = mqttUnits(at(13), new Map([["mqtt|ARW|qual", stored]]));
+    expect(u.rows[0]).toMatchObject({ sd: true, shotNum: 13, rankShots: 10, group: "U18", lastName: "PETROVIC" });
+    expect(u.rows[0].shots!.map((s) => s.n)).toEqual([11, 12, 13]);
+    // SiusRank catches up: its row wins again
+    const back = mqttUnits([{ key: "ARW|qual", exerciseId: "", eventName: "", row: row({ bib: "101", shotNum: 13, total: 135 }) }], new Map([["mqtt|ARW|qual", u]]));
+    expect(back[0].rows[0]).toMatchObject({ total: 135, group: "U18" });
+    expect(back[0].rows[0].sd).toBeUndefined();
   });
 });

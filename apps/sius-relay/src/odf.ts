@@ -90,6 +90,8 @@ export type LiveRow = {
   planned?: number | null; // shots in the whole stage (SH_SHOTCOUNT), e.g. 60
   shots?: LiveShot[]; // only in transit: written to result_shots, never stored in relay_snapshots
   group?: string | null; // MQTT rows only: shooter group resolved on the server ('?' = could not resolve)
+  sd?: boolean; // row from SiusData's raw shots (MQTT unit only): SiusRank's own row wins at the same shot count
+  rankShots?: number; // sd rows: shots SiusRank had already given; only later ones are sent as shots
   members?: LiveRow[]; // mixed team rows only (the row itself is the team: bib = SiusRank team code, e.g. "AIN 2"; lastName = club/pair name, '' for a national team)
 };
 

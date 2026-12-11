@@ -49,6 +49,7 @@ function render(st) {
     f.host.value = s.host;
     f.port.value = s.port;
     f.mqttPort.value = s.mqttPort;
+    f.siusdataPort.value = s.siusdataPort;
     f.dump.checked = s.dump;
     $('token').placeholder = s.hasToken ? 'sačuvan — upiši novi samo za promenu' : 'token dobijaš od admina sajta';
     $('dump-path').textContent = `Fajl: ${st.dumpPath}`;
@@ -71,6 +72,14 @@ function render(st) {
     if (!last) light('l-mqtt', 'warn', 'nema hitaca — proveri da je MQTT dugme u SiusRank-u uključeno');
     else light('l-mqtt', 'ok', `${st.shooters} strelaca, poslednji hitac ${last}`);
   } else light('l-mqtt', 'bad', `nije povezan${st.mqttError ? ': ' + st.mqttError : ''} — ODF i dalje radi`);
+
+  // SiusData: second source for phases SiusRank does not have active; the operator switches it off if it causes trouble
+  $('sd-on').checked = s.siusdata;
+  if (!s.siusdata) light('l-sd', 'off', 'isključeno');
+  else if (st.sdConnected) {
+    const last = ago(st.sdMsgAt, st.now);
+    light('l-sd', last ? 'ok' : 'warn', last ? `${st.sdLanes} linija, ${st.sdShots} hitaca, poslednji ${last}` : `povezan (${s.host}:${s.siusdataPort}), čekam hitce`);
+  } else light('l-sd', 'bad', `nije povezan${st.sdError ? ': ' + st.sdError : ''} — SiusRank radi i bez ovoga`);
 
   // Site
   if (!s.hasToken) light('l-site', 'bad', 'nema tokena (Podešavanja)');
@@ -239,12 +248,22 @@ $('settings').onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
   try {
-    await invoke('save_settings', { server: f.server.value, token: f.token.value, host: f.host.value, port: Number(f.port.value), mqttPort: Number(f.mqttPort.value), dump: f.dump.checked });
+    await invoke('save_settings', { server: f.server.value, token: f.token.value, host: f.host.value, port: Number(f.port.value), mqttPort: Number(f.mqttPort.value), siusdataPort: Number(f.siusdataPort.value), dump: f.dump.checked });
     f.token.value = '';
     settingsLoaded = false;
     toast('Sačuvano');
     await tick();
     loadCompetitions();
+  } catch (err) {
+    toast(String(err), true);
+  }
+};
+
+$('sd-on').onchange = async (e) => {
+  try {
+    await invoke('set_siusdata', { on: e.target.checked });
+    toast(e.target.checked ? 'SiusData uključen' : 'SiusData isključen');
+    await tick();
   } catch (err) {
     toast(String(err), true);
   }
