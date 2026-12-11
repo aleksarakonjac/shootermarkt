@@ -1,0 +1,788 @@
+<?xml version="1.0" encoding="utf-8"?>
+<OdfBody xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" noNamespaceSchemaLocation="odf.xsd" DocumentCode="SHX624900" DocumentType="DT_RT_CUMULATIVE_RESULT" FeedFlag="P" Date="20261128" Time="105158246" LogicalDate="20261128" Venue="" DocumentSubtype="" Version="1" ResultStatus="OFFICIAL" Serial="1">
+  <Competition Code="">
+    <ExtendedHeader EventCode="APMT" ShortName="APMT" EventUnitName="10m AIR PISTOL MIXED TEAM" ActivePhase="Qualification" CurrentShooterGroup="Regulars" Gender="X" ProductType="TeamResults" ProgressStatusPhase="Finished" ActivePhaseDisplayName="Qualification" />
+    <UnitInfos>
+      <UnitDateTime StartDate="2026-11-28T09:00:00+01:00" EndDate="2026-11-28T10:15:00+01:00" />
+      <UnitInfo Type="UI_SH" Code="SH_RELAY" Value="0" />
+    </UnitInfos>
+    <CumulativeResult Rank="1" ResultType="POINTS" Result="574-10x" SortOrder="1" QualificationMark="Q">
+ <Competitor Code="AIN 1" Type="T" Organisation="AIN" NameDisplay="TEST">
+ <ExtendedDataItems ShootOffRemark="" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.567" />
+ <ExtendedResult Type="CER_SH" Code="SH_TEAM_DUELL" Value="0" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="10" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="574">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="60" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="193" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="192" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="189" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_FINAL_SERIE" Value="193">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="193" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_FINAL_SERIE" Value="192">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="385" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_FINAL_SERIE" Value="189">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="574" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ </ExtendedResults>
+ <Composition>
+ <Athlete Bib="1901" Code="" Order="1" Prefix="" FamilyName="TESTOVIC1" GivenName="Ana1">
+ <ExtendedDataItems CompetitionBibNumber="1901" ShootOffRemark="" BirthDay="1/1/0001" BirthDayValue="0001-01-01 00:00:00" Organisation="AIN" OrganisationLong="AIN" Gender="" Rpo="False" StartOrder="0" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.667" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="6" />
+ <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="290- 6x" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="290">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="30" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="97" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="98" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="95" NumberOfPoints="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="4" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="5" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="6" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="7" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="8" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="9" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="10" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="11" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="12" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="13" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="14" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="15" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="16" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="17" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="18" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="19" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="20" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="21" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="22" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="23" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="24" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="25" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="26" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="27" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="28" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="29" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="30" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ </ExtendedResults>
+ </Athlete>
+ <Athlete Bib="1902" Code="" Order="2" Prefix="" FamilyName="TESTOVIC2" GivenName="Ana2">
+ <ExtendedDataItems CompetitionBibNumber="1902" ShootOffRemark="" BirthDay="1/1/0001" BirthDayValue="0001-01-01 00:00:00" Organisation="AIN" OrganisationLong="AIN" Gender="" Rpo="False" StartOrder="0" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.467" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="4" />
+ <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="284- 4x" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="284">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="30" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="96" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="94" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="94" NumberOfPoints="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="4" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="5" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="6" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="7" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="8" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="9" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="10" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="11" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="12" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="13" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="14" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="15" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="16" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="17" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="18" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="19" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="20" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="21" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="22" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="23" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="24" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="25" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="26" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="27" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="28" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="29" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="30" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ </ExtendedResults>
+ </Athlete>
+ </Composition>
+ </Competitor>
+ </CumulativeResult>
+ <CumulativeResult Rank="6" ResultType="POINTS" Result="564-11x" SortOrder="6">
+ <Competitor Code="TRB - Special Focus" Type="T" Organisation="ROU" NameDisplay="TEST">
+ <ExtendedDataItems ShootOffRemark="" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.400" />
+ <ExtendedResult Type="CER_SH" Code="SH_TEAM_DUELL" Value="0" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="11" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="564">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="60" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="186" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="192" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="186" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_FINAL_SERIE" Value="186">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="186" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_FINAL_SERIE" Value="192">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="378" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_FINAL_SERIE" Value="186">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="564" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ </ExtendedResults>
+ <Composition>
+ <Athlete Bib="1903" Code="" Order="1" Prefix="" FamilyName="TESTOVIC3" GivenName="Ana3">
+ <ExtendedDataItems CompetitionBibNumber="1903" ShootOffRemark="" BirthDay="1/1/0001" BirthDayValue="0001-01-01 00:00:00" Organisation="ROU" OrganisationLong="Romania" Gender="" Rpo="False" StartOrder="0" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.400" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="9" />
+ <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="282- 9x" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="282">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="30" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="92" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="96" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="94" NumberOfPoints="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="4" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="5" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="6" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="7" Code="SH_SHOT" Value="7">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="8" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="9" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="10" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="11" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="12" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="13" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="14" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="15" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="16" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="17" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="18" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="19" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="20" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="21" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="22" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="23" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="24" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="25" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="26" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="27" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="28" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="29" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="30" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ </ExtendedResults>
+ </Athlete>
+ <Athlete Bib="1904" Code="" Order="2" Prefix="" FamilyName="TESTOVIC4" GivenName="Ana4">
+ <ExtendedDataItems CompetitionBibNumber="1904" ShootOffRemark="" BirthDay="1/1/0001" BirthDayValue="0001-01-01 00:00:00" Organisation="BIH" OrganisationLong="Bosnia and Herzegovina" Gender="" Rpo="False" StartOrder="0" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.400" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="2" />
+ <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="282- 2x" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="282">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="30" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="94" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="96" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="92" NumberOfPoints="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="4" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="5" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="6" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="7" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="8" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="9" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="10" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="11" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="12" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="13" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="14" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="15" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="16" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="17" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="18" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="19" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="20" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="21" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="22" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="23" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="24" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="25" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="26" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="27" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="28" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="29" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="30" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ </ExtendedResults>
+ </Athlete>
+ </Composition>
+ </Competitor>
+ </CumulativeResult>
+ <CumulativeResult Rank="7" ResultType="POINTS" Result="562-10x" SortOrder="7">
+ <Competitor Code="Policajac - Pancevo1813" Type="T" Organisation="SRB" NameDisplay="TEST">
+ <ExtendedDataItems ShootOffRemark="" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.367" />
+ <ExtendedResult Type="CER_SH" Code="SH_TEAM_DUELL" Value="0" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="10" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="562">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="60" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="186" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="187" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="189" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_FINAL_SERIE" Value="186">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="186" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_FINAL_SERIE" Value="187">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="373" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_FINAL_SERIE" Value="189">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="562" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ </ExtendedResults>
+ <Composition>
+ <Athlete Bib="1905" Code="" Order="1" Prefix="" FamilyName="TESTOVIC5" GivenName="Ana5">
+ <ExtendedDataItems CompetitionBibNumber="1905" ShootOffRemark="" BirthDay="1/1/0001" BirthDayValue="0001-01-01 00:00:00" Organisation="SRB" OrganisationLong="Serbia" Gender="" Rpo="False" StartOrder="0" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.600" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="9" />
+ <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="288- 9x" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="288">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="30" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="94" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="96" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="98" NumberOfPoints="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="4" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="5" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="6" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="7" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="8" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="9" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="10" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="11" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="12" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="13" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="14" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="15" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="16" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="17" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="18" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="19" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="20" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="21" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="22" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="23" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="24" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="25" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="26" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="27" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="28" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="29" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="30" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ </ExtendedResults>
+ </Athlete>
+ <Athlete Bib="1906" Code="" Order="2" Prefix="" FamilyName="TESTOVIC6" GivenName="Ana6">
+ <ExtendedDataItems CompetitionBibNumber="1906" ShootOffRemark="" BirthDay="1/1/0001" BirthDayValue="0001-01-01 00:00:00" Organisation="SRB" OrganisationLong="Serbia" Gender="" Rpo="False" StartOrder="0" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.133" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="1" />
+ <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="274- 1x" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="274">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="30" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="92" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="91" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="91" NumberOfPoints="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="4" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="5" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="6" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="7" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="8" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="9" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="10" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="11" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="12" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="13" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="14" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="15" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="16" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="17" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="18" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="19" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="20" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="21" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="22" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="23" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="24" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="25" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="26" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="27" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="28" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="29" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="30" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ </ExtendedResults>
+ </Athlete>
+ </Composition>
+ </Competitor>
+ </CumulativeResult>
+ <CumulativeResult Rank="21" ResultType="POINTS" Result="539- 7x" SortOrder="21">
+ <Competitor Code="Pancevo 1813 1" Type="T" Organisation="SRB" NameDisplay="TEST">
+ <ExtendedDataItems ShootOffRemark="" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="8.983" />
+ <ExtendedResult Type="CER_SH" Code="SH_TEAM_DUELL" Value="0" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="7" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="539">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="60" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="176" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="179" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="184" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_FINAL_SERIE" Value="176">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="176" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_FINAL_SERIE" Value="179">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="355" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_FINAL_SERIE" Value="184">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SUBTOTAL" Value="539" />
+ <Extension Type="CER_SH" Code="SH_POINTS" Value="0" />
+ <Extension Type="CER_SH" Code="SH_POINTSTOTAL" Value="0" />
+ </Extensions>
+ </ExtendedResult>
+ </ExtendedResults>
+ <Composition>
+ <Athlete Bib="1907" Code="" Order="1" Prefix="" FamilyName="TESTOVIC7" GivenName="Ana7">
+ <ExtendedDataItems CompetitionBibNumber="1907" ShootOffRemark="" BirthDay="1/1/0001" BirthDayValue="0001-01-01 00:00:00" Organisation="SRB" OrganisationLong="Serbia" Gender="" Rpo="False" StartOrder="0" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="9.167" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="6" />
+ <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="275- 6x" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="275">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="30" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="91" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="90" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="94" NumberOfPoints="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="4" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="5" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="6" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="7" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="8" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="9" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="10" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="11" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="12" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="13" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="14" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="15" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="16" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="17" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="18" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="19" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="20" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="21" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="22" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="23" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="24" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="25" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="26" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="27" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="28" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="29" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="30" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ </ExtendedResults>
+ </Athlete>
+ <Athlete Bib="1908" Code="" Order="2" Prefix="" FamilyName="TESTOVIC8" GivenName="Ana8">
+ <ExtendedDataItems CompetitionBibNumber="1908" ShootOffRemark="" BirthDay="1/1/0001" BirthDayValue="0001-01-01 00:00:00" Organisation="SRB" OrganisationLong="Serbia" Gender="" Rpo="False" StartOrder="0" />
+ <ExtendedResults>
+ <ExtendedResult Type="CER_SH" Code="SH_AVG_SCORE" Value="8.800" />
+ <ExtendedResult Type="CER_SH" Code="SH_INNER_TENS" Value="1" />
+ <ExtendedResult Type="CER_SH" Code="SH_GRANDTOTAL" Value="264- 1x" />
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_POSITION" Value="264">
+ <Extensions>
+ <Extension Type="CER_SH" Code="SH_SHOTCOUNT" Value="30" />
+ <Extension Type="CER_SH" Pos="1" Code="SH_SECTOR" Value="85" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="2" Code="SH_SECTOR" Value="89" NumberOfPoints="0" />
+ <Extension Type="CER_SH" Pos="3" Code="SH_SECTOR" Value="90" NumberOfPoints="0" />
+ </Extensions>
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="1" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="2" Code="SH_SHOT" Value="6">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="3" Code="SH_SHOT" Value="7">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="4" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="5" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="6" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="7" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="8" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="9" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="10" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="11" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="12" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="13" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="14" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="15" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="16" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="17" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="18" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="19" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="20" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="21" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="22" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="23" Code="SH_SHOT" Value="7">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="24" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="25" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="26" Code="SH_SHOT" Value="8">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="27" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="28" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="29" Code="SH_SHOT" Value="10">
+ </ExtendedResult>
+ <ExtendedResult Type="CER_SH" Pos="30" Code="SH_SHOT" Value="9">
+ </ExtendedResult>
+ </ExtendedResults>
+ </Athlete>
+ </Composition>
+ </Competitor>
+ </CumulativeResult>
+ <CumulativeResult Rank="" ResultType="IRM" Result="" SortOrder="28" IRM="DNS">
+ <Competitor Code="Belgrand" Type="T" Organisation="Belgrand" NameDisplay="TEST">
+ <Composition />
+ </Competitor>
+ </CumulativeResult>
+ 
+  </Competition>
+</OdfBody>

@@ -77,3 +77,8 @@ li time { color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-
 
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 8px; max-width: 90vw; }
 #toast.err { background: var(--bad); }
+
+dialog { border: 1px solid var(--line); border-radius: 10px; padding: 18px; max-width: 420px; color: var(--ink); }
+dialog::backdrop { background: rgb(0 0 0 / .4); }
+dialog form { display: flex; flex-wrap: wrap; gap: 8px; }
+dialog p { flex: 1 1 100%; margin: 0 0 6px; }

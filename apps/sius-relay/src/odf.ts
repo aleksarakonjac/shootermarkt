@@ -90,6 +90,7 @@ export type LiveRow = {
   planned?: number | null; // shots in the whole stage (SH_SHOTCOUNT), e.g. 60
   shots?: LiveShot[]; // only in transit: written to result_shots, never stored in relay_snapshots
   group?: string | null; // MQTT rows only: shooter group resolved on the server ('?' = could not resolve)
+  members?: LiveRow[]; // mixed team rows only (the row itself is the team: bib = SiusRank team code, e.g. "AIN 2"; lastName = club/pair name, '' for a national team)
 };
 
 export type LiveUnit = {
@@ -97,7 +98,7 @@ export type LiveUnit = {
   unitCode: string; // EventCode|phase|shooter group, e.g. "ARW|qual|U18"
   version: number; // seconds since 2024-01-01 of the document's Date+Time (SiusRank keeps Version="1")
   status: string; // LIVE | UNOFFICIAL | OFFICIAL
-  discipline: string | null; // ARM | ARW | APM | APW
+  discipline: string | null; // ARM | ARW | APM | APW | ARMT | APMT
   phase: 'qual' | 'final' | null;
   eventName: string | null; // EventUnitName, e.g. "10m AIR RIFLE WOMEN"
   group: string | null; // CurrentShooterGroup: U16 / U18 / U21 / Regulars (operator-defined)
@@ -115,8 +116,9 @@ const num = (v: string | undefined) => {
 
 export function disciplineOf(eventName?: string, gender?: string): string | null {
   const s = (eventName ?? '').toUpperCase().replace(/\s+/g, ' ');
-  if (/MIXED|TEAM/.test(s)) return null;
   const kind = /AIR RIFLE/.test(s) ? 'AR' : /AIR PISTOL/.test(s) ? 'AP' : null;
+  if (/MIXED/.test(s)) return kind && `${kind}MT`;
+  if (/TEAM/.test(s)) return null;
   // Event name first ("…Women" / "…Men"): a wrong Gender attribute must not move women into a men's event.
   const named = /\bWOMEN\b/.test(s) ? 'W' : /\bMEN\b/.test(s) ? 'M' : null;
   const g = (gender ?? '').toUpperCase();
@@ -150,9 +152,8 @@ function odfShot(x: XmlNode): LiveShot | null {
   return shot(num(x.attrs.Pos), x.attrs.Value, coord('SH_SHOT_X'), coord('SH_SHOT_Y'), ext('SH_TIMESTAMP'));
 }
 
-function parseRow(r: XmlNode, phase: LiveUnit['phase']): LiveRow {
+function parseRow(r: XmlNode, phase: LiveUnit['phase'], athlete = kid(kid(kid(r, 'Competitor'), 'Composition'), 'Athlete')): LiveRow {
   const competitor = kid(r, 'Competitor');
-  const athlete = kid(kid(competitor, 'Composition'), 'Athlete');
   const data = kid(athlete, 'ExtendedDataItems')?.attrs;
   const ers = kid(athlete, 'ExtendedResults')?.children ?? [];
   const er = (code: string) => ers.find((x) => x.attrs.Code === code);
@@ -192,6 +193,60 @@ function parseRow(r: XmlNode, phase: LiveUnit['phase']): LiveRow {
   };
 }
 
+/** Mixed team: "574-10x" (pistol qualification: total-inner tens), otherwise a plain number. */
+const teamTotal = (v: string | undefined) => num(v?.split('-')[0]);
+
+function parseTeam(r: XmlNode, phase: LiveUnit['phase']): LiveRow {
+  const competitor = kid(r, 'Competitor');
+  const ers = kid(competitor, 'ExtendedResults')?.children ?? [];
+  const er = (code: string) => ers.find((x) => x.attrs.Code === code);
+  const members = kids(kid(competitor, 'Composition'), 'Athlete')
+    // SiusRank swaps the members between the qualification and the final list; the site stores them by position.
+    .sort((a, b) => Number(a.attrs.Bib) - Number(b.attrs.Bib))
+    .map((athlete): LiveRow => {
+      const row = parseRow(r, phase, athlete);
+      const own = kid(athlete, 'ExtendedResults')?.children.find((x) => x.attrs.Code === 'SH_POSITION');
+      const data = kid(athlete, 'ExtendedDataItems')?.attrs;
+      return {
+        ...row,
+        // the CumulativeResult attributes describe the team
+        rank: null, sortOrder: 0, qualMark: null, irm: null, birthYear: null, eliminated: false, shots: undefined,
+        bib: athlete.attrs.Bib || null,
+        organisation: data?.Organisation || competitor?.attrs.Organisation || null,
+        total: num(own?.attrs.Value),
+      };
+    });
+  const irm = r.attrs.IRM ?? '';
+  return {
+    rank: num(r.attrs.Rank), sortOrder: num(r.attrs.SortOrder) ?? 0,
+    bib: competitor?.attrs.Code || null, firstName: null, lastName: teamName(competitor), organisation: competitor?.attrs.Organisation || null,
+    birthYear: null, gender: null, firingPoint: null,
+    total: teamTotal(r.attrs.Result), inners: num(er('SH_INNER_TENS')?.attrs.Value),
+    series: members.length ? sumSeries(members) : [], seriesNum: null,
+    shotNum: members.reduce((a, m) => a + (m.shotNum ?? 0), 0),
+    planned: members.reduce((a, m) => a + (m.planned ?? 0), 0) || null,
+    qualMark: r.attrs.QualificationMark || null, irm: IRM.has(irm) ? irm : null,
+    eliminated: irm === 'RuledOut' || (r.attrs.ResultType === 'IRM_POINTS' && !IRM.has(irm)),
+    members,
+  };
+}
+
+/** Team series = the members' series added up. */
+export function sumSeries(members: Pick<LiveRow, 'series'>[]): number[] {
+  const n = Math.max(...members.map((m) => m.series.length));
+  return Array.from({ length: n }, (_, i) => Math.round(members.reduce((a, m) => a + (m.series[i] ?? 0), 0) * 10) / 10);
+}
+
+/** Club or pair name; '' for a national team ("Moldova 1", "AIN 2"), which the site names itself. */
+function teamName(competitor: XmlNode | undefined): string {
+  const code = text(competitor?.attrs.Code);
+  const noc = competitor?.attrs.Organisation ?? '';
+  if (!/^[A-Z]{3}$/.test(noc)) return code; // domestic: Organisation may be the club itself
+  const base = code.replace(/\s+\d+$/, '').toUpperCase();
+  const country = kid(kid(kid(competitor, 'Composition'), 'Athlete'), 'ExtendedDataItems')?.attrs.OrganisationLong ?? '';
+  return base === noc || (base && country.toUpperCase().endsWith(base)) ? '' : code; // "Republic of Moldova"
+}
+
 /** Header of any ODF message (for logging non-result messages). */
 export function odfHeader(xml: string): Record<string, string> | null {
   return kid(parseXml(xml), 'OdfBody')?.attrs ?? null;
@@ -208,8 +263,8 @@ function versionOf(date?: string, time?: string, fallback?: string): number {
 }
 
 /**
- * Parse one SiusRank individual ranking (DT_RT_CUMULATIVE_RESULT, ProductType IndividualResults).
- * Returns null for start lists, team rankings and single-relay views (a subset of the overall
+ * Parse one SiusRank ranking (DT_RT_CUMULATIVE_RESULT): IndividualResults, or TeamResults of a mixed team event.
+ * Returns null for start lists, other team rankings and single-relay views (a subset of the overall
  * ranking of the same event/phase/group, which SiusRank publishes alongside).
  */
 export function parseResult(xml: string): LiveUnit | null {
@@ -217,7 +272,10 @@ export function parseResult(xml: string): LiveUnit | null {
   if (!body || body.attrs.DocumentType !== 'DT_RT_CUMULATIVE_RESULT') return null;
   const comp = kid(body, 'Competition');
   const eh = kid(comp, 'ExtendedHeader')?.attrs ?? {};
-  if (eh.ProductType !== 'IndividualResults') return null;
+  const discipline = disciplineOf(eh.EventUnitName, eh.Gender);
+  // A mixed team event also has an individual list of its members; the team list already carries them.
+  const mixed = /MT$/.test(discipline ?? '');
+  if (eh.ProductType !== (mixed ? 'TeamResults' : 'IndividualResults')) return null;
   // Per-relay views carry RelayIndex in the header (SH_RELAY may be missing); the overall ranking has neither.
   const relay = kids(kid(comp, 'UnitInfos'), 'UnitInfo').find((x) => x.attrs.Code === 'SH_RELAY')?.attrs.Value ?? '0';
   if (relay !== '0' || eh.RelayIndex != null) return null;
@@ -232,13 +290,14 @@ export function parseResult(xml: string): LiveUnit | null {
     unitCode: `${eh.EventCode ?? ''}|${phase ?? eh.ActivePhase ?? ''}|${eh.CurrentShooterGroup ?? ''}`,
     version: versionOf(h.Date, h.Time, h.Version),
     status,
-    discipline: disciplineOf(eh.EventUnitName, eh.Gender),
+    discipline,
     phase,
     eventName: eh.EventUnitName ?? null,
     group: eh.CurrentShooterGroup || null,
     generatedAt: h.Date && h.Time ? `${h.Date}T${h.Time}` : null,
     rows: results
-      .map((r) => parseRow(r, phase))
+      .map((r) => (mixed ? parseTeam(r, phase) : parseRow(r, phase)))
+      .filter((r) => !r.members || r.members.length > 0) // DNS placeholders for clubs whose shooters went into joint teams
       .sort((a, b) => a.sortOrder - b.sortOrder),
   };
 }
@@ -262,7 +321,7 @@ const laneNum = (v: unknown) => {
   return String(v ?? '').trim() !== '' && Number.isFinite(n) ? n : null;
 };
 
-/** One exerciseviewdata message → one shooter's live row, or null if unusable (no bib, team/mixed event, final). */
+/** One exerciseviewdata message → one shooter's live row (also of a mixed team member), or null if unusable (no bib, team event, final). */
 export function parseLane(json: string): LaneRow | null {
   try {
     return laneRow(JSON.parse(json));
