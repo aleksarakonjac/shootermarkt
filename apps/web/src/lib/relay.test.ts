@@ -114,6 +114,15 @@ describe("MQTT + ODF", () => {
     expect(mergeLive(list({ shotNum: null, total: null }), mqtt).units[0].status).toBe("LIVE"); // sledeća smena
   });
 
+  it("a shooter without a group is placed once one is assigned, even with no new shots", () => {
+    const [stored] = mqttUnits([lane("7", 60, 600)], new Map());
+    const [again] = mqttUnits([], new Map([[stored.unitCode, stored]]), [stored.unitCode]);
+    expect(again.version).toBe(stored.version);
+    expect(mergeLive([], again).unplaced.map((r) => r.bib)).toEqual(["7"]);
+    const { units, unplaced } = mergeLive([], again, unit({ unitCode: "start|", status: "START_LIST", rows: [row({ bib: "7", group: "U18" })] }));
+    expect([unplaced.length, units[0].group, units[0].rows[0].bib]).toEqual([0, "U18", "7"]);
+  });
+
   it("mqttUnits caps stored rows but keeps updating known shooters", () => {
     const many = Array.from({ length: MQTT_MAX_ROWS + 5 }, (_, i) => lane(String(i), 1, 10));
     const [u] = mqttUnits([...many, lane("0", 2, 20)], new Map());

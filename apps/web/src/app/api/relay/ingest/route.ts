@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
 import { competitions, disciplines, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
 import { parseLane, parseResult, type LaneRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
-import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, START_UNIT, withoutShots } from "@/lib/relay";
+import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, START_UNIT, withoutShots } from "@/lib/relay";
 import { broadcastLive, liveInterval, liveState, touchRelay } from "@/lib/live-viewers";
 import { revalidateCompetitionPages } from "@/lib/revalidate-public";
 
@@ -69,12 +69,13 @@ export async function POST(req: NextRequest) {
 
   // MQTT: novi hici se upisuju preko sačuvane MQTT jedinice discipline (strelci ranijih smena ostaju).
   const laneRows = lanes.map(parseLane).filter((l): l is LaneRow => !!l);
-  const mqttCodes = [...new Set(laneRows.map((l) => MQTT_UNIT + l.key))];
+  const reprocess = stored.filter((s) => s.unitCode.startsWith(MQTT_UNIT) && s.version === REPROCESS).map((s) => s.unitCode);
+  const mqttCodes = [...new Set([...laneRows.map((l) => MQTT_UNIT + l.key), ...reprocess])];
   const prevMqtt = mqttCodes.length
     ? await db.select({ unitCode: relaySnapshots.unitCode, payload: relaySnapshots.payload }).from(relaySnapshots)
       .where(and(eq(relaySnapshots.competitionId, comp.id), inArray(relaySnapshots.unitCode, mqttCodes)))
     : [];
-  const mqtt = mqttUnits(laneRows, new Map(prevMqtt.map((s) => [s.unitCode, s.payload as LiveUnit])));
+  const mqtt = mqttUnits(laneRows, new Map(prevMqtt.map((s) => [s.unitCode, s.payload as LiveUnit])), reprocess);
 
   // Obrađuju se i upisuju samo promenjene jedinice; ostale (heartbeat na ~30 s) samo osvežavaju received_at.
   const changed = [...units.values(), ...mqtt].filter(isChanged);
@@ -145,7 +146,7 @@ export async function POST(req: NextRequest) {
     db
       .select({ message: relayIssues.message, at: relayIssues.createdAt })
       .from(relayIssues)
-      .where(and(eq(relayIssues.competitionId, comp.id), isNull(relayIssues.resolvedAt)))
+      .where(and(eq(relayIssues.competitionId, comp.id), isNull(relayIssues.resolvedAt), sql`starts_with(${relayIssues.key}, ${GROUP_ISSUE})`))
       .orderBy(desc(relayIssues.createdAt))
       .limit(50),
     db.select({ n: sql<number>`jsonb_array_length(${relaySnapshots.payload}->'rows')` }).from(relaySnapshots)
@@ -193,12 +194,20 @@ async function liveUnits(competitionId: number, year: number, changed: LiveUnit[
     }
     const { units: merged, unplaced } = mergeLive(odf, mqtt, start);
     out.push(...merged);
+    if (!mqtt) continue;
+    const issueKey = GROUP_ISSUE + key;
     if (unplaced.length > 0) {
       const names = unplaced.slice(0, 3).map((r) => `${r.lastName} ${r.firstName ?? ""} (${r.bib})`.trim()).join(", ");
-      await db.insert(relayIssues).values({
-        competitionId, key: `mqtt-group:${key}`,
-        message: `MQTT ${key}: strelci bez poznate grupe (npr. ${names}) — uživo se ne prikazuju dok se rang lista njihove grupe jednom ne otvori u SiusRank-u ili se u adminu ne ubace prijave.`,
-      }).onConflictDoNothing();
+      const message = `${key.replace("|", " ")}: ${unplaced.length} strelaca bez grupe (npr. ${names}) se ne vidi na sajtu. Otvori rang listu njihove grupe u SiusRank-u ili ubaci tabelu prijava.`;
+      // Poruka prati stanje: ponovo se otvara dok ih ima, a zatvara sama kad svi dobiju grupu.
+      await db.insert(relayIssues).values({ competitionId, key: issueKey, message }).onConflictDoUpdate({
+        target: [relayIssues.competitionId, relayIssues.key],
+        set: { message, resolvedAt: null },
+        setWhere: or(isNotNull(relayIssues.resolvedAt), ne(relayIssues.message, message)),
+      });
+    } else {
+      await db.update(relayIssues).set({ resolvedAt: sql`now()` })
+        .where(and(eq(relayIssues.competitionId, competitionId), eq(relayIssues.key, issueKey), isNull(relayIssues.resolvedAt)));
     }
   }
   return out;

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@shootermarkt/db";
 import { shooters, clubs } from "@shootermarkt/db/schema";
-import { eq, ilike, or, and } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { requireAdmin } from "@/lib/admin-auth";
-import { matchedPreviousLastName, previousLastNameLike } from "@/lib/previous-last-name";
+import { matchedPreviousLastName, shooterNameLike } from "@/lib/previous-last-name";
 import { revalidatesPublicSite } from "@/lib/revalidate-public";
 
 export async function GET(req: NextRequest) {
@@ -11,6 +11,8 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
 
   const q = req.nextUrl.searchParams.get("q");
+  const words = (q ?? "").split(/\s+/).map((w) => shooterNameLike(w, "contains")).filter((w) => w !== undefined);
+  if (q?.trim() && words.length === 0) return NextResponse.json([]); // upit bez ijednog slova
   const data = await db
     .select({
       id: shooters.id,
@@ -28,16 +30,7 @@ export async function GET(req: NextRequest) {
     .from(shooters)
     .leftJoin(clubs, eq(shooters.clubId, clubs.id))
     .where(
-      q
-        ? and(
-            ...q
-              .split(/\s+/)
-              .filter(Boolean)
-              .map((word) =>
-                or(ilike(shooters.firstName, `%${word}%`), ilike(shooters.lastName, `%${word}%`), previousLastNameLike(shooters.previousLastNames, `%${word}%`))
-              )
-          )
-        : undefined
+      and(...words) // bez upita: svi
     )
     .orderBy(shooters.lastName);
 

@@ -1,10 +1,10 @@
 import * as XLSX from "xlsx";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
 import { competitions, relaySnapshots } from "@shootermarkt/db/schema";
-import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
+import type { LiveRow, LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
-import { START_UNIT } from "@/lib/relay";
+import { MQTT_UNIT, relayCategory, REPROCESS, START_UNIT } from "@/lib/relay";
 import { parseStartList, type StartEntry } from "@/lib/relay-start-list";
 
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
@@ -39,17 +39,12 @@ export async function saveStartList(competitionId: number, fileName: string, byt
   const { entries, conflicts, noGroup } = parseStartList(sheets);
   if (entries.length === 0) return fail(422, "U fajlu nema kolone sa startnim brojem (npr. „Start Number“) i kolone sa grupom (U16, U18, U21, Juniori, Seniori…).");
 
-  const payload: LiveUnit = {
-    competitionCode: "", unitCode: START_UNIT, version: 0, status: "START_LIST", discipline: null, phase: null, eventName: null, group: null, generatedAt: null,
-    rows: entries.map((e) => ({
-      rank: null, sortOrder: 0, bib: e.bib, firstName: null, lastName: "", organisation: null, birthYear: e.birthYear, gender: null, firingPoint: null,
-      total: null, inners: null, series: [], seriesNum: null, shotNum: null, qualMark: null, irm: null, eliminated: false, group: e.group,
-    })),
-  };
-  // received_at 'epoch': ovo nije javljanje agenta, pa takmičenje ne sme da izgleda kao da šalje.
-  await db.insert(relaySnapshots)
-    .values({ competitionId, unitCode: START_UNIT, version: 0, status: "START_LIST", payload, receivedAt: new Date(0) })
-    .onConflictDoUpdate({ target: [relaySnapshots.competitionId, relaySnapshots.unitCode], set: { payload: sql`excluded.payload` } });
+  const fromFile = new Set(entries.map((e) => e.bib));
+  // Grupe koje je admin ručno dodelio ostaju, osim ako fajl za taj broj ima svoju.
+  await updateStart(competitionId, (rows) => [
+    ...entries.map((e) => startRow(e.bib, e.group, e.birthYear)),
+    ...rows.filter((r) => r.manual && !fromFile.has(r.bib ?? "")),
+  ]);
 
   // Provera imena je samo savet: ako pukne, grupe su već sačuvane.
   const unknown = await withoutProfile(competitionId, entries).catch((e) => { console.error("[relay] start list names:", e); return [] as string[]; });
@@ -62,6 +57,50 @@ export async function saveStartList(competitionId: number, fileName: string, byt
     unknown.length ? `Bez profila na sajtu (${unknown.length}), biće napravljen nov: ${some(unknown)}. Proveri da li su imena tačno upisana.` : "",
   ].filter(Boolean);
   return { status: 200, body: { ok: true, count: entries.length, lines } };
+}
+
+/** Ručno dodeljene grupe (admin → Live relay): startni broj → grupa. */
+export async function saveGroups(competitionId: number, groups: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
+  if (!Number.isInteger(competitionId) || competitionId <= 0) return fail(400, "Izaberi takmičenje.");
+  const list = groups && typeof groups === "object" && !Array.isArray(groups) ? Object.entries(groups) : [];
+  const valid = list.every(([bib, g]) => bib.length > 0 && bib.length <= 20 && typeof g === "string" && g.length <= 20 && g.trim() !== "" && relayCategory(g));
+  if (list.length === 0 || list.length > 1000 || !valid) return fail(400, "Izaberi grupu za bar jednog strelca.");
+  const [comp] = await db.select({ id: competitions.id }).from(competitions).where(eq(competitions.id, competitionId)).limit(1);
+  if (!comp) return fail(404, "Takmičenje ne postoji.");
+
+  const chosen = new Map(list as [string, string][]);
+  await updateStart(competitionId, (rows) => [
+    ...rows.filter((r) => !chosen.has(r.bib ?? "")),
+    ...[...chosen].map(([bib, g]) => ({ ...startRow(bib, g, rows.find((r) => r.bib === bib)?.birthYear ?? null), manual: true as const })),
+  ]);
+  return { status: 200, body: { ok: true, count: chosen.size } };
+}
+
+type StartRow = LiveRow & { manual?: true };
+
+const startRow = (bib: string, group: string, birthYear: number | null): StartRow => ({
+  rank: null, sortOrder: 0, bib, firstName: null, lastName: "", organisation: null, birthYear, gender: null, firingPoint: null,
+  total: null, inners: null, series: [], seriesNum: null, shotNum: null, qualMark: null, irm: null, eliminated: false, group,
+});
+
+/** Menja grupe takmičenja; red je zaključan, pa operater i admin mogu da čuvaju u isto vreme. */
+async function updateStart(competitionId: number, change: (rows: StartRow[]) => StartRow[]): Promise<void> {
+  const empty: LiveUnit = {
+    competitionCode: "", unitCode: START_UNIT, version: 0, status: "START_LIST", discipline: null, phase: null, eventName: null, group: null, generatedAt: null, rows: [],
+  };
+  const isStart = and(eq(relaySnapshots.competitionId, competitionId), eq(relaySnapshots.unitCode, START_UNIT));
+  await db.transaction(async (tx) => {
+    // received_at 'epoch': ovo nije javljanje agenta, pa takmičenje ne sme da izgleda kao da šalje.
+    await tx.insert(relaySnapshots)
+      .values({ competitionId, unitCode: START_UNIT, version: 0, status: "START_LIST", payload: empty, receivedAt: new Date(0) })
+      .onConflictDoNothing();
+    const [row] = await tx.select({ payload: relaySnapshots.payload }).from(relaySnapshots).where(isStart).for("update");
+    const prev = row.payload as LiveUnit;
+    await tx.update(relaySnapshots).set({ payload: { ...prev, rows: change(prev.rows) } }).where(isStart);
+    // Strelci koji su već završili nemaju novih hitaca: sledeće javljanje Relay-a ih ipak ponovo obradi.
+    await tx.update(relaySnapshots).set({ version: REPROCESS })
+      .where(and(eq(relaySnapshots.competitionId, competitionId), sql`starts_with(${relaySnapshots.unitCode}, ${MQTT_UNIT})`));
+  });
 }
 
 /** Strelci iz prijava za koje sajt nema siguran profil. */

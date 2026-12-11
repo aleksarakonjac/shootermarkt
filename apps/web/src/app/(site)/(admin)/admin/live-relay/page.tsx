@@ -5,8 +5,9 @@ import { and, asc, desc, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
-import { MQTT_UNIT, relayCategory, START_UNIT } from "@/lib/relay";
+import { GROUP_ISSUE, mergeLive, MQTT_UNIT, relayCategory, START_UNIT } from "@/lib/relay";
 import { LiveRelayClient, type RelayIssueRow, type RelayUnitView } from "./live-relay-client";
+import { UngroupedForm, type UngroupedRow } from "./ungrouped-form";
 import { StartListForm } from "./start-list-form";
 
 export const metadata: Metadata = { title: "Admin · Live relay" };
@@ -86,10 +87,11 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
     db
       .select({ payload: relaySnapshots.payload, ago: sql<number>`extract(epoch from now() - ${relaySnapshots.receivedAt})::int` })
       .from(relaySnapshots)
-      .where(and(eq(relaySnapshots.competitionId, selected.id), ne(relaySnapshots.unitCode, START_UNIT))),
+      .where(eq(relaySnapshots.competitionId, selected.id)),
     db
       .select({
         id: relayIssues.id,
+        group: sql<boolean>`starts_with(${relayIssues.key}, ${GROUP_ISSUE})`,
         message: relayIssues.message,
         createdAt: relayIssues.createdAt,
         resolved: sql<boolean>`${relayIssues.resolvedAt} is not null`,
@@ -113,7 +115,24 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
   ]);
 
   const order = (u: LiveUnit) => `${u.discipline}|${u.group ?? ""}|${u.phase === "final" ? 1 : 0}`;
+  const all = snapshots.map((s) => s.payload as LiveUnit);
+  const start = all.find((u) => u.unitCode === START_UNIT);
+  const ungrouped = new Map<string, UngroupedRow>();
+  for (const m of all.filter((u) => u.unitCode.startsWith(MQTT_UNIT))) {
+    const odf = all.filter((u) => !u.unitCode.startsWith(MQTT_UNIT) && u !== start && u.discipline === m.discipline && u.phase === m.phase);
+    for (const r of mergeLive(odf, m, start).unplaced) {
+      if (!r.bib) continue;
+      const prev = ungrouped.get(r.bib);
+      ungrouped.set(r.bib, {
+        bib: r.bib, name: `${r.lastName.toUpperCase()} ${r.firstName ?? ""}`.trim(), organisation: r.organisation,
+        disciplines: [prev?.disciplines, m.discipline].filter(Boolean).join(", "), shots: (prev?.shots ?? 0) + (r.shotNum ?? 0),
+      });
+    }
+  }
+  const ungroupedRows = [...ungrouped.values()].sort((a, b) => a.bib.localeCompare(b.bib, undefined, { numeric: true }));
+
   const units: RelayUnitView[] = snapshots
+    .filter((s) => s.payload !== start)
     .map((s) => ({ u: s.payload as LiveUnit, ago: Math.max(0, s.ago) }))
     .sort((a, b) => order(a.u).localeCompare(order(b.u)))
     .map(({ u, ago }) => ({
@@ -157,6 +176,7 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
           );
         })}
       </nav>
+      <UngroupedForm key={selected.id} competitionId={selected.id} rows={ungroupedRows} />
       <LiveRelayClient
         competition={{ id: selected.id, name: selected.name, date: selected.date }}
         online={lastSeen <= ONLINE_SECONDS}

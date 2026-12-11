@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MergeShootersModal } from "../strelci/[id]/MergeShootersModal";
+import { ShooterSearch } from "./shooter-search";
 import { ProfileCell } from "../strelci/nepovezani/unlinked-client";
 
 export type RelayUnitView = {
@@ -23,6 +24,7 @@ export type RelayIssueRow = {
   message: string;
   createdAt: string;
   resolved: boolean;
+  group: boolean; // poruka o strelcima bez grupe
   shooterId: number | null; // null = profil spojen/obrisan
   firstName: string | null;
   lastName: string | null;
@@ -145,8 +147,6 @@ function IssueRow({ issue: i, clubs, onResolve, onMerge }: {
   onResolve: (id: number, resolved: boolean) => void;
   onMerge: (keepId: number) => void;
 }) {
-  const [manual, setManual] = useState("");
-  const manualId = Number(manual.replace(/^#/, ""));
   const time = new Date(i.createdAt).toLocaleString("sr-RS", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -163,25 +163,14 @@ function IssueRow({ issue: i, clubs, onResolve, onMerge }: {
                 Spoji sa {i.suggestedName} #{i.suggestedId}
               </button>
             )}
-            <span className="flex items-center gap-1">
-              <input
-                aria-label="ID strelca za spajanje"
-                value={manual}
-                onChange={(e) => setManual(e.target.value.replace(/[^\d#]/g, ""))}
-                placeholder="#id"
-                className="w-20 rounded border border-[var(--border)] bg-[var(--bg)] px-1.5 py-1"
-              />
-              <button type="button" className={btn} disabled={!Number.isInteger(manualId) || manualId <= 0 || manualId === i.shooterId} onClick={() => onMerge(manualId)}>
-                Spoji
-              </button>
-            </span>
             {i.resolved
               ? <button type="button" className={btn} onClick={() => onResolve(i.id, false)}>Vrati u otvorene</button>
               : <button type="button" className={btn} onClick={() => onResolve(i.id, true)}>U redu, rešeno</button>}
+            <ShooterSearch excludeId={i.shooterId} onPick={onMerge} />
           </div>
         ) : (
           <p className="text-xs text-[var(--muted)]">
-            Profil je spojen ili obrisan.{" "}
+            {i.group ? "Grupe dodeli iznad, u „Strelci bez grupe“." : "Profil je spojen ili obrisan."}{" "}
             {!i.resolved && <button type="button" className={btn} onClick={() => onResolve(i.id, true)}>Označi rešeno</button>}
           </p>
         )}

@@ -128,6 +128,12 @@ const DONE = new Set(["OFFICIAL", "UNOFFICIAL"]);
 /** relay_snapshots jedinica sa grupama iz prijava (admin → Live relay): redovi nose samo bib, group i birthYear. */
 export const START_UNIT = "start|";
 
+/** Početak ključa relay_issues poruke „strelci bez poznate grupe“ — jedina koju operater vidi u Relay-u. */
+export const GROUP_ISSUE = "mqtt-group:";
+
+/** Verzija sačuvane MQTT jedinice koju treba ponovo obraditi (promenile se grupe), i bez novih hitaca. */
+export const REPROCESS = 0;
+
 /** Jedinica za relay_snapshots: pogoci idu u result_shots, ovde bi se svakih 10 s čitali i prepisivali. */
 export const withoutShots = (u: LiveUnit): LiveUnit => ({ ...u, rows: u.rows.map(({ shots: _, ...r }) => r) });
 
@@ -142,8 +148,12 @@ function fingerprint(rows: LiveRow[]): number {
  * Nove MQTT poruke upisane preko sačuvane MQTT jedinice (jedna po disciplini|fazi, ključ po broju strelca).
  * Sačuvani redovi ostaju: agent posle restarta više nema strelce ranijih smena. Grupa rešena ranije se čuva.
  */
-export function mqttUnits(lanes: LaneRow[], stored: Map<string, LiveUnit>): LiveUnit[] {
+export function mqttUnits(lanes: LaneRow[], stored: Map<string, LiveUnit>, reprocess: string[] = []): LiveUnit[] {
   const out = new Map<string, LiveUnit>();
+  for (const code of reprocess) {
+    const prev = stored.get(code);
+    if (prev) out.set(code, { ...prev, rows: [...prev.rows] });
+  }
   for (const l of lanes) {
     const code = MQTT_UNIT + l.key;
     let u = out.get(code);

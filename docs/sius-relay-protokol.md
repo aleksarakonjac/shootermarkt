@@ -54,7 +54,7 @@ sakuplja ranije; zvanična ODF lista na kraju donosi sve hice.
 |---|---|---|
 | MQTT svetlo crveno | ODF radi kao do sada; uživo samo otvorena grupa | ništa hitno; proveri `StartInternalMqttBroker` posle takmičenja |
 | ODF svetlo crveno | MQTT i dalje šalje uživo za grupe koje sajt već zna | proveri `OdfServerPort`; zvanične liste stižu kad se ODF vrati |
-| Poruka „strelci bez poznate grupe“ | ti strelci se ne prikazuju uživo | otvori rang listu njihove grupe jednom, ili dopuni grupu u prijavama i prevuci fajl ponovo |
+| Poruka „… strelaca bez grupe“ | ti strelci se ne prikazuju uživo | otvori rang listu njihove grupe jednom, ili dopuni grupu u prijavama i prevuci fajl ponovo; admin može i na sajtu: Live relay → „Strelci bez grupe“ |
 | Sajt crven (nema interneta) | relay čuva poslednje stanje i šalje sve čim se veza vrati (na 30 s šalje sve iznova) | ništa |
 | Relay se ugasi ili restartuje | sajt čuva sve strelce koje je već video | samo ga ponovo upali |
 | Bilo šta drugo | relay se gasi bez uticaja na SiusRank | ugasi relay i nastavi takmičenje; rezultati se kasnije unose iz biltena |
