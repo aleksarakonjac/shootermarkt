@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CompetitionResultGroup } from "@/app/api/admin/competitions/[id]/results/route";
+import type { AgeCategory } from "@shootermarkt/db/schema";
+import { categoryLabel } from "@/lib/match-name";
+import { ResultEntries } from "./result-entries";
 import { noFinalKey } from "@/lib/final-medals";
 
-const CATEGORY_LABELS: Record<string, string> = {
-  senior: "Seniori", junior: "Juniori", youth_junior: "Mlađi juniori", cadet: "Kadeti", u23: "U23",
-};
+const catLabel = (c: string) => categoryLabel(c as AgeCategory, "sr");
 
 const groupKey = (g: CompetitionResultGroup) => `${g.kind}|${g.disciplineId}|${g.eventId ?? ""}|${g.category}`;
 
@@ -15,6 +16,7 @@ export function ResultsManager({ competitionId }: { competitionId: number }) {
   const router = useRouter();
   const [groups, setGroups] = useState<CompetitionResultGroup[] | null>(null);
   const [pending, setPending] = useState<{ scope: "group" | "discipline"; group: CompetitionResultGroup } | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,7 +90,7 @@ export function ResultsManager({ competitionId }: { competitionId: number }) {
   }
 
   return (
-    <div className="mt-8 rounded-xl border border-[var(--border)] p-5">
+    <div id="rezultati" className="mt-8 scroll-mt-20 rounded-xl border border-[var(--border)] p-5">
       <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] mb-1">Rezultati</h2>
       <p className="text-xs text-[var(--muted)] mb-4">&bdquo;Bez finala&ldquo;: medalje se dodeljuju posle kvalifikacija. Brisanje cele discipline ili jednog meča/kategorije ne dira takmičenje ni ostale discipline.</p>
 
@@ -116,13 +118,24 @@ export function ResultsManager({ competitionId }: { competitionId: number }) {
               {first.kind === "individual" || list.length > 1 || first.eventName || first.category !== "senior" ? (
                 <ul className="divide-y divide-[var(--border)]">
                   {list.map((g) => (
-                    <li key={groupKey(g)} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
+                    <li key={groupKey(g)}>
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1.5 text-sm">
                       <span className="text-[var(--ink)]">
-                        {g.eventName ?? "Glavni meč"}{g.eventDate ? ` (${g.eventDate})` : ""} · {CATEGORY_LABELS[g.category] ?? g.category}
+                        {g.eventName ?? "Glavni meč"}{g.eventDate ? ` (${g.eventDate})` : ""} · {catLabel(g.category)}
                         {g.kind === "mixed" ? " · tim" : ""}
                         <span className="text-[var(--muted)]"> · {g.count}</span>
                       </span>
                       <span className="flex shrink-0 items-center gap-4">
+                        {g.kind === "individual" && (
+                          <button
+                            type="button"
+                            aria-expanded={open === groupKey(g)}
+                            onClick={() => setOpen(open === groupKey(g) ? null : groupKey(g))}
+                            className="text-xs font-semibold text-[var(--ink)] hover:underline"
+                          >
+                            {open === groupKey(g) ? "Zatvori" : "Ispravi rezultate"}
+                          </button>
+                        )}
                         {g.kind === "individual" && (
                           <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[var(--muted)]">
                             <input type="checkbox" checked={g.noFinal ?? false} disabled={busy} onChange={(e) => void toggleNoFinal(g, e.target.checked)} />
@@ -137,6 +150,8 @@ export function ResultsManager({ competitionId }: { competitionId: number }) {
                           Obriši
                         </button>
                       </span>
+                      </div>
+                      {open === groupKey(g) && <ResultEntries competitionId={competitionId} disciplineId={g.disciplineId} eventId={g.eventId} category={g.category} onChanged={() => void load()} />}
                     </li>
                   ))}
                 </ul>
@@ -151,7 +166,7 @@ export function ResultsManager({ competitionId }: { competitionId: number }) {
           <p className="text-sm text-[var(--ink)] mb-3">
             {pending.scope === "discipline"
               ? <>Obrisati <strong>sve rezultate discipline {pending.group.code}</strong> ({disciplineTotal(pending.group)}) iz ovog takmičenja?</>
-              : <>Obrisati <strong>{pending.group.count} rezultata</strong> ({pending.group.code}, {pending.group.eventName ?? "glavni meč"}, {CATEGORY_LABELS[pending.group.category] ?? pending.group.category})?</>}
+              : <>Obrisati <strong>{pending.group.count} rezultata</strong> ({pending.group.code}, {pending.group.eventName ?? "glavni meč"}, {catLabel(pending.group.category)})?</>}
             {" "}Ovo se ne može poništiti.
           </p>
           <div className="flex items-center gap-3">

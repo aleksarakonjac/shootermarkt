@@ -19,6 +19,7 @@ import { relayToSiusData } from "@/lib/relay";
 import { writeRelayShots, type RelayShots } from "@/lib/relay-shots";
 import { syncCompetitionShots } from "@/lib/shots-sync";
 import { after } from "next/server";
+import { applyCorrections, loadCorrections, rerankGroup } from "@/lib/result-corrections";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
 
 // Same per-stage jsonb merge as the manual/CLI import (lib/import-commit.ts): one stage never wipes another.
@@ -208,11 +209,14 @@ export async function processCompetition(
     }
   }
 
+  // Ručne ispravke iz admina važe i kad izvor ponovo pošalje staro.
+  const corrected = applyCorrections(rows, relayShots, relayBibs, await loadCorrections(competitionId));
+
   // Defensive dedup: a single insert batch can't touch the same
   // (shooter, comp, disc, cat) conflict target twice — Postgres throws
   // "ON CONFLICT DO UPDATE command cannot affect row a second time" and
   // fails the whole batch. Merge stages into one row per key.
-  const dedupedRows = [...rows.reduce((byKey, row) => {
+  const dedupedRows = [...corrected.rows.reduce((byKey, row) => {
     const key = `${row.shooterId}|${row.competitionId}|${row.competitionEventId ?? ""}|${row.disciplineId}|${row.category}`;
     const prev = byKey.get(key);
     byKey.set(key, { ...prev, ...row, remarkDetails: prev?.remarkDetails || row.remarkDetails ? { ...prev?.remarkDetails, ...row.remarkDetails } : undefined });
@@ -247,7 +251,8 @@ export async function processCompetition(
 
   const snapshotKey = `results:${competitionId}`;
   const snapshot = JSON.stringify(dedupedRows);
-  if (lastWritten.get(snapshotKey) === snapshot) {
+  // Relay ionako obrađuje samo promenjeno; posle otključavanja ispravke mora da upiše isto ponovo.
+  if (!relayUnits && lastWritten.get(snapshotKey) === snapshot) {
     await saveShots();
     await recomputeForma();
     return mixedUpserted;
@@ -313,6 +318,7 @@ export async function processCompetition(
     for (const r of written) changed.add(r.shooterId);
   }
 
+  for (const g of corrected.rerank) await rerankGroup(g);
   await saveShots();
   await recomputeForma();
   lastWritten.set(snapshotKey, snapshot);

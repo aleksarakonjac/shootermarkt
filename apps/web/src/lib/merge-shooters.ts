@@ -1,6 +1,6 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
-import { clubMemberships, competitions, disciplines, mixedTeamResults, nationalTeamMemberships, results, shooters, teamResultMembers } from "@shootermarkt/db/schema";
+import { clubMemberships, competitions, disciplines, mixedTeamResults, nationalTeamMemberships, resultCorrections, results, shooters, teamResultMembers } from "@shootermarkt/db/schema";
 
 export class MergeError extends Error {}
 
@@ -103,6 +103,12 @@ export async function mergeShooters(keepId: number, dropId: number, opts: MergeO
     await tx.update(mixedTeamResults).set({ shooter1Id: keepId }).where(eq(mixedTeamResults.shooter1Id, dropId));
     await tx.update(mixedTeamResults).set({ shooter2Id: keepId }).where(eq(mixedTeamResults.shooter2Id, dropId));
     await tx.update(teamResultMembers).set({ shooterId: keepId }).where(eq(teamResultMembers.shooterId, dropId));
+    // Ručne ispravke prate strelca; ako oba imaju ispravku istog nastupa, ostaje ona od keep (druga se briše uz drop).
+    await tx.update(resultCorrections).set({ toShooterId: keepId }).where(eq(resultCorrections.toShooterId, dropId));
+    await tx.update(resultCorrections).set({ shooterId: keepId }).where(and(eq(resultCorrections.shooterId, dropId), sql`not exists (
+      select 1 from result_corrections k where k.shooter_id = ${keepId} and k.competition_id = result_corrections.competition_id
+        and k.discipline_id = result_corrections.discipline_id and k.category = result_corrections.category
+        and k.competition_event_id is not distinct from result_corrections.competition_event_id)`));
     await tx.delete(shooters).where(eq(shooters.id, dropId)); // unique issf_id/sius id se oslobađaju pre dopune
     await tx.update(shooters).set({
       firstName,

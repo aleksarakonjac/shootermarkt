@@ -1018,6 +1018,34 @@ export const liveUsage = pgTable("live_usage", {
   messages: integer("messages").notNull().default(0),
 });
 
+// Ručne ispravke rezultata (admin): šta izvor šalje (strelac + grupa) → šta stvarno važi. Upis uživo ih poštuje
+// (apps/web/src/lib/result-corrections.ts), pa izvor ne vraća ispravljeno na staro.
+export type ResultFix = Partial<Pick<typeof results.$inferSelect, "qualTotal" | "qualInners" | "qualRemark" | "finalTotal" | "finalRank" | "finalRemark">>;
+export const resultCorrections = pgTable(
+  "result_corrections",
+  {
+    id: serial("id").primaryKey(),
+    // izvor
+    competitionId: integer("competition_id").notNull().references(() => competitions.id, { onDelete: "cascade" }),
+    competitionEventId: integer("competition_event_id").references(() => competitionEvents.id, { onDelete: "cascade" }),
+    disciplineId: integer("discipline_id").notNull().references(() => disciplines.id),
+    shooterId: integer("shooter_id").notNull().references(() => shooters.id, { onDelete: "cascade" }),
+    category: ageCategoryEnum("category").notNull(),
+    // ispravka
+    toShooterId: integer("to_shooter_id").notNull().references(() => shooters.id, { onDelete: "cascade" }),
+    toCategory: ageCategoryEnum("to_category").notNull(),
+    values: jsonb("values").$type<ResultFix>().notNull().default({}),
+    before: jsonb("before").$type<ResultFix>().notNull().default({}), // vrednosti pre ispravke, za otključavanje
+    deleted: boolean("deleted").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("result_corrections_source_unique").on(t.competitionId, t.competitionEventId, t.disciplineId, t.shooterId, t.category).nullsNotDistinct(),
+    index("result_corrections_shooter_id_idx").on(t.shooterId),
+    index("result_corrections_to_shooter_id_idx").on(t.toShooterId),
+  ]
+);
+
 // Poruke za operatera (GUI agenta) i admina: novi strelac, mogući duplikat… Ključ sprečava ponavljanje svakog minuta.
 export const relayIssues = pgTable(
   "relay_issues",

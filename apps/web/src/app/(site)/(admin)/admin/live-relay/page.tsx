@@ -176,6 +176,10 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
           );
         })}
       </nav>
+      <p className="mb-5 text-sm">
+        <Link href={`/admin/takmicenja/${selected.id}/edit#rezultati`} className="font-semibold text-[var(--brand-primary)] hover:underline">Ispravi rezultate</Link>
+        <span className="text-[var(--muted)]"> (pogrešna grupa, strelac, skor ili oznaka)</span>
+      </p>
       <UngroupedForm key={selected.id} competitionId={selected.id} rows={ungroupedRows} />
       <LiveRelayClient
         competition={{ id: selected.id, name: selected.name, date: selected.date }}
