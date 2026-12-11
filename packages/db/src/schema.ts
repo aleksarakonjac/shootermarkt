@@ -1038,7 +1038,12 @@ export const liveUsage = pgTable("live_usage", {
 
 // Ručne ispravke rezultata (admin): šta izvor šalje (strelac + grupa) → šta stvarno važi. Upis uživo ih poštuje
 // (apps/web/src/lib/result-corrections.ts), pa izvor ne vraća ispravljeno na staro.
-export type ResultFix = Partial<Pick<typeof results.$inferSelect, "qualTotal" | "qualInners" | "qualRemark" | "finalTotal" | "finalRank" | "finalRemark">>;
+export type ResultFix = Partial<Pick<typeof results.$inferSelect, "qualTotal" | "qualInners" | "qualRemark" | "finalTotal" | "finalRank" | "finalRemark">> & {
+  /** Serije kvalifikacije (results.qual_detail.series). */
+  qualSeries?: number[];
+  /** Ispravljeni pogoci kvalifikacije: redni broj hica → vrednost (result_shots). */
+  qualShots?: Record<string, number>;
+};
 export const resultCorrections = pgTable(
   "result_corrections",
   {

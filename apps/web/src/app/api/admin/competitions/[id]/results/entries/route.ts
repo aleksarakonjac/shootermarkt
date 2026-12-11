@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@shootermarkt/db";
-import { ageCategoryEnum, resultCorrections, results, shooters, type AgeCategory, type ResultFix } from "@shootermarkt/db/schema";
+import { ageCategoryEnum, resultCorrections, results, resultShots, shooters, type AgeCategory, type ResultFix, type Shot } from "@shootermarkt/db/schema";
+import { purgeShotsCache } from "@/lib/shots-cache";
 import { requireAdmin } from "@/lib/admin-auth";
 import { recomputeFormaCache } from "@/lib/forma-cache";
 import { CorrectionError, correctResult, deleteResult, FIX_FIELDS, unlockCorrection, type Touched } from "@/lib/result-corrections";
@@ -19,7 +20,7 @@ export type ResultEntry = {
   correctionId: number | null;
   /** Odakle je rezultat prebačen, npr. "Petrović Ana · kadet". */
   from: { name: string; category: AgeCategory } | null;
-} & Required<ResultFix>;
+} & Required<Omit<ResultFix, "qualSeries" | "qualShots">> & { qualSeries: number[] };
 export type DeletedEntry = { correctionId: number; name: string };
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -33,6 +34,13 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   if (denied) return denied;
   const competitionId = Number((await params).id);
   const q = req.nextUrl.searchParams;
+  // Pogoci kvalifikacije jednog rezultata, za ispravku (pravo iz baze, bez keša sa javne stranice).
+  const shotsOf = Number(q.get("shotsOf"));
+  if (isId(shotsOf)) {
+    const [s] = await db.select({ shots: resultShots.shots }).from(resultShots).innerJoin(results, eq(results.id, resultShots.resultId))
+      .where(and(eq(resultShots.resultId, shotsOf), eq(resultShots.stage, "qual"), eq(results.competitionId, competitionId)));
+    return NextResponse.json({ shots: (s?.shots ?? []) satisfies Shot[] });
+  }
   const disciplineId = Number(q.get("disciplineId")), category = q.get("category");
   const eventId = q.get("eventId") ? Number(q.get("eventId")) : null;
   if (!isId(competitionId) || !isId(disciplineId) || !isCategory(category) || (eventId !== null && !isId(eventId))) return bad("Neispravan zahtev");
@@ -44,6 +52,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       qualRank: results.qualRank, qualTotal: results.qualTotal, qualInners: results.qualInners, qualRemark: results.qualRemark,
       finalTotal: results.finalTotal, finalRank: results.finalRank, finalRemark: results.finalRemark,
       live: sql<boolean>`coalesce(${results.qualDetail} ? 'live', false)`,
+      qualSeries: sql<number[]>`coalesce(${results.qualDetail}->'series', '[]'::jsonb)`,
       correctionId: resultCorrections.id, fromShooterId: source.id, fromCategory: resultCorrections.category,
       fromName: sql<string | null>`${source.lastName} || ' ' || ${source.firstName}`,
     })
@@ -79,7 +88,15 @@ function parseValues(raw: unknown): ResultFix | null {
   const out: Record<string, string | number | null> = {};
   for (const [k, v] of Object.entries(raw)) {
     if (!(FIX_FIELDS as readonly string[]).includes(k)) return null;
-    if (v === null) out[k] = null;
+    if (k === "qualSeries") {
+      if (!Array.isArray(v) || v.length > 20 || !v.every((x) => typeof x === "number" && x >= 0 && x <= 1100)) return null;
+      out[k] = v.map((x: number) => Math.round(x * 10) / 10) as never;
+    } else if (k === "qualShots") {
+      if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+      const shots = Object.entries(v);
+      if (shots.length > 200 || !shots.every(([n, s]) => /^\d{1,3}$/.test(n) && Number(n) >= 1 && typeof s === "number" && s >= 0 && s <= 10.9)) return null;
+      out[k] = Object.fromEntries(shots.map(([n, s]) => [n, Math.round((s as number) * 10) / 10])) as never;
+    } else if (v === null) out[k] = null;
     else if (k === "qualTotal" || k === "finalTotal") {
       if (typeof v !== "number" || !(v >= 0 && v <= 1500)) return null;
       out[k] = v.toFixed(1);
@@ -96,8 +113,9 @@ function parseValues(raw: unknown): ResultFix | null {
 
 async function apply(work: () => Promise<Touched>) {
   try {
-    const { shooters: ids } = await work();
+    const { shooters: ids, shots } = await work();
     await recomputeFormaCache(ids);
+    if (shots?.length) await purgeShotsCache(shots).catch((e) => console.error("[corrections] shots purge", e));
     return NextResponse.json({ ok: true });
   } catch (e) {
     if (e instanceof CorrectionError) return NextResponse.json({ error: e.message, canSwap: e.canSwap }, { status: e.status });

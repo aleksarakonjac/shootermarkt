@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { AgeCategory, ResultFix } from "@shootermarkt/db/schema";
+import type { AgeCategory, ResultFix, Shot } from "@shootermarkt/db/schema";
 import type { DeletedEntry, ResultEntry } from "@/app/api/admin/competitions/[id]/results/entries/route";
 import { categoryLabel } from "@/lib/match-name";
 import { ShooterSearch } from "../../../live-relay/shooter-search";
@@ -84,7 +84,7 @@ export function ResultEntries({ competitionId, disciplineId, eventId, category, 
                 <button type="button" className={button} aria-expanded={editing === e.id} onClick={() => setEditing(editing === e.id ? null : e.id)}>{editing === e.id ? "Zatvori" : "Ispravi"}</button>
               </span>
             </div>
-            {editing === e.id && <EntryForm entry={e} busy={busy} send={send} />}
+            {editing === e.id && <EntryForm entry={e} busy={busy} send={send} url={url} />}
           </li>
         ))}
       </ul>
@@ -104,14 +104,21 @@ export function ResultEntries({ competitionId, disciplineId, eventId, category, 
 }
 
 const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const sum = (list: (number | null)[]) => round1(list.reduce<number>((a, b) => a + (b ?? 0), 0));
 
-function EntryForm({ entry, busy, send }: { entry: ResultEntry; busy: boolean; send: Send }) {
+function EntryForm({ entry, busy, send, url }: { entry: ResultEntry; busy: boolean; send: Send; url: string }) {
   const [category, setCategory] = useState(entry.category);
   const [shooter, setShooter] = useState<{ id: number; name: string } | null>(null);
   const [text, setText] = useState({
     qualTotal: entry.qualTotal ?? "", qualInners: entry.qualInners?.toString() ?? "", qualRemark: entry.qualRemark ?? "",
     finalTotal: entry.finalTotal ?? "", finalRank: entry.finalRank?.toString() ?? "", finalRemark: entry.finalRemark ?? "",
   });
+  const [series, setSeries] = useState(entry.qualSeries.map(String));
+  // Pogoci se učitavaju tek na zahtev; menja se vrednost, koordinate ostaju.
+  const [shots, setShots] = useState<Shot[] | null>(null);
+  const [shotText, setShotText] = useState<Record<number, string>>({});
+  const [shotsState, setShotsState] = useState<"idle" | "loading" | "none" | "error">("idle");
   const [confirm, setConfirm] = useState<"delete" | "swap" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const hasFinal = !!(entry.finalTotal || entry.finalRank || entry.finalRemark);
@@ -121,11 +128,43 @@ function EntryForm({ entry, busy, send }: { entry: ResultEntry; busy: boolean; s
   for (const k of ["qualTotal", "finalTotal"] as const) if (num(text[k]) !== num(entry[k] ?? "")) values[k] = num(text[k]);
   for (const k of ["qualInners", "finalRank"] as const) if (num(text[k]) !== entry[k]) values[k] = num(text[k]);
   for (const k of ["qualRemark", "finalRemark"] as const) if ((text[k] || null) !== entry[k]) values[k] = text[k] || null;
-  const invalid = Object.values(values).some((v) => Number.isNaN(v));
+  const seriesNum = series.map(num);
+  if (seriesNum.some((v, i) => v !== (entry.qualSeries[i] ?? null)) || series.length !== entry.qualSeries.length) values.qualSeries = seriesNum as never;
+  const shotFix = Object.fromEntries((shots ?? []).filter((x) => shotText[x.n] !== undefined && num(shotText[x.n]) !== x.s).map((x) => [x.n, num(shotText[x.n])]));
+  if (Object.keys(shotFix).length > 0) values.qualShots = shotFix as never;
+  const invalid = Object.values(values).some((v) => Number.isNaN(v)) || seriesNum.some((v) => v === null || Number.isNaN(v))
+    || Object.values(shotFix).some((v) => v === null || Number.isNaN(v) || v < 0 || v > 10.9);
+
+  async function loadShots() {
+    setShotsState("loading");
+    try {
+      const res = await fetch(`${url}?shotsOf=${entry.id}`);
+      if (!res.ok) throw new Error();
+      const { shots: list } = (await res.json()) as { shots: Shot[] };
+      setShots(list);
+      setShotsState(list.length ? "idle" : "none");
+    } catch {
+      setShotsState("error");
+    }
+  }
+  /** Nov zbir serije iz njenih pogodaka (kad su svi tu), pa ukupan rezultat iz serija. */
+  function changeShot(n: number, value: string) {
+    const nextText = { ...shotText, [n]: value };
+    setShotText(nextText);
+    const shot = shots!.find((x) => x.n === n)!;
+    const group = shots!.filter((x) => x.g === shot.g);
+    const nextSeries = [...series];
+    if (group.length === 10 && shot.g < nextSeries.length) nextSeries[shot.g] = String(sum(group.map((x) => num(nextText[x.n] ?? String(x.s)))));
+    changeSeries(nextSeries);
+  }
+  function changeSeries(next: string[]) {
+    setSeries(next);
+    if (next.length > 0) setText((t) => ({ ...t, qualTotal: String(sum(next.map(num))) }));
+  }
   const changed = Object.keys(values).length > 0 || category !== entry.category || !!shooter;
 
   async function save(swap = false) {
-    if (invalid) return setError("Unesi broj, na primer 612,4.");
+    if (invalid) return setError("Unesi broj, na primer 612,4 (pogodak od 0 do 10,9).");
     setError(null);
     setConfirm(null);
     const res = await send("PATCH", {
@@ -168,6 +207,44 @@ function EntryForm({ entry, busy, send }: { entry: ResultEntry; busy: boolean; s
         {input("qualTotal", "Rezultat")}
         {input("qualInners", "Unutrašnje")}
         {remark("qualRemark", "Oznaka")}
+      </div>
+      {series.length > 0 && (
+        <div className="text-xs text-[var(--muted)]">
+          <p className="mb-1">Serije (menja i ukupan rezultat)</p>
+          <div className="flex flex-wrap gap-2">
+            {series.map((v, i) => (
+              <label key={i} className="flex flex-col gap-1">
+                S{i + 1}
+                <input className={`${field} w-20 text-[var(--ink)]`} inputMode="decimal" value={v} onChange={(e) => changeSeries(series.map((x, j) => (j === i ? e.target.value : x)))} />
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="text-xs text-[var(--muted)]">
+        {!shots && shotsState !== "none" && (
+          <button type="button" className={button} disabled={shotsState === "loading"} onClick={() => void loadShots()}>
+            {shotsState === "loading" ? "Učitavam pogotke…" : shotsState === "error" ? "Pogoci nisu učitani, pokušaj ponovo" : "Ispravi pogotke"}
+          </button>
+        )}
+        {shotsState === "none" && <p>Za ovaj rezultat nemamo pogotke.</p>}
+        {shots && shots.length > 0 && (
+          <div className="space-y-2">
+            <p>Pogoci (menjaju seriju kad su svi hici serije tu)</p>
+            {[...new Set(shots.map((x) => x.g))].map((g) => (
+              <div key={g} className="flex flex-wrap items-end gap-1">
+                <span className="w-8 pb-1">S{g + 1}</span>
+                {shots.filter((x) => x.g === g).map((x) => (
+                  <label key={x.n} className="flex flex-col items-center gap-0.5">
+                    {x.n}
+                    <input className={`${field} w-14 px-1 text-center text-[var(--ink)]`} inputMode="decimal" aria-label={`Hitac ${x.n}`}
+                      value={shotText[x.n] ?? String(x.s)} onChange={(e) => changeShot(x.n, e.target.value)} />
+                  </label>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {hasFinal && (
         <div className="flex flex-wrap items-end gap-3">

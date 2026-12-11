@@ -1,6 +1,6 @@
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
-import { disciplines, relaySnapshots, resultCorrections, results, shooters, type AgeCategory, type ResultFix } from "@shootermarkt/db/schema";
+import { disciplines, relaySnapshots, resultCorrections, results, resultShots, shooters, type AgeCategory, type ResultFix, type Shot } from "@shootermarkt/db/schema";
 import { isUnrankedRemark } from "@shootermarkt/db/pdf-import-types";
 import { rankLive } from "@/lib/live-rank";
 import { REPROCESS, START_UNIT } from "@/lib/relay";
@@ -14,9 +14,15 @@ export type Correction = typeof resultCorrections.$inferSelect & { disciplineCod
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Group = { competitionId: number; competitionEventId: number | null; disciplineId: number; category: AgeCategory };
 
-export const FIX_FIELDS = ["qualTotal", "qualInners", "qualRemark", "finalTotal", "finalRank", "finalRemark"] as const satisfies ReadonlyArray<keyof ResultFix>;
+export const FIX_FIELDS = ["qualTotal", "qualInners", "qualRemark", "finalTotal", "finalRank", "finalRemark", "qualSeries", "qualShots"] as const satisfies ReadonlyArray<keyof ResultFix>;
 const RANK_FIELDS = new Set<string>(["qualTotal", "qualInners", "qualRemark"]);
-const only = (values: ResultFix, stage: "qual" | "final") => Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith(stage)));
+type Columns = Omit<ResultFix, "qualSeries" | "qualShots">;
+/** Vrednosti koje su kolone u results (serije i pogoci se pišu posebno). */
+const columns = (values: ResultFix): Columns => { const { qualSeries: _, qualShots: __, ...rest } = values; return rest; };
+const only = (values: ResultFix, stage: "qual" | "final") => Object.fromEntries(Object.entries(columns(values)).filter(([k]) => k.startsWith(stage)));
+/** Ispravljeni pogoci preko onih sa izvora; koordinate ostaju. */
+export const fixShots = <T extends { n: number; s: number; w: number | null }>(shots: T[], fix: Record<string, number> | undefined): T[] =>
+  fix ? shots.map((x) => (fix[x.n] !== undefined ? { ...x, s: fix[x.n], w: Math.floor(fix[x.n]) } : x)) : shots;
 const groupKey = (g: { competitionEventId?: number | null; disciplineId: number; category?: string }) => `${g.disciplineId}|${g.competitionEventId ?? ""}|${g.category}`;
 
 export async function loadCorrections(competitionId: number): Promise<Correction[]> {
@@ -54,6 +60,7 @@ export function applyCorrections(rows: NewResult[], shots: RelayShots[], bibs: M
     const next: NewResult = c ? {
       ...row, shooterId: c.toShooterId, category: c.toCategory,
       ...(row.qualTotal !== undefined ? only(c.values, "qual") : {}),
+      ...(row.qualTotal !== undefined && c.values.qualSeries ? { qualDetail: { ...(row.qualDetail as object | null), series: c.values.qualSeries } } : {}),
       ...(row.finalTotal !== undefined ? only(c.values, "final") : {}),
     } : row;
     out.push(next.qualTotal !== undefined && rerank.has(groupKey(next)) ? { ...next, qualRank: null } : next);
@@ -61,7 +68,7 @@ export function applyCorrections(rows: NewResult[], shots: RelayShots[], bibs: M
 
   const keptShots = shots.flatMap((s) => {
     const c = find(s, true);
-    return c?.deleted ? [] : c ? [{ ...s, shooterId: c.toShooterId, category: c.toCategory }] : [s];
+    return c?.deleted ? [] : c ? [{ ...s, shooterId: c.toShooterId, category: c.toCategory, shots: s.stage === "qual" ? fixShots(s.shots, c.values.qualShots) : s.shots }] : [s];
   });
   shots.splice(0, shots.length, ...keptShots);
 
@@ -133,12 +140,47 @@ async function correctionOf(tx: Tx, row: ResultRow): Promise<SavedCorrection | u
   return c;
 }
 
+/** Trenutne vrednosti polja ispravke u bazi (za poređenje i za „pre“). */
+async function current(tx: Tx, row: ResultRow, values: ResultFix): Promise<ResultFix> {
+  const out: ResultFix = {};
+  for (const k of Object.keys(columns(values)) as (keyof Columns)[]) (out as Record<string, unknown>)[k] = row[k];
+  if (values.qualSeries) out.qualSeries = (row.qualDetail as { series?: number[] } | null)?.series ?? [];
+  if (values.qualShots) {
+    const [s] = await tx.select({ shots: resultShots.shots }).from(resultShots).where(and(eq(resultShots.resultId, row.id), eq(resultShots.stage, "qual")));
+    out.qualShots = Object.fromEntries((s?.shots ?? []).filter((x) => values.qualShots![x.n] !== undefined).map((x) => [x.n, x.s]));
+  }
+  return out;
+}
+
+/** Upisuje ispravku u red: kolone, serije (qual_detail) i pogotke (result_shots). */
+async function writeFix(tx: Tx, resultId: number, values: ResultFix): Promise<void> {
+  const cols = columns(values);
+  if (Object.keys(cols).length > 0 || values.qualSeries) {
+    await tx.update(results).set({
+      ...cols,
+      ...(values.qualSeries ? { qualDetail: sql`jsonb_set(coalesce(${results.qualDetail}, '{}'::jsonb), '{series}', (${JSON.stringify(values.qualSeries)}::text)::jsonb)` } : {}),
+    }).where(eq(results.id, resultId));
+  }
+  if (values.qualShots && Object.keys(values.qualShots).length > 0) {
+    const [s] = await tx.select({ shots: resultShots.shots }).from(resultShots).where(and(eq(resultShots.resultId, resultId), eq(resultShots.stage, "qual"))).for("update");
+    if (s) await tx.update(resultShots).set({ shots: fixShots<Shot>(s.shots, values.qualShots) }).where(and(eq(resultShots.resultId, resultId), eq(resultShots.stage, "qual")));
+  }
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 /** Pamti ispravku reda; ako je red već ispravljan (`prev`), dopunjava tu istu: izvor ostaje prvobitni. */
 async function remember(tx: Tx, row: ResultRow, prev: SavedCorrection | undefined, to: { shooterId: number; category: AgeCategory; values?: ResultFix; deleted?: boolean }): Promise<void> {
-  const before = Object.fromEntries(Object.keys(to.values ?? {}).map((k) => [k, row[k as keyof ResultFix]])) as ResultFix;
+  const before = await current(tx, row, to.values ?? {});
   const set = { toShooterId: to.shooterId, toCategory: to.category, values: to.values ?? {}, before, deleted: to.deleted ?? false };
   if (prev) {
-    await tx.update(resultCorrections).set({ ...set, values: { ...prev.values, ...set.values }, before: { ...set.before, ...prev.before } }).where(eq(resultCorrections.id, prev.id));
+    // Pogoci se spajaju po hicu: ostaje prvobitna vrednost svakog hica, a važi poslednja ispravka.
+    const shots = (a?: Record<string, number>, b?: Record<string, number>) => (a || b ? { qualShots: { ...a, ...b } } : {});
+    await tx.update(resultCorrections).set({
+      ...set,
+      values: { ...prev.values, ...set.values, ...shots(prev.values.qualShots, set.values.qualShots) },
+      before: { ...set.before, ...prev.before, ...shots(set.before.qualShots, prev.before.qualShots) },
+    }).where(eq(resultCorrections.id, prev.id));
     return;
   }
   const { competitionId, competitionEventId, disciplineId, shooterId, category } = row;
@@ -159,8 +201,8 @@ async function swapShooters(tx: Tx, a: ResultRow, b: ResultRow): Promise<void> {
   await tx.update(results).set({ category: a.category, clubId: null, countryId: null }).where(eq(results.id, a.id));
 }
 
-/** Posle ispravke: ko i koje grupe treba preračunati. */
-export type Touched = { shooters: number[]; groups: Group[] };
+/** Posle ispravke: ko i koje grupe treba preračunati, i čiji pogoci su promenjeni (keš). */
+export type Touched = { shooters: number[]; groups: Group[]; shots?: number[] };
 const groupOf = (r: Group): Group => ({ competitionId: r.competitionId, competitionEventId: r.competitionEventId, disciplineId: r.disciplineId, category: r.category });
 
 async function finish(tx: Tx, t: Touched): Promise<Touched> {
@@ -172,7 +214,8 @@ export async function correctResult(competitionId: number, resultId: number, cha
   return db.transaction(async (tx) => {
     const row = await getRow(tx, competitionId, resultId);
     const shooterId = change.shooterId ?? row.shooterId, category = change.category ?? row.category;
-    const values = Object.fromEntries(Object.entries(change.values ?? {}).filter(([k, v]) => row[k as keyof ResultFix] !== v)) as ResultFix;
+    const now = await current(tx, row, change.values ?? {});
+    const values = Object.fromEntries(Object.entries(change.values ?? {}).filter(([k, v]) => !same(now[k as keyof ResultFix], v))) as ResultFix;
     const moved = shooterId !== row.shooterId || category !== row.category;
     if (!moved && Object.keys(values).length === 0) return { shooters: [], groups: [] };
 
@@ -193,9 +236,9 @@ export async function correctResult(competitionId: number, resultId: number, cha
       await remember(tx, row, await correctionOf(tx, row), { shooterId, category, values });
       if (moved) await tx.update(results).set({ shooterId, category, ...(shooterId !== row.shooterId ? { clubId: null, countryId: null } : {}) }).where(eq(results.id, row.id));
     }
-    if (Object.keys(values).length > 0) await tx.update(results).set(values).where(eq(results.id, row.id));
+    if (Object.keys(values).length > 0) await writeFix(tx, row.id, values);
     const ranking = moved || Object.keys(values).some((k) => RANK_FIELDS.has(k));
-    return finish(tx, { shooters: [row.shooterId, shooterId], groups: ranking ? [groupOf(row), { ...groupOf(row), category }] : [] });
+    return finish(tx, { shooters: [row.shooterId, shooterId], groups: ranking ? [groupOf(row), { ...groupOf(row), category }] : [], shots: values.qualShots ? [row.id] : [] });
   });
 }
 
@@ -225,12 +268,13 @@ export async function unlockCorrection(competitionId: number, id: number): Promi
           eq(resultCorrections.toShooterId, c.shooterId), eq(resultCorrections.toCategory, c.category)));
         if (!pair) throw new CorrectionError(409, "Na staro mesto je u međuvremenu upisan drugi rezultat. Prvo njega obriši.");
         await swapShooters(tx, row, taken);
-        if (Object.keys(pair.before).length > 0) await tx.update(results).set(pair.before).where(eq(results.id, taken.id));
+        if (Object.keys(pair.before).length > 0) await writeFix(tx, taken.id, pair.before);
         await tx.delete(resultCorrections).where(eq(resultCorrections.id, pair.id));
         touched.groups.push(groupOf(taken));
       }
-      const back = { ...(taken ? {} : { shooterId: c.shooterId, category: c.category }), ...c.before };
-      if (Object.keys(back).length > 0) await tx.update(results).set(back).where(eq(results.id, row.id));
+      if (!taken) await tx.update(results).set({ shooterId: c.shooterId, category: c.category }).where(eq(results.id, row.id));
+      if (Object.keys(c.before).length > 0) await writeFix(tx, row.id, c.before);
+      if (c.before.qualShots) touched.shots = [row.id];
     }
     await tx.delete(resultCorrections).where(eq(resultCorrections.id, c.id));
     // Sledeće javljanje Relay-a obrađuje sve ponovo, i bez novih hitaca.
