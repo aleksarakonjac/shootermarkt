@@ -558,11 +558,6 @@ export function CompetitionQualTable({ results, competitionLevel, showMedals = f
                     ) : (
                       <span className={`flex flex-col items-center gap-1 max-sm:[&_button]:text-xs max-sm:[&_span]:text-xs ${panelOpen ? "" : "sm:flex-row sm:gap-1.5"}`}>
                         {isTopQual && <QualifiedBadge />}
-                        {liveOf(r) && (
-                          <span className="whitespace-nowrap font-[family-name:var(--font-jetbrains-mono)] text-xs tabular-nums text-[var(--muted)]" title={locale === "en" ? "Shots fired" : "Ispaljeno hitaca"}>
-                            {liveOf(r)!.shots}/{liveOf(r)!.of}
-                          </span>
-                        )}
                         {remarkLabel(null, r.remarkDetails, remarkCodes[idx]) && <RemarkBadge remark={remarkLabel(null, r.remarkDetails, remarkCodes[idx])!} code={remarkCodes[idx]} details={r.remarkDetails} label={`${r.lastName} ${r.firstName}`} className="" />}
                       </span>
                     )}
