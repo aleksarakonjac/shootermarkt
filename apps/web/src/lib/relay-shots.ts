@@ -83,6 +83,7 @@ async function upsertShots({ table, id, key, values }: Record<"table" | "id" | "
       ) end,
       live_key = excluded.live_key, complete = excluded.complete, fetched_at = now()
     where t.live_key is distinct from excluded.live_key
+      or jsonb_array_length(excluded.shots) > jsonb_array_length(t.shots) -- isti rezultat, ali stižu i raniji hici
     returning t.${id} as id, complete
   `);
   return [...written].filter((w) => w.complete).map((w) => w.id);

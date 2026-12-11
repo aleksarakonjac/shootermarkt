@@ -12,6 +12,8 @@ import { revalidateCompetitionPages } from "@/lib/revalidate-public";
 
 export const maxDuration = 60;
 
+/** RECENT_SHOTS u agentu (relay.rs): toliko hitaca po strelcu nosi obična poruka. */
+const RECENT_SHOTS = 20;
 const MAX_JSON = 30 * 1024 * 1024; // posle gunzip-a; XML sa SHOTINFO po hicu je velik, ali se odlično pakuje
 
 // sius-relay agent (laptop SIUS operatera) šalje sirove ODF poruke — parsira se ovde, pa se ispravka
@@ -89,7 +91,10 @@ export async function POST(req: NextRequest) {
   const mqtt = mqttUnits(laneRows, new Map(prevMqtt.map((s) => [s.unitCode, s.payload as LiveUnit])), reprocess);
 
   // Obrađuju se i upisuju samo promenjene jedinice; ostale (heartbeat na ~30 s) samo osvežavaju received_at.
-  const changed = [...units.values(), ...mqtt].filter(isChanged);
+  // Agent na 10 min šalje sve hice strelca (inače poslednjih 20): ta poruka se obrađuje i bez novog rezultata, jer
+  // samo ona nosi ranije hice strelca koji je dopucao dok njegova disciplina u SiusRank-u nije bila aktivna.
+  const allShots = (u: LiveUnit) => u.unitCode.startsWith(MQTT_UNIT) && u.rows.some((r) => (r.shots?.length ?? 0) > RECENT_SHOTS);
+  const changed = [...units.values(), ...mqtt].filter((u) => isChanged(u) || allShots(u));
   const unchanged = [...units.keys(), ...mqtt.map((u) => u.unitCode)].filter((code) => !changed.some((u) => u.unitCode === code));
 
   let upserted = 0;
