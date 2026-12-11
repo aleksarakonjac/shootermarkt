@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { readFileSync } from "node:fs";
 import { parseResult } from "@shootermarkt/sius-relay/odf";
-import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, relayCategory, relaySlots, relayTeams, relayToSiusData, youthGroup } from "./relay";
+import { ageGroupsOnly, byEntryGroups, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, relayCategory, relaySlots, relayTeams, relayToSiusData, youthGroup } from "./relay";
 import { rankLive } from "./live-rank";
 
 const row = (over: Partial<LiveUnit["rows"][number]> = {}): LiveUnit["rows"][number] => ({
@@ -231,5 +231,23 @@ describe("MQTT status", () => {
     const { units, unplaced } = mergeLive([], mqtt, start);
     expect(unplaced).toEqual([]);
     expect(units[0].rows[0].irm).toBe("DNS");
+  });
+});
+
+describe("ODF lists grouped by club", () => {
+  const row = (bib: string, total: number, irm: string | null = null) => ({ rank: 1, sortOrder: 1, bib, firstName: "A", lastName: bib, organisation: null, birthYear: null, gender: null, firingPoint: null, total, inners: null, series: [], seriesNum: null, shotNum: 40, qualMark: null, irm, eliminated: false });
+  const unit = (group: string, rows: ReturnType<typeof row>[], status = "LIVE"): LiveUnit => ({ competitionCode: "", unitCode: `APM|qual|${group}`, version: 1, status, discipline: "APM", phase: "qual", eventName: "10m AIR PISTOL OPSTA", group, generatedAt: null, rows });
+  const start = { ...unit("start", []), unitCode: "start|", rows: ["1", "2", "3"].map((b) => ({ ...row(b, 0), group: "Seniori" })) };
+
+  it("are joined by the entry list group and ranked again; statuses stay", () => {
+    const { units } = mergeLive([unit("NBGD Usce", [row("1", 350)]), unit("Crvena Zvezda", [row("2", 360), row("3", 0, "DNS")]), unit("Policajac", [row("9", 370)])], undefined, start);
+    expect(units).toHaveLength(1);
+    expect(units[0].group).toBe("Seniori");
+    expect(units[0].rows.map((r) => [r.bib, r.rank, r.irm])).toEqual([["2", 1, null], ["1", 2, null], ["3", null, "DNS"]]);
+  });
+
+  it("are official only when every club list is", () => {
+    expect(byEntryGroups([unit("A", [row("1", 1)], "OFFICIAL"), unit("B", [row("2", 1)], "LIVE")], start)[0].status).toBe("LIVE");
+    expect(byEntryGroups([unit("A", [row("1", 1)], "OFFICIAL"), unit("B", [row("2", 1)], "OFFICIAL")], start)[0].status).toBe("OFFICIAL");
   });
 });

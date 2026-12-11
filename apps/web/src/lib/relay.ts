@@ -258,6 +258,7 @@ export function groupFromBirthYear(birthYear: number | null | undefined, year: n
  */
 export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: LiveUnit): { units: LiveUnit[]; unplaced: LiveRow[] } {
   if (MIXED_TEAM_CODES.has(odf[0]?.discipline ?? mqtt?.discipline ?? "")) return mergeTeams(odf, mqtt);
+  odf = byEntryGroups(odf, start);
   // SiusRank podrazumevano otvara rang listu kao "Approved", i usred meča. Ako neko sa nje ima više hitaca
   // (a nije DNF/DSQ), gađa se i dalje: lista se vodi kao živa, inače bi grupa ostala zamrznuta.
   const fired = new Map((mqtt?.rows ?? []).map((r) => [r.bib, r.shotNum ?? 0]));
@@ -297,6 +298,35 @@ export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: L
   }
   for (const u of units.values()) if (u.phase === "qual" && !DONE.has(u.status)) u.rows = rankLive(u.rows);
   return { units: [...units.values()], unplaced };
+}
+
+/**
+ * ODF liste čija grupa nije uzrast ni Regulars (domaći operater grupiše po klubu): strelci se razvrstavaju po
+ * grupama iz prijava, a lista se rangira iznova preko svih. Bez prijava za strelca → izostaje (ne pogađa se).
+ */
+export function byEntryGroups(odf: LiveUnit[], start?: LiveUnit): LiveUnit[] {
+  const unknown = (u: LiveUnit) => !relayCategory(u.group, u.eventName);
+  if (!start || !odf.some(unknown)) return odf;
+  const entry = new Map(start.rows.map((r) => [r.bib, r.group ?? ""]));
+  const out = odf.filter((u) => !unknown(u)).map((u) => ({ ...u, rows: [...u.rows] }));
+  const regrouped = new Set<LiveUnit>();
+  for (const u of odf.filter(unknown)) {
+    for (const r of u.rows) {
+      const g = entry.get(r.bib);
+      if (!g || !relayCategory(g)) continue;
+      let x = out.find((o) => relayCategory(o.group, o.eventName) === relayCategory(g));
+      if (!x) {
+        x = { ...u, unitCode: `${u.discipline}|${u.phase}|${g}`, group: g, rows: [] };
+        out.push(x);
+      } else if (!regrouped.has(x)) x.status = u.status;
+      regrouped.add(x);
+      // Lista ostaje zvanična samo ako su sve njene klupske liste zvanične.
+      if (x.status !== u.status) x.status = DONE.has(x.status) && DONE.has(u.status) ? "UNOFFICIAL" : "LIVE";
+      if (!x.rows.some((o) => o.bib === r.bib)) x.rows.push(r);
+    }
+  }
+  for (const x of regrouped) if (x.phase === "qual") x.rows = rankLive(x.rows);
+  return out;
 }
 
 /** Miks: sastav timova daje ODF ekipna lista, a MQTT dopunjuje hice članova; zbir tima je zbir članova. */
