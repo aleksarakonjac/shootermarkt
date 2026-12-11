@@ -20,6 +20,17 @@ const PAD = 8;
 const MONO = "font-[family-name:var(--font-jetbrains-mono)]";
 const fmtGap = (v: number) => (v === 0 ? "0.0" : `−${Math.abs(v).toFixed(1)}`);
 
+/** Zastavica + NOC kod, mali bedž pored prezimena. */
+function CountryBadge({ noc, alpha2 }: { noc?: string | null; alpha2?: string | null }) {
+  if (!noc) return null;
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded bg-[var(--surface-2)] px-1 py-px text-[0.6rem] font-semibold text-[var(--ink)] ${MONO}`}>
+      {alpha2 && <span className={`fi fi-${alpha2.toLowerCase()}`} style={{ width: 12, height: 9, borderRadius: 1, display: "inline-block" }} />}
+      {noc}
+    </span>
+  );
+}
+
 /**
  * Tok finala: zaostatak svakog strelca za vođstvom posle svakog koraka (vodeći je na nuli, na vrhu).
  * `highlightId` (otvoren panel strelca) ili prelaz preko legende podebljava jednu liniju, ostale blede.
@@ -200,7 +211,7 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
                     {/* Ispali: konačno mesto u finalu. */}
                     <span className="text-right">{g == null ? (l.rank != null ? `${l.rank}.` : "") : `${k + 1}.`}</span>
                     <span className="w-4 rounded-full" style={{ background: l.color, height: l.id === focus ? 5 : 4, opacity: dim && l.id !== focus ? 0.4 : 1 }} aria-hidden />
-                    <span className={`truncate font-[family-name:var(--font-sans)] ${dim ? "" : "text-[var(--ink)]"}`}>{l.label}</span>
+                    <span className="flex min-w-0 items-center gap-1.5"><span className={`truncate font-[family-name:var(--font-sans)] ${dim ? "" : "text-[var(--ink)]"}`}>{l.label}</span><CountryBadge noc={l.noc} alpha2={l.alpha2} /></span>
                     <span className="text-right">{g == null ? "" : l.cells?.[readI]?.main ?? ""}</span>
                     <span className="text-right">{g == null ? "" : l.cells?.[readI]?.sub ?? ""}</span>
                     <span className="text-right">{g == null ? (en ? "out" : "ispao") : g === 0 ? (en ? "leader" : "vodeći") : fmtGap(g)}</span>
@@ -223,6 +234,7 @@ export function FinalRaceChart({ steps, compactSteps, stepTitles, lines, highlig
               <span className="w-4 rounded-full" style={{ background: l.color, height: l.id === focus ? 5 : 4 }} aria-hidden />
               <span className={`tabular-nums ${MONO}`}>{l.rank ?? "–"}.</span>
               <span className="font-semibold">{l.label}</span>
+              <CountryBadge noc={l.noc} alpha2={l.alpha2} />
               {g != null && g !== 0 && <span className={`tabular-nums text-[var(--subtle)] ${MONO}`}>{fmtGap(g)}</span>}
             </button>
           );
