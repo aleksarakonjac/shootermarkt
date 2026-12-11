@@ -23,6 +23,29 @@
   </div>
 
   <main>
+    <!-- Isti tekst je u docs/uputstvo-operater.md (i PDF) -->
+    <details class="guide">
+      <summary>Uputstvo</summary>
+      <h3>Na svakom takmičenju</h3>
+      <ol>
+        <li>Otvori takmičenje u SiusRank-u i uključi dugmad <b>ODF</b> i <b>MQTT</b>.
+          <img src="siusrank-dugmad.png" alt="Uključena dugmad ODF i MQTT u SiusRank-u" /></li>
+        <li>U Relay-u izaberi takmičenje i klikni <b>Koristi</b>. Ako ga nema na listi, klikni <b>Napravi novo</b>.</li>
+        <li>Prevuci tabelu prijava (Excel ili CSV sa startnim brojevima i grupama) u polje <b>Prijave</b>.</li>
+        <li>Proveri lampice na vrhu. Treba da budu zelene. „SiusRank uživo“ postaje zelena tek kad krenu hici.</li>
+        <li>Ostavi Relay uključen dok se takmičenje ne završi.</li>
+      </ol>
+      <p><b>Kad se disciplina završi:</b> u SiusRank-u otvori rang listu svake grupe (Documents → Rank List Others → Approved → Rank List). Tako na sajtu postaje zvanična.</p>
+      <h3>Ako nešto nije zeleno</h3>
+      <table>
+        <tr><th scope="row">SiusRank ODF</th><td>Uključi dugme <b>ODF</b> u SiusRank-u.</td></tr>
+        <tr><th scope="row">SiusRank uživo</th><td>Uključi dugme <b>MQTT</b> u SiusRank-u. Pre prvog hica je žuta i to je u redu.</td></tr>
+        <tr><th scope="row">Sajt</th><td>Proveri internet, token i da li je izabrano takmičenje. Token se upisuje u <b>Podešavanja</b>, na dnu.</td></tr>
+      </table>
+      <p>Ako Relay ne reaguje, zatvori ga i otvori ponovo. SiusRank ne diraj.</p>
+      <p><b>Nova verzija:</b> klikni <b>Ažuriraj</b> pre ili posle gađanja, ne usred meča.</p>
+    </details>
+
     <section>
       <h2>Takmičenje</h2>
       <p class="current" id="current">Nije izabrano — rezultati se ne šalju.</p>
@@ -76,7 +99,7 @@
       <ul id="issues"><li class="muted">Nema poruka.</li></ul>
     </section>
 
-    <details>
+    <details id="settings-box">
       <summary>Podešavanja</summary>
       <form id="settings">
         <label class="wide">Adresa sajta<input name="server" required /></label>

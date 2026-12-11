@@ -51,7 +51,7 @@ function render(st) {
     $('token').placeholder = s.hasToken ? 'sačuvan — upiši novi samo za promenu' : 'token dobijaš od admina sajta';
     $('dump-path').textContent = `Fajl: ${st.dumpPath}`;
     settingsLoaded = true;
-    if (!s.hasToken) document.querySelector('details').open = true;
+    if (!s.hasToken) $('settings-box').open = true;
   }
 
   // SiusRank

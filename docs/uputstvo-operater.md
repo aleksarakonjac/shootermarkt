@@ -11,7 +11,7 @@ Relay šalje rezultate iz SiusRank-a na shootermarkt.com. Samo čita podatke i n
 ## Na svakom takmičenju
 
 1. Otvori takmičenje u SiusRank-u i uključi dugmad **ODF** i **MQTT**.
-   ![ODF i MQTT u SiusRank-u](uputstvo-operater-dugmad.png)
+   ![ODF i MQTT u SiusRank-u](../apps/sius-relay/ui/siusrank-dugmad.png)
 2. Otvori Relay. Izaberi takmičenje i klikni **Koristi**. Ako ga nema na listi, klikni **Napravi novo**.
 3. Prevuci tabelu prijava (Excel ili CSV sa startnim brojevima i grupama) u polje **Prijave**.
 4. Proveri lampice na vrhu. Treba da budu zelene. „SiusRank uživo“ postaje zelena tek kad krenu hici.
