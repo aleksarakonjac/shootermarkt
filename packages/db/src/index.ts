@@ -32,7 +32,9 @@ if (!globalThis.pgClient) {
   // max_pipeline: 1; BEGIN tu rezerviše konekciju pa nema tuđih upita na njoj, a unutar transakcije
   // Supavisor drži isti backend.
   const txOptions = { ...connectionOptions, max_pipeline: 1, max: 2 };
-  globalThis.pgClient.begin = postgres(connectionString, txOptions).begin;
+  const txClient = postgres(connectionString, txOptions);
+  drizzle(txClient); // podešava json/datum serijalizaciju klijenta; bez toga se jsonb u transakciji upiše kao tekst
+  globalThis.pgClient.begin = txClient.begin;
 }
 const client = globalThis.pgClient;
 
