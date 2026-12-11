@@ -357,6 +357,11 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
   // Poll umesto Supabase Realtime: pretplata na `results` je svakom posetiocu slala svaki izmenjeni red
   // (sa JSONB serijama) — za 60 strelaca i 50 posetilaca to je glavni Supabase egress tokom meča.
   // Live-fetch cron već briše keš ove stranice kad se rezultati promene, pa refresh dobija sveže iz ISR keša.
+  // Bez satnice (relay sa domaćeg takmičenja): uživo je ceo dan takmičenja.
+  const liveNoSchedule = useCallback(() => {
+    const today = new Date().toLocaleDateString("sv-SE"); // lokalni YYYY-MM-DD
+    return liveWindows.length === 0 && dateFrom != null && today >= dateFrom && today <= (dateTo ?? dateFrom);
+  }, [liveWindows, dateFrom, dateTo]);
   useEffect(() => {
     const windows = liveWindows.map((w) => {
       const start = Date.parse(w.startTime);
@@ -364,10 +369,10 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
     });
     const poll = window.setInterval(() => {
       const now = Date.now();
-      if (document.visibilityState === "visible" && windows.some((w) => now >= w.from && now <= w.to)) doRefresh();
+      if (document.visibilityState === "visible" && (liveNoSchedule() || windows.some((w) => now >= w.from && now <= w.to))) doRefresh();
     }, 30_000); // pola ritma crona: novi upis stiže najkasnije ~30 s posle kraja obrade
     return () => window.clearInterval(poll);
-  }, [liveWindows, doRefresh]);
+  }, [liveWindows, liveNoSchedule, doRefresh]);
 
   // Plutajuće dugme za osvežavanje prikazujemo dok takmičenje traje (ili uskoro počinje).
   const liveSpans = useMemo(() => liveWindows.map((w) => {
@@ -376,11 +381,11 @@ function CompetitionResultsView({ groups, mixedGroups, locale, competitionLevel,
   }), [liveWindows]);
   const [isLive, setIsLive] = useState(false);
   useEffect(() => {
-    const check = () => { const now = Date.now(); setIsLive(liveSpans.some((w) => now >= w.from && now <= w.to)); };
+    const check = () => { const now = Date.now(); setIsLive(liveNoSchedule() || liveSpans.some((w) => now >= w.from && now <= w.to)); };
     check();
     const id = window.setInterval(check, 30_000);
     return () => window.clearInterval(id);
-  }, [liveSpans]);
+  }, [liveSpans, liveNoSchedule]);
 
   if (groups.length === 0 && mixedGroups.length === 0) {
     return (

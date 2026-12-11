@@ -666,10 +666,13 @@ function ShooterSheetBody({ r, leaderTotal, cutoffTotal, rank, groups, grouped, 
   );
   const seriesGroups = grouped ? groups : [{ label: "", values: groups.flatMap((g) => g.values), bestValue: groups[0]?.bestValue ?? null }];
   const allValues = groups.flatMap((g) => g.values).filter((v): v is number => v != null);
+  // Uživo: započeta serija (npr. 10.4 posle jednog hica) ne ulazi u prosek ni u tok.
+  const live = r.qualDetail && "live" in r.qualDetail ? r.qualDetail.live : null;
+  const doneValues = live ? allValues.slice(0, Math.floor(live.shots / 10)) : allValues;
   const total = r.qualTotal != null ? parseFloat(r.qualTotal) : null;
   const gap = (d: number) => (d === 0 ? "0" : `${d > 0 ? "+" : "\u2212"}${fmt(Math.abs(d))}`);
   const analysis = [
-    { label: en ? "Avg" : "Prosek", value: allValues.length ? (allValues.reduce((a, b) => a + b, 0) / allValues.length).toFixed(1) : "\u2014" },
+    { label: en ? "Avg" : "Prosek", value: doneValues.length ? (doneValues.reduce((a, b) => a + b, 0) / doneValues.length).toFixed(1) : "\u2014" },
     ...(total != null && leaderTotal != null ? [{ label: en ? "To 1st" : "Do prvog", value: total === leaderTotal ? "\u2014" : gap(total - leaderTotal) }] : []),
     ...(total != null && cutoffTotal != null ? [{ label: en ? "To final" : "Do finala", value: gap(total - cutoffTotal) }] : []),
   ];
@@ -704,9 +707,9 @@ function ShooterSheetBody({ r, leaderTotal, cutoffTotal, rank, groups, grouped, 
           </div>
         </SheetSection>
       )}
-      {allValues.length >= 2 && (
+      {doneValues.length >= 2 && (
         <SheetSection title={en ? "Series trend" : "Tok serija"}>
-          <SheetDots values={allValues} ariaLabel={en ? `Series values: ${allValues.map(fmt).join(", ")}` : `Vrednosti serija: ${allValues.map(fmt).join(", ")}`} />
+          <SheetDots values={doneValues} ariaLabel={en ? `Series values: ${doneValues.map(fmt).join(", ")}` : `Vrednosti serija: ${doneValues.map(fmt).join(", ")}`} />
           <SheetFacts items={analysis} />
         </SheetSection>
       )}

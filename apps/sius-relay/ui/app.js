@@ -59,14 +59,15 @@ function render(st) {
     const last = ago(st.lastMsgAt, st.now);
     light('l-sius', 'ok', last ? `povezan, poslednja poruka ${last}` : `povezan (${s.host}:${s.port}), čekam podatke`);
   } else {
-    light('l-sius', 'bad', `nije povezan${st.siusError ? ': ' + st.siusError : ''}`);
+    light('l-sius', 'bad', `nije povezan — uključi ODF dugme u SiusRank-u${st.siusError ? ' (' + st.siusError + ')' : ''}`);
   }
 
   // MQTT: every shooter live, whatever is open in SiusRank (ODF stays the official source)
   if (s.mqttPort === 0) light('l-mqtt', 'warn', 'isključeno — uživo samo grupe otvorene u SiusRank-u');
   else if (st.mqttConnected) {
     const last = ago(st.mqttMsgAt, st.now);
-    light('l-mqtt', 'ok', `${st.shooters} strelaca${last ? `, poslednji hitac ${last}` : ', čekam hice'}`);
+    if (!last) light('l-mqtt', 'warn', 'nema hitaca — proveri da je MQTT dugme u SiusRank-u uključeno');
+    else light('l-mqtt', 'ok', `${st.shooters} strelaca, poslednji hitac ${last}`);
   } else light('l-mqtt', 'bad', `nije povezan${st.mqttError ? ': ' + st.mqttError : ''} — ODF i dalje radi`);
 
   // Site
@@ -242,6 +243,7 @@ async function uploadStartList(file) {
     const r = await invoke('upload_start_list', { name: file.name, bytes: [...new Uint8Array(await file.arrayBuffer())] });
     $('start-lines').replaceChildren(...r.lines.map((l) => Object.assign(document.createElement('li'), { textContent: l })));
     $('start-lines').hidden = false;
+    $('drop').classList.add('done');
     toast(`Prijave učitane: ${r.count} strelaca`);
   } catch (e) {
     toast(String(e), true);

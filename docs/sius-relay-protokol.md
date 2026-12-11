@@ -38,7 +38,8 @@ sakuplja ranije; zvanična ODF lista na kraju donosi sve hice.
 ## Na dan takmičenja
 
 1. Upali SiusRank, pa relay. Redosled nije bitan, relay se sam ponovo povezuje.
-2. Proveri tri svetla: **SiusRank ODF**, **SiusRank uživo** i **Sajt** treba da budu zelena.
+2. U SiusRank-u uključi dugmad **ODF** i **MQTT** u gornjoj traci (kad rade, postanu narandžasta, a piše „MQTT connected“).
+   Proveri tri svetla u Relay-u: **SiusRank ODF**, **SiusRank uživo** i **Sajt** treba da budu zelena.
 3. Radi kako inače radiš, sajt prikazuje sve grupe uživo. (Ako prijave nisu učitane: kad je startna lista unesena,
    otvori jednom rang listu svake grupe.)
 4. Na kraju faze objavi zvanične liste (UNOFFICIAL/OFFICIAL) kao i inače. One zamenjuju žive podatke.
