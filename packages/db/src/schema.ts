@@ -212,6 +212,8 @@ export type PositionsFinalDetail = {
  * preslika u jednu od standardnih ISSF struktura iznad. */
 export type BulletinFinalDetail = {
   format: "bulletin";
+  /** Samo sius-relay: finale je u toku. */
+  live?: boolean;
   /** SPW finale beleži broj pogodaka po seriji i kumulativno, ne decimalne hice. */
   scoring?: "decimal" | "hit_count";
   /** Zbirovi po prikazanoj seriji/fazi finala. */
@@ -759,11 +761,12 @@ export const mixedTeamResults = pgTable(
     shooter1Name: varchar("shooter1_name", { length: 200 }),
     shooter2Name: varchar("shooter2_name", { length: 200 }),
     // Individual shooter series within the mixed team event (separate from individual discipline results)
-    shooter1Detail: jsonb("shooter1_detail").$type<{ series: number[]; inners?: number | null; total: number }>(),
-    shooter2Detail: jsonb("shooter2_detail").$type<{ series: number[]; inners?: number | null; total: number }>(),
+    // live: samo sius-relay, dok strelac još puca
+    shooter1Detail: jsonb("shooter1_detail").$type<{ series: number[]; inners?: number | null; total: number; live?: { shots: number; of: number } }>(),
+    shooter2Detail: jsonb("shooter2_detail").$type<{ series: number[]; inners?: number | null; total: number; live?: { shots: number; of: number } }>(),
     // Per-shooter final series (elimination shoot-off totals) — separate from qual shooter*Detail above
-    shooter1FinalDetail: jsonb("shooter1_final_detail").$type<{ series: number[] }>(),
-    shooter2FinalDetail: jsonb("shooter2_final_detail").$type<{ series: number[] }>(),
+    shooter1FinalDetail: jsonb("shooter1_final_detail").$type<{ series: number[]; live?: boolean }>(),
+    shooter2FinalDetail: jsonb("shooter2_final_detail").$type<{ series: number[]; live?: boolean }>(),
     // Qualification
     qualRank: integer("qual_rank"),
     qualTotal: decimal("qual_total", { precision: 7, scale: 1 }),
@@ -786,6 +789,21 @@ export const mixedTeamResults = pgTable(
       .nullsNotDistinct(),
   ]
 );
+
+// Pogoci člana miks tima (samo sius-relay); kao result_shots, koji je vezan za pojedinačan rezultat.
+export const mixedTeamShots = pgTable(
+  "mixed_team_shots",
+  {
+    teamId: integer("team_id").notNull().references(() => mixedTeamResults.id, { onDelete: "cascade" }),
+    member: smallint("member").notNull(), // 1 ili 2, kao shooter1 / shooter2
+    stage: varchar("stage", { length: 10 }).$type<ShotStage>().notNull(),
+    shots: jsonb("shots").$type<Shot[]>().notNull(),
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+    liveKey: varchar("live_key", { length: 120 }),
+    complete: boolean("complete").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.member, t.stage] })]
+).enableRLS();
 
 // ── Team Results ──────────────────────────────────────────────────────────────
 // Klupski ekipni plasman iz biltena (npr. 3 strelca po ekipi). Ništa se ne računa: mesto, zbir i sastav su iz biltena.

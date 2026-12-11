@@ -25,6 +25,7 @@ const RESEND_ALL: Duration = Duration::from_secs(30); // heartbeat + heals any l
 // Full results go to the database; shots reach viewers sooner through live_pusher, so this stays rare (free tier).
 const LANES_EVERY: Duration = Duration::from_secs(30);
 const ODF_EVERY: Duration = Duration::from_secs(10); // official lists, or ODF as the only source (no MQTT)
+const FINAL_EVERY: Duration = Duration::from_secs(5); // finals come only from ODF and people watch them shot by shot
 const LIVE_IDLE_MS: u64 = 10_000; // nobody is watching; the server answers with the pace it wants (liveMs)
 const LIVE_SHOTS: usize = 3;
 const MQTT_TOPIC: &str = "siusrank/exerciseviewdata/#"; // per-lane live view, every shooter, every shot
@@ -136,6 +137,15 @@ impl Shared {
         fs::write(&self.settings_path, json).map_err(|e| e.to_string())
     }
 
+    /// Forgets everything received so far (results of another competition); SiusRank sends whatever is open again.
+    pub fn forget_results(&mut self) {
+        self.latest.clear();
+        self.dirty.clear();
+        self.lanes.clear();
+        self.lanes_dirty.clear();
+        self.live_dirty.clear();
+    }
+
     pub fn update_settings(&mut self, next: Settings) -> Result<(), String> {
         if next.host != self.settings.host || next.port != self.settings.port || next.mqtt_port != self.settings.mqtt_port {
             self.conn_gen += 1;
@@ -193,7 +203,7 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 /// Key of the ranking a document carries, or None for documents the site does not use.
 /// SiusRank (verified on real exports) sends DT_RT_CUMULATIVE_RESULT with a constant DocumentCode
 /// ("SHW???999"), so the unit is identified by its ExtendedHeader: event, phase, shooter group and relay.
-/// Team rankings are skipped here: they are large (every shot of every member) and unused.
+/// Team rankings are large (every shot of every member): only those of mixed team events are used.
 fn unit_key(xml: &str) -> Option<String> {
     let head = &xml[..xml.find('>').unwrap_or(xml.len())];
     if attr(head, "DocumentType") != Some("DT_RT_CUMULATIVE_RESULT") {
@@ -201,7 +211,7 @@ fn unit_key(xml: &str) -> Option<String> {
     }
     let eh_start = xml.find("<ExtendedHeader")?;
     let eh = &xml[eh_start..eh_start + xml[eh_start..].find('>')?];
-    if attr(eh, "ProductType") == Some("TeamResults") {
+    if attr(eh, "ProductType") == Some("TeamResults") && !attr(eh, "EventUnitName").unwrap_or("").to_uppercase().contains("MIXED") {
         return None;
     }
     // SH_RELAY of the document sits in UnitInfos, before the first shooter (athletes carry their own SH_RELAY).
@@ -212,6 +222,11 @@ fn unit_key(xml: &str) -> Option<String> {
         "{}|{}|{}|{}|{}|{}",
         a("EventCode"), a("ActivePhase"), a("CurrentShooterGroup"), a("ProductType"), a("RelayIndex"), relay
     ))
+}
+
+/// Is this ranking (key from unit_key: event|phase|…) a final?
+fn is_final(code: &str) -> bool {
+    code.split('|').nth(1).is_some_and(|phase| phase.to_uppercase().starts_with("FINAL"))
 }
 
 /// Cuts complete `<OdfBody …>…</OdfBody>` documents out of the byte stream, whatever framing
@@ -588,7 +603,8 @@ fn pusher(state: State) {
             if !full && !lanes_due {
                 // Only ODF is waiting. With MQTT running it can wait for the next lanes push, unless a list became official.
                 let urgent = !s.mqtt_connected || codes.iter().any(|c| s.latest.get(c).is_some_and(|(_, x)| x.contains("OFFICIAL")));
-                if !urgent || last_push.is_some_and(|t| t.elapsed() < ODF_EVERY) {
+                let is_final = codes.iter().any(|c| is_final(c));
+                if !(urgent || is_final) || last_push.is_some_and(|t| t.elapsed() < if is_final { FINAL_EVERY } else { ODF_EVERY }) {
                     continue;
                 }
             }
@@ -754,6 +770,9 @@ mod tests {
         assert_ne!(unit_key(&doc("IndividualResults", "U18", "0")), unit_key(&doc("IndividualResults", "U16", "0")));
         assert_ne!(unit_key(&doc("IndividualResults", "U18", "0")), unit_key(&doc("IndividualResults", "U18", "1")));
         assert_eq!(unit_key(&doc("TeamResults", "Regulars", "0")), None);
+        let mixed = doc("TeamResults", "Regulars", "0").replace("<ExtendedHeader ", "<ExtendedHeader EventUnitName=\"10m AIR RIFLE MIXED TEAM\" ");
+        assert_eq!(unit_key(&mixed).as_deref(), Some("ARW|Qualification|Regulars|TeamResults||0"));
+        assert!(is_final("APMT|Finals|Regulars|TeamResults||0") && !is_final("APMT|Qualification|Finals|x||0"));
         assert_eq!(unit_key("<OdfBody DocumentType=\"DT_START_LIST\"><ExtendedHeader EventCode=\"ARW\" /></OdfBody>"), None);
     }
 }

@@ -69,10 +69,10 @@ export function useLiveResults({ enabled, competitionId, discipline, onRefresh }
             const rows = (payload as { r?: LiveTuple[] }).r;
             if (Array.isArray(rows)) setPatches((p) => mergePatches(p, rows));
           })
-          .on("broadcast", { event: "refresh" }, () => {
+          .on("broadcast", { event: "refresh" }, ({ payload }) => {
             // Zvanična lista: svi gledaoci bi osvežili u istoj sekundi, pa se razmaknu.
             window.clearTimeout(jitter);
-            jitter = window.setTimeout(() => refresh.current(), Math.random() * 5_000);
+            jitter = window.setTimeout(() => refresh.current(), Math.random() * ((payload as { within?: number }).within ?? 5_000));
           })
           .subscribe((status) => {
             if (client !== c) return;

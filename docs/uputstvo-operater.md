@@ -19,6 +19,10 @@ Relay šalje rezultate iz SiusRank-a na shootermarkt.com. Samo čita podatke i n
 
 **Kad se disciplina završi:** u SiusRank-u otvori rang listu svake grupe (*Documents → Rank List Others → Approved → Rank List*). Tako na sajtu postaje zvanična.
 
+**Finala i miks:** otvori rang listu finala (za miks *Rank List Team*) posle svakog ispadanja i na kraju. Bez toga sajt može da stane na pola finala.
+
+Uživo idu samo vazdušna puška i pištolj na 10 m, pojedinačno i miks.
+
 ## Ako nešto nije zeleno
 
 | Lampica | Šta da uradiš |

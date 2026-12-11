@@ -74,6 +74,8 @@ export interface SiusLiveResult extends SiusExtraRemarks {
   bib?: string | null;
   /** Samo sius-relay: strelac još puca (ispaljeno / ukupno hitaca). */
   live?: { shots: number; of: number };
+  /** Samo sius-relay: finale je u toku (medalje se još ne prikazuju). */
+  finalLive?: boolean;
   /** Samo sius-relay: pogoci iz ove poruke i da li je lista zvanična. */
   relayShots?: { shots: LiveShotData[]; done: boolean };
   /** Gde povući pojedinačne pogotke (jedan po pod-fazi u kojoj se strelac pojavljuje). Relay ih nema. */
@@ -423,6 +425,10 @@ export interface SiusTeamAthlete {
   total: number;
   inners: number | null;
   series: number[];
+  /** Samo sius-relay: startni broj i dokle je stigao (ispaljeno / ukupno hitaca). */
+  bib?: string | null;
+  live?: { shots: number; of: number };
+  relayShots?: { shots: LiveShotData[]; done: boolean };
 }
 
 export interface SiusTeamResult extends SiusExtraRemarks {
@@ -434,6 +440,10 @@ export interface SiusTeamResult extends SiusExtraRemarks {
   remark: string | null;
   statusRemark: string | null;
   athletes: SiusTeamAthlete[]; // ordered by TeamIndex, len 2
+  /** Samo sius-relay: naziv kluba/para; redni broj tima države; finale je u toku. */
+  clubName?: string | null;
+  teamNumber?: number;
+  finalLive?: boolean;
 }
 
 export interface SiusMixedTeamData {

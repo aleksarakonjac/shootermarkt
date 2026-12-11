@@ -1,8 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { gunzipSync } from "node:zlib";
-import type { SiusLiveData, SiusLiveResult } from "@shootermarkt/adapters/sius/public-adapter";
+import { MIXED_TEAM_CODES, resolveTeamNoc, type SiusLiveData, type SiusLiveResult, type SiusMixedTeamData, type SiusTeamResult } from "@shootermarkt/adapters/sius/public-adapter";
 import type { AgeCategory } from "@shootermarkt/db/schema";
-import type { LaneRow, LiveRow, LiveUnit } from "@shootermarkt/sius-relay/odf";
+import { sumSeries, type LaneRow, type LiveRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { rankLive } from "@/lib/live-rank";
 import { siusEventCodes } from "@/lib/sius-event-code";
 
@@ -23,6 +23,12 @@ export function relayCategory(group: string | null, eventName: string | null = n
   return null;
 }
 
+/** Domaći operater može u Organisation da upiše klub; kao nacija važi samo NOC kod. */
+const nocOf = (organisation: string | null) => (/^[A-Z]{3}$/.test(organisation ?? "") ? organisation! : "");
+
+/** Ima šta da se upiše? Finale koje još nije počelo SiusRank objavi sa svim finalistima, nulom i mestom po redosledu. */
+const hasScore = (r: LiveRow, unit: LiveUnit) => !!r.irm || (unit.phase === "final" ? (r.total ?? 0) > 0 : r.total != null);
+
 function toSiusResult(r: LiveRow, unit: LiveUnit): SiusLiveResult {
   const firstName = r.firstName ?? "";
   return {
@@ -30,8 +36,7 @@ function toSiusResult(r: LiveRow, unit: LiveUnit): SiusLiveResult {
     displayName: `${r.lastName} ${firstName}`.trim(),
     firstName,
     lastName: r.lastName,
-    // Domaći operater može u Organisation da upiše klub; kao nacija važi samo NOC kod.
-    nation: /^[A-Z]{3}$/.test(r.organisation ?? "") ? r.organisation! : "",
+    nation: nocOf(r.organisation),
     total: r.total ?? 0,
     inners: r.inners,
     series: r.series,
@@ -46,6 +51,7 @@ function toSiusResult(r: LiveRow, unit: LiveUnit): SiusLiveResult {
     bib: r.bib,
     ...(unit.phase === "qual" && !DONE.has(unit.status) && !r.irm && r.shotNum && r.planned && r.shotNum < r.planned
       ? { live: { shots: r.shotNum, of: r.planned } } : {}),
+    ...(unit.phase === "final" && !DONE.has(unit.status) ? { finalLive: true } : {}),
     ...(r.shots?.length ? { relayShots: { shots: r.shots, done: DONE.has(unit.status) } } : {}),
   };
 }
@@ -55,16 +61,53 @@ export function relayToSiusData(units: LiveUnit[]): Map<string, SiusLiveData> {
   const out = new Map<string, SiusLiveData>();
   for (const u of units) {
     const category = relayCategory(u.group, u.eventName);
-    if (!u.discipline || !u.phase || !category || u.status === "START_LIST" || u.rows.length === 0) continue;
+    if (!u.discipline || MIXED_TEAM_CODES.has(u.discipline) || !u.phase || !category || u.status === "START_LIST" || u.rows.length === 0) continue;
     const eventCode = siusEventCodes(u.discipline, category)[0];
     if (!eventCode) continue;
     const data = out.get(eventCode) ?? { qual: [], elim: [], final: [] };
-    const rows = u.rows.filter((r) => r.total != null || r.irm).map((r) => toSiusResult(r, u));
+    const rows = u.rows.filter((r) => hasScore(r, u)).map((r) => toSiusResult(r, u));
     if (u.phase === "qual") data.qual = rows;
     else data.final = rows;
     out.set(eventCode, data);
   }
   return out;
+}
+
+/** Miks timovi, ključ "APMT|junior" (mlađe kategorije nemaju SIUS kod za miks). */
+export function relayTeams(units: LiveUnit[]): Map<string, SiusMixedTeamData> {
+  const out = new Map<string, SiusMixedTeamData>();
+  for (const u of units) {
+    const category = relayCategory(u.group, u.eventName);
+    if (!u.discipline || !MIXED_TEAM_CODES.has(u.discipline) || !u.phase || !category) continue;
+    const key = `${u.discipline}|${category}`;
+    const data = out.get(key) ?? { qual: [], final: [] };
+    data[u.phase] = u.rows.filter((r) => hasScore(r, u)).map((r) => toTeamResult(r, u));
+    out.set(key, data);
+  }
+  return out;
+}
+
+function toTeamResult(t: LiveRow, unit: LiveUnit): SiusTeamResult {
+  const pistolQual = unit.phase === "qual" && unit.discipline === "APMT";
+  const athletes = (t.members ?? []).map((m) => ({
+    siusAthleteId: null, firstName: m.firstName ?? "", lastName: m.lastName, nation: nocOf(m.organisation), bib: m.bib,
+    total: m.total ?? 0, inners: pistolQual ? m.inners : null, series: m.series,
+    ...(unit.phase === "qual" && !DONE.has(unit.status) && !t.irm && m.planned && (m.shotNum ?? 0) < m.planned
+      ? { live: { shots: m.shotNum ?? 0, of: m.planned } } : {}),
+    ...(m.shots?.length ? { relayShots: { shots: m.shots, done: DONE.has(unit.status) } } : {}),
+  }));
+  const nocs = [...new Set(athletes.map((a) => a.nation).filter(Boolean))];
+  return {
+    rank: t.irm ? null : t.rank, total: t.total ?? 0, inners: pistolQual ? t.inners : null,
+    // Par iz dve države je "SRB/BIH". ponytail: kad operater umesto države upiše klub, tim je iz Srbije (domaće takmičenje).
+    nocCode: nocs.length > 1 ? nocs.slice(0, 2).join("/") : resolveTeamNoc(nocOf(t.organisation), athletes) || "SRB",
+    clubName: t.lastName || null,
+    teamNumber: t.lastName ? undefined : Number(/\d+$/.exec(t.bib ?? "")?.[0]) || undefined,
+    qualified: t.qualMark?.startsWith("Q") ?? false,
+    remark: t.irm, statusRemark: t.irm, penalty: null, shootOff: null, record: null,
+    ...(unit.phase === "final" && !DONE.has(unit.status) ? { finalLive: true } : {}),
+    athletes,
+  };
 }
 
 /** Bearer RELAY_TOKEN (isti token za ingest i izbor/kreiranje takmičenja iz agenta). */
@@ -135,7 +178,7 @@ export const GROUP_ISSUE = "mqtt-group:";
 export const REPROCESS = 0;
 
 /** Jedinica za relay_snapshots: pogoci idu u result_shots, ovde bi se svakih 10 s čitali i prepisivali. */
-export const withoutShots = (u: LiveUnit): LiveUnit => ({ ...u, rows: u.rows.map(({ shots: _, ...r }) => r) });
+export const withoutShots = (u: LiveUnit): LiveUnit => ({ ...u, rows: u.rows.map(({ shots: _, ...r }) => (r.members ? { ...r, members: r.members.map(({ shots: __, ...m }) => m) } : r)) });
 
 /** 32-bit otisak sadržaja: verzija MQTT jedinice menja se i kad se hitac ispravi (isti broj hitaca). */
 function fingerprint(rows: LiveRow[]): number {
@@ -175,6 +218,20 @@ export function mqttUnits(lanes: LaneRow[], stored: Map<string, LiveUnit>, repro
   return [...out.values()];
 }
 
+/**
+ * Grupa jedinice kad joj SiusRank ne kaže pravu: finale i miks umeju da budu u "Regulars" i kad su svi juniori.
+ * Ako su strelci poznati samo iz uzrasnih grupa (`groupsOf`: startni broj → grupe), važi njihova; miks je tada junior.
+ */
+export function youthGroup(u: LiveUnit, groupsOf: Map<string, string[]>): string | null {
+  if (relayCategory(u.group, u.eventName) !== "senior") return u.group;
+  const known = u.rows.flatMap((r) => r.members ?? [r]).map((r) => groupsOf.get(r.bib ?? "") ?? []).filter((g) => g.length > 0);
+  if (known.length === 0 || known.some((groups) => groups.some(isRegulars))) return u.group;
+  if (u.discipline && MIXED_TEAM_CODES.has(u.discipline)) return "U21";
+  const count = new Map<string, number>();
+  for (const g of known.flat()) count.set(g, (count.get(g) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0][0];
+}
+
 const groupKey = (g: string | null) => (g ?? "").trim().toUpperCase();
 const isRegulars = (g: string | null) => relayCategory(g) === "senior";
 
@@ -200,6 +257,7 @@ export function groupFromBirthYear(birthYear: number | null | undefined, year: n
  * godišta). Bez grupe → `unplaced`.
  */
 export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: LiveUnit): { units: LiveUnit[]; unplaced: LiveRow[] } {
+  if (MIXED_TEAM_CODES.has(odf[0]?.discipline ?? mqtt?.discipline ?? "")) return mergeTeams(odf, mqtt);
   // SiusRank podrazumevano otvara rang listu kao "Approved", i usred meča. Ako neko sa nje ima više hitaca
   // (a nije DNF/DSQ), gađa se i dalje: lista se vodi kao živa, inače bi grupa ostala zamrznuta.
   const fired = new Map((mqtt?.rows ?? []).map((r) => [r.bib, r.shotNum ?? 0]));
@@ -239,4 +297,26 @@ export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: L
   }
   for (const u of units.values()) if (u.phase === "qual" && !DONE.has(u.status)) u.rows = rankLive(u.rows);
   return { units: [...units.values()], unplaced };
+}
+
+/** Miks: sastav timova daje ODF ekipna lista, a MQTT dopunjuje hice članova; zbir tima je zbir članova. */
+function mergeTeams(odf: LiveUnit[], mqtt: LiveUnit | undefined): { units: LiveUnit[]; unplaced: LiveRow[] } {
+  const live = new Map((mqtt?.rows ?? []).filter((r) => r.shotNum).map((r) => [r.bib, r]));
+  const newer = (m: LiveRow) => { const l = live.get(m.bib); return l && l.shotNum! > (m.shotNum ?? 0) ? l : null; };
+  const units = odf.map((u) => {
+    const done = DONE.has(u.status) && !u.rows.some((t) => !t.irm && t.members?.some(newer));
+    if (done || u.phase !== "qual") return { ...u };
+    const rows = u.rows.map((t) => {
+      if (!t.members?.some(newer)) return t;
+      const members = t.members.map((m) => {
+        const l = newer(m);
+        return l ? { ...m, total: l.total, inners: l.inners, series: l.series, shotNum: l.shotNum, shots: l.shots } : m;
+      });
+      const sum = (f: (m: LiveRow) => number | null) => Math.round(members.reduce((a, m) => a + (f(m) ?? 0), 0) * 10) / 10;
+      return { ...t, members, total: sum((m) => m.total), inners: sum((m) => m.inners), shotNum: sum((m) => m.shotNum), series: sumSeries(members) };
+    });
+    return { ...u, status: "LIVE", rows: rankLive(rows) };
+  });
+  const listed = new Set(odf.flatMap((u) => u.rows).flatMap((t) => t.members ?? []).map((m) => m.bib));
+  return { units, unplaced: [...live.values()].filter((r) => !listed.has(r.bib)) };
 }

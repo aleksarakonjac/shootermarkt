@@ -34,8 +34,11 @@ fn save_settings(state: tauri::State<State>, server: String, token: String, host
 }
 
 #[tauri::command]
-fn select_competition(state: tauri::State<State>, id: Option<i64>, name: Option<String>) -> Result<(), String> {
+fn select_competition(state: tauri::State<State>, id: Option<i64>, name: Option<String>, keep: bool) -> Result<(), String> {
     let mut s = lock(&state);
+    if !keep {
+        s.forget_results();
+    }
     let mut next: Settings = s.settings.clone();
     next.competition_id = id;
     next.competition_name = name;

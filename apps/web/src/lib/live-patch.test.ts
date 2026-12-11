@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLive, mergePatches, needsRefresh, packShots, type LiveTuple } from "./live-patch";
+import { applyLive, applyLiveMixed, mergePatches, mixedAsRows, needsRefresh, packShots, type LiveTuple } from "./live-patch";
 import { liveInterval, MAX_VIEWERS } from "./live-viewers";
 
 const row = (id: number, total: string, shots: number | null) => ({
@@ -30,5 +30,23 @@ describe("live patch", () => {
   });
   it("stays under the Supabase free limit of 100 messages/s", () => {
     for (let v = 1; v <= MAX_VIEWERS; v++) expect((v + 1) / (liveInterval(v) / 1000)).toBeLessThan(50);
+  });
+});
+
+describe("live patch, mixed team", () => {
+  const d = (total: number, shots: number | null) => ({ series: [total], inners: 1, total, ...(shots != null ? { live: { shots, of: 30 } } : {}) });
+  const team = (id: number, a: ReturnType<typeof d>, b: ReturnType<typeof d>) => ({
+    id, shooter1Id: id * 10, shooter2Id: id * 10 + 1, shooter1Detail: a, shooter2Detail: b, qualTotal: String(a.total + b.total), qualRank: id, qualInners: 2, qualRemark: null,
+  });
+  const mixed = [{ code: "APMT", teams: [team(1, d(95, 10), d(95, 10)), team(2, d(90, 10), d(280, null))] }];
+
+  it("adds a member's shots to the team and reranks; a finished member is left alone", () => {
+    const [a, b] = applyLiveMixed(mixed, "APMT", mergePatches(new Map(), [hit(20, 280, 30), hit(21, 999, 30)]))[0].teams;
+    expect([b.qualTotal, b.shooter1Detail.live, b.shooter2Detail.total, b.qualInners]).toEqual(["560.0", undefined, 280, 4]);
+    expect([a.qualRank, b.qualRank]).toEqual([1, 2]); // predicted: 95 per 10 shots beats 93.3
+  });
+  it("asks for a refresh only for a shooter in no team", () => {
+    const need = (t: LiveTuple) => needsRefresh(mixedAsRows(mixed), "APMT", mergePatches(new Map(), [t]));
+    expect([need(hit(20, 100, 11)), need(hit(21, 280, 30)), need(hit(77, 10, 1))]).toEqual([false, false, true]);
   });
 });

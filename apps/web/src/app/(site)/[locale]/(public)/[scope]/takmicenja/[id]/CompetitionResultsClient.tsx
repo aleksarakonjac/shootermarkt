@@ -29,7 +29,7 @@ import { startNavigationProgress, finishNavigationProgress } from "@/components/
 import { isOlympicDiscipline } from "@/lib/olympic-disciplines";
 import { isQualOnlyDiscipline, shouldShowFinalMedals, shouldShowQualMedals, type FinalSlot } from "@/lib/final-medals";
 import { useLiveResults } from "@/hooks/use-live-results";
-import { applyLive, needsRefresh } from "@/lib/live-patch";
+import { applyLive, needsRefresh, applyLiveMixed, mixedAsRows } from "@/lib/live-patch";
 import { LiveShotsContext } from "@/components/result-display/ResultShots";
 import { findLinkedGroup } from "@/lib/linked-group";
 import { normalizeFinalDetailsForDisplay } from "@/lib/final-detail";
@@ -394,21 +394,23 @@ function CompetitionResultsView({ groups, mixedGroups, competitionId, relay = fa
   }, [liveSpans, liveNoSchedule]);
 
   // Hici uživo se samo prikazuju preko učitanih redova; sve ostalo (izbor, pregled) radi sa sačuvanim.
-  const liveDiscipline = selection?.kind === "individual" ? groups.find((g) => g.key === selection.disciplineCode)?.code ?? null : null;
+  const liveDiscipline = selection ? (selection.kind === "mixed" ? mixedGroups : groups).find((g) => g.key === selection.disciplineCode)?.code ?? null : null;
   const { patches, connected } = useLiveResults({ enabled: relay && isLive, competitionId, discipline: liveDiscipline, onRefresh: doRefresh });
-  const missing = useMemo(() => needsRefresh(groups, liveDiscipline, patches), [groups, liveDiscipline, patches]);
+  const missing = useMemo(() => needsRefresh(selection?.kind === "mixed" ? mixedAsRows(mixedGroups) : groups, liveDiscipline, patches), [selection, groups, mixedGroups, liveDiscipline, patches]);
   useEffect(() => {
     if (!missing) return;
     // Baza se puni na 30 s; gledaoci se razmaknu da ne osveže svi odjednom.
     const id = window.setTimeout(doRefresh, 30_000 + Math.random() * 30_000);
     return () => window.clearTimeout(id);
-  }, [missing, groups, doRefresh]);
+  }, [missing, groups, mixedGroups, doRefresh]);
   const liveGroups = useMemo(() => applyLive(groups, liveDiscipline, patches), [groups, liveDiscipline, patches]);
+  const liveMixed = useMemo(() => applyLiveMixed<MixedTeamRow, MixedTeamGroup>(mixedGroups, liveDiscipline, patches), [mixedGroups, liveDiscipline, patches]);
   const liveShots = useMemo(() => ({
     connected,
-    byResult: new Map(groups.filter((g) => g.code === liveDiscipline).flatMap((g) => g.categories).flatMap((c) => c.results)
+    // miks: po strelcu, jer član tima nema svoj rezultat
+    byResult: selection?.kind === "mixed" ? new Map([...patches].map(([id, p]) => [id, p.shots])) : new Map(groups.filter((g) => g.code === liveDiscipline).flatMap((g) => g.categories).flatMap((c) => c.results)
       .flatMap((r) => { const p = patches.get(r.shooterId); return p ? [[r.id, p.shots] as const] : []; })),
-  }), [connected, groups, liveDiscipline, patches]);
+  }), [connected, groups, selection, liveDiscipline, patches]);
 
   if (groups.length === 0 && mixedGroups.length === 0) {
     return (
@@ -457,7 +459,8 @@ function CompetitionResultsView({ groups, mixedGroups, competitionId, relay = fa
           <LiveShotsContext value={liveShots}>
           <CompetitionDetail
             groups={liveGroups}
-            mixedGroups={mixedGroups}
+            mixedGroups={liveMixed}
+            mixedShots={relay}
             selection={selection}
             locale={locale}
             competitionLevel={competitionLevel}
@@ -1001,6 +1004,7 @@ function RefreshButton({ onRefresh, refreshing, locale }: { onRefresh: () => voi
 function CompetitionDetail({
   groups,
   mixedGroups,
+  mixedShots,
   selection,
   locale,
   competitionLevel,
@@ -1012,6 +1016,8 @@ function CompetitionDetail({
 }: {
   groups: DisciplineGroup[];
   mixedGroups: MixedTeamGroup[];
+  /** Mete za miks: pogotke imaju samo domaća takmičenja (sius-relay). */
+  mixedShots: boolean;
   selection: Selection;
   locale: string;
   competitionLevel?: string;
@@ -1046,7 +1052,8 @@ function CompetitionDetail({
     const shownTeams = mixedSearchable && query.trim()
       ? stageTeams.filter((t) => matchesSearch(query, t.shooter1Name, t.shooter2Name, t.clubName, nocKeywords(t.nocCode)))
       : stageTeams;
-    const showMixedMedals = shouldShowFinalMedals(finalSlots.find((slot) => slot.disciplineCode === (mixedGroup?.code ?? selection.disciplineCode) && slot.category === selection.category), [], now);
+    const showMixedMedals = shouldShowFinalMedals(finalSlots.find((slot) => slot.disciplineCode === (mixedGroup?.code ?? selection.disciplineCode) && slot.category === selection.category), [], now)
+      && !stageTeams.some((team) => team.shooter1FinalDetail?.live); // relay: finale još traje
 
     return (
       <div>
@@ -1101,7 +1108,7 @@ function CompetitionDetail({
 
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={selection.stage} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.22 } }} exit={{ opacity: 0, transition: { duration: 0.16 } }}>
-            {shownTeams.length === 0 && query.trim() ? <NoSearchMatch query={query} en={en} /> : <MixedTeamQualTable teams={shownTeams} apparatus={mixedGroup?.apparatus ?? null} stage={selection.stage === "qual" ? "qual" : "final"} showMedals={showMixedMedals} />}
+            {shownTeams.length === 0 && query.trim() ? <NoSearchMatch query={query} en={en} /> : <MixedTeamQualTable teams={shownTeams} apparatus={mixedGroup?.apparatus ?? null} disciplineCode={mixedShots ? mixedGroup?.code : undefined} stage={selection.stage === "qual" ? "qual" : "final"} showMedals={showMixedMedals} />}
           </motion.div>
         </AnimatePresence>
       </div>

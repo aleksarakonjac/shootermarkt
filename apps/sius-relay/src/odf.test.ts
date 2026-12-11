@@ -34,15 +34,35 @@ test('real SiusRank interim ranking is LIVE', () => {
   assert.equal(u.rows.length, 2);
 });
 
-test('real SiusRank final: final series, RuledOut = eliminated (not an IRM), mixed team has no discipline', () => {
-  const u = parseResult(fixture('siusrank-apmt-final-official.odf.xml'))!;
+test('real SiusRank final: final series, RuledOut = eliminated (not an IRM)', () => {
+  // the individual list of a mixed final, read here as an individual event (the only individual final sample there is)
+  const xml = fixture('siusrank-apmt-final-official.odf.xml');
+  assert.equal(parseResult(xml), null); // as a mixed event: the team list is the one that counts
+  const u = parseResult(xml.replace('10m AIR PISTOL MIXED TEAM', '10m AIR PISTOL WOMEN'))!;
   assert.equal(u.phase, 'final');
-  assert.equal(u.discipline, null);
   const [win, out] = u.rows;
   assert.deepEqual(win.series, [48.5, 49.3, 51.8, 29.5, 29.5, 30.6]);
   assert.equal(win.total, 239.2);
   assert.equal(win.eliminated, false);
   assert.deepEqual({ rank: out.rank, eliminated: out.eliminated, irm: out.irm }, { rank: 5, eliminated: true, irm: null });
+});
+
+test('real SiusRank mixed team lists: teams with both members, qualification and final', () => {
+  const q = parseResult(fixture('siusrank-apmt-team-qual-official.odf.xml'))!;
+  assert.deepEqual([q.unitCode, q.discipline, q.rows.length], ['APMT|qual|Regulars', 'APMT', 4]); // DNS placeholder without members dropped
+  const [ain, trb, , club] = q.rows;
+  assert.equal(ain.bib, "AIN 1");
+  assert.deepEqual([ain.rank, ain.total, ain.inners, ain.shotNum, ain.planned, ain.qualMark, ain.lastName], [1, 574, 10, 60, 60, 'Q', '']);
+  assert.deepEqual(ain.series, [193, 192, 189]);
+  assert.deepEqual(ain.members!.map((m) => [m.total, m.inners, m.series, m.shotNum]), [[290, 6, [97, 98, 95], 30], [284, 4, [96, 94, 94], 30]]);
+  assert.deepEqual([trb.lastName, trb.members!.map((m) => m.organisation), club.lastName], ['TRB - Special Focus', ['ROU', 'BIH'], 'Pancevo 1813 1']);
+
+  const f = parseResult(fixture('siusrank-apmt-team-final-official.odf.xml'))!;
+  assert.deepEqual([f.unitCode, f.rows.map((r) => [r.rank, r.total, r.eliminated, r.irm])], ['APMT|final|Regulars', [[1, 476.3, false, null], [3, 395.4, true, null], [4, 335.4, true, null]]]);
+  const [a, b] = f.rows[0].members!;
+  assert.equal(a.total, 239.2);
+  assert.deepEqual(a.series, [48.5, 49.3, 51.8, 29.5, 29.5, 30.6]);
+  assert.equal(Math.round((a.total! + b.total!) * 10) / 10, 476.3);
 });
 
 test('skips start lists, team rankings and single-relay views; keeps empty rankings', () => {
@@ -84,7 +104,8 @@ test('discipline mapping', () => {
   assert.equal(disciplineOf('10m AIR RIFLE WOMEN', 'W'), 'ARW');
   assert.equal(disciplineOf('10m Air Pistol Men', 'M'), 'APM');
   assert.equal(disciplineOf('25m Pistol Women', 'W'), null);
-  assert.equal(disciplineOf('10m AIR PISTOL MIXED TEAM', 'X'), null);
+  assert.equal(disciplineOf('10m AIR PISTOL MIXED TEAM', 'X'), 'APMT');
+  assert.equal(disciplineOf('10m AIR RIFLE TEAM', 'M'), null);
   assert.equal(disciplineOf('10m Air Rifle Women', 'M'), 'ARW'); // event name beats a wrong Gender attribute
 });
 

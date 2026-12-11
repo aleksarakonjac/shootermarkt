@@ -8,8 +8,9 @@ import { NOC_LIST } from "@/components/ui/NocDropdown";
 import { splitDisplayName } from "@shootermarkt/adapters/sius/public-adapter";
 import { displayNoc } from "@shootermarkt/db/noc-list";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { NocChip, SheetCells, SheetDots, SheetFacts, SheetFrame, SheetGroup, SheetPanelSlot, SheetStats, SheetStickyBar } from "./ResultSheet";
+import { NocChip, SheetCells, SheetDots, SheetFacts, SheetFrame, SheetGroup, SheetPanelSlot, SheetSection, SheetStats, SheetStickyBar } from "./ResultSheet";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
+import { ResultShots } from "./ResultShots";
 import { SheetInsights } from "./SheetInsights";
 import { ShooterAvatar } from "./ShooterAvatar";
 import { QualifiedBadge, SeriesBox, seriesGridStyle } from "./CompetitionQualTable";
@@ -17,12 +18,22 @@ import { RemarkBadge, RemarkLegend, assignRemarkCodes, remarkLabel, remarkText, 
 import { useRowFlash } from "./useRowFlash";
 import { isUnrankedRemark, type RemarkDetails } from "@shootermarkt/db/pdf-import-types";
 
+type MemberDetail = { series: number[]; inners?: number | null; total: number; live?: { shots: number; of: number } };
+
+/** Uživo (relay): ispaljeno / ukupno hitaca tima; null kad su oba člana završila. Član bez `live` je završio ili još nije opalio. */
+export function teamLive(team: Pick<MixedTeamRow, "shooter1Detail" | "shooter2Detail">): { shots: number; of: number } | null {
+  const of = team.shooter1Detail?.live?.of ?? team.shooter2Detail?.live?.of;
+  if (!of) return null;
+  const fired = (d: MemberDetail | null) => d?.live?.shots ?? (d?.total ? of : 0);
+  return { shots: fired(team.shooter1Detail) + fired(team.shooter2Detail), of: 2 * of };
+}
+
 export type MixedTeamRow = {
   id: number; nocCode: string; teamNumber: number; clubName?: string | null; shooter1Id: number | null; shooter2Id: number | null;
   shooter1Name: string | null; shooter2Name: string | null;
   shooter1AvatarUrl?: string | null; shooter2AvatarUrl?: string | null; shooter1BirthYear?: number | null; shooter2BirthYear?: number | null;
-  shooter1Detail: { series: number[]; inners?: number | null; total: number } | null; shooter2Detail: { series: number[]; inners?: number | null; total: number } | null;
-  shooter1FinalDetail?: { series: number[] } | null; shooter2FinalDetail?: { series: number[] } | null;
+  shooter1Detail: MemberDetail | null; shooter2Detail: MemberDetail | null;
+  shooter1FinalDetail?: { series: number[]; live?: boolean } | null; shooter2FinalDetail?: { series: number[]; live?: boolean } | null;
   qualRank: number | null; qualTotal: string | null; qualInners: number | null; qualRemark: string | null; qualified: boolean | null; finalRank: number | null; finalTotal: string | null; finalRemark: string | null; remarkDetails?: RemarkDetails | null;
 };
 
@@ -52,7 +63,7 @@ function NationChip({ noc, flags, teamNumber, className }: { noc: string; flags:
 const STATUS_MARKS = new Set(["DSQ", "DNS", "DNF", "RPO"]);
 
 // showMedals: false dok finale traje — prva tri mesta bez medalja.
-interface Props { teams: MixedTeamRow[]; apparatus: string | null; stage?: "qual" | "final"; showMedals?: boolean; }
+interface Props { teams: MixedTeamRow[]; apparatus: string | null; /** Za mete članova; bez nje se ne prikazuju. */ disciplineCode?: string; stage?: "qual" | "final"; showMedals?: boolean; }
 
 const MEDAL_COLOR: Record<number, string> = {
   1: "oklch(0.75 0.14 85)",
@@ -80,7 +91,8 @@ function TeamMember({ id, name, onOpen }: { id: number | null; name: string | nu
 }
 
 /** Finala do 2025: Gold/Bronze Medal Match na poene (do 16–17), ne zbir krugova — ukupno je broj poena meča. */
-export function isMatchFormat(teams: Pick<MixedTeamRow, "finalTotal">[]): boolean {
+export function isMatchFormat(teams: Pick<MixedTeamRow, "finalTotal" | "shooter1FinalDetail">[]): boolean {
+  if (teams.some((team) => team.shooter1FinalDetail?.live)) return false; // prvi hici finala: zbir je još mali
   const totals = teams.flatMap((team) => (team.finalTotal != null ? [Number(team.finalTotal)] : []));
   return totals.length > 0 && totals.every((total) => total <= 30);
 }
@@ -106,7 +118,7 @@ function sumOrNull(series: number[] | undefined): number | null {
   return series && series.length ? series.reduce((a, b) => a + b, 0) : null;
 }
 
-export function MixedTeamQualTable({ teams, apparatus, stage = "qual", showMedals = true }: Props) {
+export function MixedTeamQualTable({ teams, apparatus, disciplineCode, stage = "qual", showMedals = true }: Props) {
   const en = useLocale() === "en";
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const reducedMotion = useReducedMotion();
@@ -126,8 +138,8 @@ export function MixedTeamQualTable({ teams, apparatus, stage = "qual", showMedal
   const stageDetails = (team: MixedTeamRow) => (isFinal ? team.remarkDetails?.final : team.remarkDetails?.qual) ?? null;
   const detail1 = (team: MixedTeamRow) => isFinal ? team.shooter1FinalDetail ?? null : team.shooter1Detail;
   const detail2 = (team: MixedTeamRow) => isFinal ? team.shooter2FinalDetail ?? null : team.shooter2Detail;
-  const shooterTotal1 = (team: MixedTeamRow) => isFinal ? sumOrNull(detail1(team)?.series) : (team.shooter1Detail?.total ?? null);
-  const shooterTotal2 = (team: MixedTeamRow) => isFinal ? sumOrNull(detail2(team)?.series) : (team.shooter2Detail?.total ?? null);
+  const shooterTotal1 = (team: MixedTeamRow) => isFinal ? sumOrNull(detail1(team)?.series) : (team.shooter1Detail?.total || null);
+  const shooterTotal2 = (team: MixedTeamRow) => isFinal ? sumOrNull(detail2(team)?.series) : (team.shooter2Detail?.total || null);
   const fmt = (value: number) => (isFinal || apparatus === "air_rifle" ? value.toFixed(1) : Math.round(value).toString());
   const isUnranked = (team: MixedTeamRow) => { return isUnrankedRemark(remark(team)); };
   const sorted = teams.filter((team) => !isFinal || total(team) != null || rank(team) != null || remark(team) != null).toSorted((a, b) => Number(isUnranked(a)) - Number(isUnranked(b)) || (rank(a) ?? Infinity) - (rank(b) ?? Infinity));
@@ -176,8 +188,8 @@ export function MixedTeamQualTable({ teams, apparatus, stage = "qual", showMedal
       const stRank = isUnranked(st) ? null : rank(st); const stMark = remark(st) ?? remarkLabel(null, stageDetails(st), remarkCodes[si]);
       const stRounds = isMatch ? roundOutcomes(st) : null; const label = `${st.shooter1Name ?? ""} / ${st.shooter2Name ?? ""}`;
       const members = [
-        { id: st.shooter1Id, name: st.shooter1Name, avatar: st.shooter1AvatarUrl, birthYear: st.shooter1BirthYear, detail: detail1(st), total: shooterTotal1(st), inners: st.shooter1Detail?.inners },
-        { id: st.shooter2Id, name: st.shooter2Name, avatar: st.shooter2AvatarUrl, birthYear: st.shooter2BirthYear, detail: detail2(st), total: shooterTotal2(st), inners: st.shooter2Detail?.inners },
+        { id: st.shooter1Id, name: st.shooter1Name, avatar: st.shooter1AvatarUrl, birthYear: st.shooter1BirthYear, detail: detail1(st), total: shooterTotal1(st), inners: isFinal ? null : st.shooter1Detail?.inners },
+        { id: st.shooter2Id, name: st.shooter2Name, avatar: st.shooter2AvatarUrl, birthYear: st.shooter2BirthYear, detail: detail2(st), total: shooterTotal2(st), inners: isFinal ? null : st.shooter2Detail?.inners },
       ];
       const qualified = !isFinal && st.qualified === true;
       const marks = (
@@ -230,6 +242,7 @@ export function MixedTeamQualTable({ teams, apparatus, stage = "qual", showMedal
                       <SheetFacts items={[{ label: en ? "Avg" : "Prosek", value: (series.reduce((a, b) => a + b, 0) / series.length).toFixed(1) }, { label: en ? "Best" : "Najbolja", value: fmt(Math.max(...series)) }]} />
                     </div>
                   )}
+                  {m.id != null && disciplineCode && !isMatch && <SheetSection><ResultShots key={m.id} resultId={m.id} team={{ id: st.id, member: mi === 0 ? 1 : 2 }} disciplineCode={disciplineCode} locale={en ? "en" : "sr"} stage={stage} /></SheetSection>}
                   {m.id != null && !isMatch && <SheetInsights shooterId={m.id} resultId={0} total={m.total} en={en} />}
                 </div>
               );
@@ -289,17 +302,22 @@ export function MixedTeamQualTable({ teams, apparatus, stage = "qual", showMedal
             {hasSeries && seriesHeaders.map((_, i) => { const s1 = detail1(team)?.series; const v = s1?.[i]; return <div key={i} className={`hidden sm:flex ${cell} justify-end font-[family-name:var(--font-jetbrains-mono)] text-sm tabular-nums group-hover:bg-[var(--surface-2)]`} style={{ gridRow: r1, background: rowBg }}>{v != null ? <span className={!isFinal && v === Math.max(...(s1 ?? [])) ? "font-semibold text-[var(--ink)]" : "text-[var(--muted)]"}>{fmt(v)}</span> : !isFinal ? <span className="text-[var(--subtle)]">—</span> : null}</div>; })}
             <div className={subtotalCell} style={{ gridRow: r1, background: rowBg }}>{shooterTotal1(team) != null ? fmt(shooterTotal1(team)!) : <span className="text-[var(--subtle)]">—</span>}</div>
             <div className={`${cell} justify-end gap-1 font-[family-name:var(--font-jetbrains-mono)] text-lg font-bold tabular-nums text-[var(--ink)] group-hover:bg-[var(--surface-2)]`} style={{ gridRow: `${r1} / span 2`, background: rowBg }}>{status && !hasTotal ? statusBadge("") : <span className="flex flex-col items-end leading-tight">{status && statusBadge("!text-[0.6rem] !leading-none mb-0.5")}<span className="flex items-center gap-1">{total(team) != null ? <>{isMatch ? Math.round(Number(total(team))) : fmt(Number(total(team)))}{showInners && team.qualInners != null && <span className="text-xs font-normal text-[var(--muted)]">{team.qualInners}<span className="text-[0.6rem]">×</span></span>}</> : <span className="font-normal text-[var(--subtle)]">—</span>}</span></span>}</div>
-            <div className={`${cell} justify-start !pl-1.5 !pr-2 sm:!pl-2 sm:!pr-3 font-[family-name:var(--font-jetbrains-mono)] text-base font-bold text-[var(--success)] group-hover:bg-[var(--surface-2)]`} style={{ gridRow: `${r1} / span 2`, background: rowBg }}>{status ? null : remark(team) ? <RemarkBadge remark={remark(team)!} code={remarkCodes[index]} details={stageDetails(team)} label={`${team.shooter1Name ?? ""} / ${team.shooter2Name ?? ""}`} className="" /> : <span className={`flex gap-1.5 ${panelOpen ? "flex-col items-start" : "items-center"}`}>{!isFinal && team.qualified ? "Q" : null}{remarkLabel(null, stageDetails(team), remarkCodes[index]) && <RemarkBadge remark={remarkLabel(null, stageDetails(team), remarkCodes[index])!} code={remarkCodes[index]} details={stageDetails(team)} label={`${team.shooter1Name ?? ""} / ${team.shooter2Name ?? ""}`} className="" />}</span>}</div>
+            <div className={`${cell} justify-start !pl-1.5 !pr-2 sm:!pl-2 sm:!pr-3 font-[family-name:var(--font-jetbrains-mono)] text-base font-bold text-[var(--success)] group-hover:bg-[var(--surface-2)]`} style={{ gridRow: `${r1} / span 2`, background: rowBg }}>{status ? null : remark(team) ? <RemarkBadge remark={remark(team)!} code={remarkCodes[index]} details={stageDetails(team)} label={`${team.shooter1Name ?? ""} / ${team.shooter2Name ?? ""}`} className="" /> : <span className={`flex gap-1.5 ${panelOpen ? "flex-col items-start" : "items-center"}`}>{!isFinal && team.qualified ? "Q" : null}{!isFinal && teamLive(team) && <span className="whitespace-nowrap text-xs font-normal tabular-nums text-[var(--muted)]" title={en ? "Shots fired" : "Ispaljeno hitaca"}>{teamLive(team)!.shots}/{teamLive(team)!.of}</span>}{remarkLabel(null, stageDetails(team), remarkCodes[index]) && <RemarkBadge remark={remarkLabel(null, stageDetails(team), remarkCodes[index])!} code={remarkCodes[index]} details={stageDetails(team)} label={`${team.shooter1Name ?? ""} / ${team.shooter2Name ?? ""}`} className="" />}</span>}</div>
             <div className={`${cell} hidden justify-center !px-0.5 group-hover:bg-[var(--surface-2)] sm:flex`} style={{ gridRow: `${r1} / span 2`, background: rowBg }}>{isMatch && hasSeries && <ChevronIcon open={isExpanded} />}</div>
             {hasSeries && <div className={`${cell} justify-center group-hover:bg-[var(--surface-2)] sm:hidden`} style={{ gridRow: `${r1} / span 2`, background: rowBg }}><ChevronIcon open={isExpanded} /></div>}
             <div className={`${memberCell} ${!isLast || isExpanded ? "border-b border-[var(--border)]" : ""} group-hover:bg-[var(--surface-2)]`} style={{ gridRow: r2, background: rowBg }}><TeamMember id={team.shooter2Id} name={team.shooter2Name} onOpen={() => setSheetId(desktop && sheetId === team.id ? null : team.id)} /></div>
             {hasSeries && seriesHeaders.map((_, i) => { const s2 = detail2(team)?.series; const v = s2?.[i]; return <div key={i} className={`hidden sm:flex ${cell} justify-end font-[family-name:var(--font-jetbrains-mono)] text-sm tabular-nums group-hover:bg-[var(--surface-2)]`} style={{ gridRow: r2, background: rowBg }}>{v != null ? <span className={!isFinal && v === Math.max(...(s2 ?? [])) ? "font-semibold text-[var(--ink)]" : "text-[var(--muted)]"}>{fmt(v)}</span> : !isFinal ? <span className="text-[var(--subtle)]">—</span> : null}</div>; })}
             <div className={subtotalCell} style={{ gridRow: r2, background: rowBg }}>{shooterTotal2(team) != null ? fmt(shooterTotal2(team)!) : <span className="text-[var(--subtle)]">—</span>}</div>
           </div>
-          <AnimatePresence initial={false}>{hasSeries && isExpanded && <motion.div role="row" initial={reducedMotion ? false : { height: 0, opacity: 0, y: -4 }} animate={{ height: "auto", opacity: 1, y: 0 }} exit={reducedMotion ? undefined : { height: 0, opacity: 0 }} transition={{ duration: reducedMotion ? 0 : 0.2 }} style={{ gridColumn: "1 / -1", gridRow: accordionRow, background: rowBg }} className={`min-h-0 overflow-hidden px-3 ${isMatch ? "" : "sm:hidden"} ${isLast ? "" : "border-b border-[var(--border)]"}`}><p className="pt-2.5 text-sm font-bold text-[var(--ink)] break-words sm:hidden">{teamName}</p>{rounds ? <MatchRoundsGrid rows={[{ name: team.shooter1Name, shots: detail1(team)?.series ?? [] }, { name: team.shooter2Name, shots: detail2(team)?.series ?? [] }]} sums={rounds.sums} won={rounds.won} fmt={fmt} /> : <div className="flex flex-col gap-2 py-2.5">{[{ name: team.shooter1Name, detail: detail1(team), sum: shooterTotal1(team), code: noc.split("/")[0], flag: flags[0] }, { name: team.shooter2Name, detail: detail2(team), sum: shooterTotal2(team), code: noc.split("/")[1], flag: flags[1] }].map(({ name, detail, sum, code, flag }, memberIndex) => detail?.series.length ? <div key={memberIndex} className="flex min-w-0 flex-col gap-1.5"><div className="flex items-baseline justify-between gap-3"><span className="min-w-0 truncate text-sm">{name ? <><span className="font-semibold text-[var(--ink)]">{splitDisplayName(name).lastName}</span> <span className="text-[var(--muted)]">{splitDisplayName(name).firstName}</span></> : "—"}{code && noc.includes("/") && <span className="ml-1.5 inline-flex items-center gap-1 rounded bg-[var(--surface-2)] px-1.5 py-0.5 align-middle font-[family-name:var(--font-jetbrains-mono)] text-[0.65rem] font-bold text-[var(--ink)]">{flag}{code}</span>}</span>{sum != null && <span className="shrink-0 font-[family-name:var(--font-jetbrains-mono)] text-sm font-semibold tabular-nums text-[var(--ink)]">{fmt(sum)}</span>}</div><div className="grid gap-1.5" style={seriesGridStyle(seriesLen)}>{detail.series.map((value, seriesIndex) => <SeriesBox key={seriesIndex} text={fmt(value)} best={!isFinal && value === Math.max(...detail.series)} onSurface={index % 2 === 1} />)}</div></div> : null)}</div>}</motion.div>}</AnimatePresence>
+          <AnimatePresence initial={false}>{hasSeries && isExpanded && <motion.div role="row" initial={reducedMotion ? false : { height: 0, opacity: 0, y: -4 }} animate={{ height: "auto", opacity: 1, y: 0 }} exit={reducedMotion ? undefined : { height: 0, opacity: 0 }} transition={{ duration: reducedMotion ? 0 : 0.2 }} style={{ gridColumn: "1 / -1", gridRow: accordionRow, background: rowBg }} className={`min-h-0 overflow-hidden px-3 ${isMatch ? "" : "sm:hidden"} ${isLast ? "" : "border-b border-[var(--border)]"}`}><p className="pt-2.5 text-sm font-bold text-[var(--ink)] break-words sm:hidden">{teamName}</p>{rounds ? <MatchRoundsGrid rows={[{ name: team.shooter1Name, shots: detail1(team)?.series ?? [] }, { name: team.shooter2Name, shots: detail2(team)?.series ?? [] }]} sums={rounds.sums} won={rounds.won} fmt={fmt} /> : <div className="flex flex-col gap-2 py-2.5">{[{ id: team.shooter1Id, name: team.shooter1Name, detail: detail1(team), sum: shooterTotal1(team), code: noc.split("/")[0], flag: flags[0] }, { id: team.shooter2Id, name: team.shooter2Name, detail: detail2(team), sum: shooterTotal2(team), code: noc.split("/")[1], flag: flags[1] }].map(({ id, name, detail, sum, code, flag }, memberIndex) => detail?.series.length ? <div key={memberIndex} className="flex min-w-0 flex-col gap-1.5"><div className="flex items-baseline justify-between gap-3"><span className="min-w-0 truncate text-sm">{name ? <><span className="font-semibold text-[var(--ink)]">{splitDisplayName(name).lastName}</span> <span className="text-[var(--muted)]">{splitDisplayName(name).firstName}</span></> : "—"}{code && noc.includes("/") && <span className="ml-1.5 inline-flex items-center gap-1 rounded bg-[var(--surface-2)] px-1.5 py-0.5 align-middle font-[family-name:var(--font-jetbrains-mono)] text-[0.65rem] font-bold text-[var(--ink)]">{flag}{code}</span>}</span>{sum != null && <span className="shrink-0 font-[family-name:var(--font-jetbrains-mono)] text-sm font-semibold tabular-nums text-[var(--ink)]">{fmt(sum)}</span>}</div><div className="grid gap-1.5" style={seriesGridStyle(seriesLen)}>{detail.series.map((value, seriesIndex) => <SeriesBox key={seriesIndex} text={fmt(value)} best={!isFinal && value === Math.max(...detail.series)} onSurface={index % 2 === 1} />)}</div>{id != null && disciplineCode && <ResultShots resultId={id} team={{ id: team.id, member: memberIndex === 0 ? 1 : 2 }} disciplineCode={disciplineCode} locale={en ? "en" : "sr"} toggle="show" stage={stage} />}</div> : null)}</div>}</motion.div>}</AnimatePresence>
         </div>;
       })}
     </div></div>
+    {!isFinal && sorted.some((team) => teamLive(team)) && (
+      <p className="border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--muted)]">
+        {en ? "Live: places are predicted from the average so far, until everyone finishes." : "Uživo: plasman je predviđen po dosadašnjem proseku, dok svi ne završe."}
+      </p>
+    )}
     <RemarkLegend items={remarkLegend} />
     <BottomSheet open={sheet.st != null && !desktop} onClose={() => setSheetId(null)} label={sheet.title}>{sheet.body}</BottomSheet>
   </div>

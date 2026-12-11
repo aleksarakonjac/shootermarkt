@@ -24,9 +24,16 @@ test('sighters, empty bib, team events, finals and garbage are not results', () 
   const sighting = parseLane(with_({ IsSighting: true, ShootTotal: ['0.0'] }))!;
   assert.deepEqual({ total: sighting.row.total, shots: sighting.row.shotNum, rank: sighting.row.rank, series: sighting.row.series }, { total: null, shots: 0, rank: null, series: [] });
   assert.equal(parseLane(with_({ User: { ...d.User, MemberId: '' } })), null);
-  assert.equal(parseLane(with_({ ShootName: '10m AIR RIFLE MIXED TEAM' })), null);
+  assert.equal(parseLane(with_({ ShootName: '10m AIR RIFLE MIXED TEAM' }))?.key, 'ARMT|qual');
+  assert.equal(parseLane(with_({ ShootName: '10m AIR RIFLE TEAM' })), null);
   assert.equal(parseLane(with_({ PracticeName: 'Final' })), null);
   assert.equal(parseLane('{"broken'), null);
   assert.equal(parseLane(with_({ ShotsInGroup: 5 })), null); // wrong shape must not throw
   assert.equal(parseLane(with_({ User: { ...d.User, MemberId: '9'.repeat(33) } })), null);
+});
+
+test('pistol total carries the inner tens ("275-  5x")', () => {
+  const d = JSON.parse(lane);
+  const r = parseLane(JSON.stringify({ ...d, ShootName: '10m AIR PISTOL WOMEN', ShootTotal: ['275-  5x'], GroupTotals: [['93'], ['96'], ['86']], NrOfInnerTens: 5 }))!.row;
+  assert.deepEqual([r.total, r.inners, r.series], [275, 5, [93, 96, 86]]);
 });

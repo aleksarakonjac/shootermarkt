@@ -22,8 +22,8 @@ const RIFLE_300: TargetSpec = { tenMm: 100, stepMm: 100, blackMm: 600, caliberMm
 export function targetSpecFor(code: string): TargetSpec | null {
   // ESC Solo (SOLOARM…) gađa na istoj meti kao disciplina.
   const disciplineCode = code.replace(/^SOLO/, "");
-  if (/^AR[MW]$/.test(disciplineCode)) return AIR_RIFLE;
-  if (/^AP[MW]$/.test(disciplineCode)) return AIR_PISTOL;
+  if (/^AR(M|W|MT)$/.test(disciplineCode)) return AIR_RIFLE;
+  if (/^AP(M|W|MT)$/.test(disciplineCode)) return AIR_PISTOL;
   if (/^(R3P|RPR)[MW]$/.test(disciplineCode)) return SMALLBORE;
   if (/^(R3P300|RPR300)[MW]$|^STR300$/.test(disciplineCode)) return RIFLE_300;
   if (/^FP[MW]$/.test(disciplineCode)) return PRECISION_PISTOL;

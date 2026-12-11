@@ -1,8 +1,8 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
 import { results, type AgeCategory, type Shot, type ShotStage } from "@shootermarkt/db/schema";
 import type { LiveShot } from "@shootermarkt/sius-relay/odf";
-import { purgeShotsCache } from "@/lib/shots-cache";
+import { purgeShotsCache, purgeTeamShotsCache } from "@/lib/shots-cache";
 import { targetSpecFor } from "@/lib/target";
 
 /** Pogoci jednog strelca iz relay-a, za upis u result_shots. */
@@ -15,7 +15,9 @@ export type RelayShots = {
 export function toShots(disciplineCode: string, stage: ShotStage, shots: LiveShot[]): Shot[] {
   const spec = targetSpecFor(disciplineCode);
   // Finale 10 m: dve serije po 5, pa pojedinačni hici do kraja; kvalifikacije: serije po 10.
-  const group = (n: number) => (stage !== "final" ? Math.floor((n - 1) / 10) : n <= 10 ? Math.floor((n - 1) / 5) : n - 9);
+  // Miks finale: tri serije po 5, pa po 3 hica (eliminacije).
+  const mixedFinal = stage === "final" && disciplineCode.endsWith("MT");
+  const group = (n: number) => mixedFinal ? (n <= 15 ? Math.floor((n - 1) / 5) : 3 + Math.floor((n - 16) / 3)) : (stage !== "final" ? Math.floor((n - 1) / 10) : n <= 10 ? Math.floor((n - 1) / 5) : n - 9);
   return shots.map((s) => ({
     n: s.n, g: group(s.n), s: s.s, w: s.w, x: s.x, y: s.y, t: s.t,
     i: s.i || (spec?.innerTenMm != null && s.x != null && s.y != null && Math.hypot(s.x, s.y) - spec.caliberMm / 2 <= spec.innerTenMm / 2),
@@ -36,37 +38,52 @@ export async function writeRelayShots(competitionId: number, list: RelayShots[])
   const idOf = new Map(ids.map((r) => [`${r.shooterId}|${r.disciplineId}|${r.category}`, r.id]));
 
   // Jedan red po rezultatu i fazi (isti INSERT ne sme dvaput isti ključ).
-  const rows = new Map<string, { r: number; stage: ShotStage; shots: Shot[]; key: string; done: boolean }>();
+  const rows = new Map<string, ShotRow>();
   for (const s of withShots) {
     const r = idOf.get(`${s.shooterId}|${s.disciplineId}|${s.category}`);
-    if (r == null) continue;
-    rows.set(`${r}|${s.stage}`, {
-      r, stage: s.stage, done: s.done, shots: toShots(s.disciplineCode, s.stage, s.shots),
-      key: `${s.shots[s.shots.length - 1].n}|${s.total}|${s.done ? 1 : 0}`,
-    });
+    if (r != null) rows.set(`${r}|${s.stage}`, { ...shotRow(s.disciplineCode, s.stage, s.shots, s.total, s.done), r, m: 0 });
   }
-  if (rows.size === 0) return;
+  // Završena faza stoji na CDN-u godinu dana: obriši keš kad se upiše (ili ispravi).
+  const done = await upsertShots({ table: sql`result_shots`, id: sql`result_id`, key: sql`result_id`, values: sql`v.r` }, [...rows.values()]);
+  if (done.length) await purgeShotsCache(done).catch((e) => console.error("[shots] purge failed", e));
+}
 
-  const written = await db.execute<{ result_id: number; complete: boolean }>(sql`
-    insert into result_shots (result_id, stage, shots, live_key, shots_key, complete, fetched_at)
-    select v.r, v.stage, v.shots, v.key, v.key, v.done, now()
-    from jsonb_to_recordset(${JSON.stringify([...rows.values()])}::jsonb) as v(r int, stage varchar, shots jsonb, key varchar, done boolean)
-    on conflict (result_id, stage) do update set
+export type TeamShots = { teamId: number; member: 1 | 2; disciplineCode: string; stage: ShotStage; shots: LiveShot[]; total: number; done: boolean };
+
+/** Pogoci članova miks timova, uz već upisane redove timova. */
+export async function writeTeamShots(list: TeamShots[]): Promise<void> {
+  const rows = new Map(list.filter((s) => s.shots.length > 0).map((s): [string, ShotRow] => [`${s.teamId}|${s.member}|${s.stage}`,
+    { ...shotRow(s.disciplineCode, s.stage, s.shots, s.total, s.done), r: s.teamId, m: s.member }]));
+  const done = await upsertShots({ table: sql`mixed_team_shots`, id: sql`team_id`, key: sql`team_id, member`, values: sql`v.r, v.m` }, [...rows.values()]);
+  if (done.length) await purgeTeamShotsCache(done).catch((e) => console.error("[shots] purge failed", e));
+}
+
+type ShotRow = { r: number; m: number; stage: ShotStage; shots: Shot[]; key: string; done: boolean };
+
+const shotRow = (disciplineCode: string, stage: ShotStage, shots: LiveShot[], total: number, done: boolean) =>
+  ({ stage, done, shots: toShots(disciplineCode, stage, shots), key: `${shots[shots.length - 1].n}|${total}|${done ? 1 : 0}` });
+
+/** Upis u result_shots / mixed_team_shots; vraća id-jeve upisanih završenih faza. */
+async function upsertShots({ table, id, key, values }: Record<"table" | "id" | "key" | "values", SQL>, rows: ShotRow[]): Promise<number[]> {
+  if (rows.length === 0) return [];
+  const written = await db.execute<{ id: number; complete: boolean }>(sql`
+    insert into ${table} as t (${key}, stage, shots, live_key, complete, fetched_at)
+    select ${values}, v.stage, v.shots, v.key, v.done, now()
+    from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as v(r int, m smallint, stage varchar, shots jsonb, key varchar, done boolean)
+    on conflict (${key}, stage) do update set
       -- potpun niz (1..n) menja sačuvani, pa i ispravke; delimičan (poslednji hici) se spaja sa njim
       shots = case when jsonb_array_length(excluded.shots) = (excluded.shots->-1->>'n')::int then excluded.shots else (
         select jsonb_agg(m.v order by m.n) from (
           select distinct on (u.n) u.n, u.v from (
             select (e->>'n')::int n, e v, 0 p from jsonb_array_elements(excluded.shots) e
             union all
-            select (e->>'n')::int n, e v, 1 p from jsonb_array_elements(result_shots.shots) e
+            select (e->>'n')::int n, e v, 1 p from jsonb_array_elements(t.shots) e
           ) u order by u.n, u.p
         ) m
       ) end,
-      live_key = excluded.live_key, shots_key = excluded.shots_key, complete = excluded.complete, fetched_at = now()
-    where result_shots.live_key is distinct from excluded.live_key
-    returning result_id, complete
+      live_key = excluded.live_key, complete = excluded.complete, fetched_at = now()
+    where t.live_key is distinct from excluded.live_key
+    returning t.${id} as id, complete
   `);
-  // Završena faza stoji na CDN-u godinu dana: obriši keš kad se upiše (ili ispravi).
-  const done = [...written].filter((w) => w.complete).map((w) => w.result_id);
-  if (done.length) await purgeShotsCache(done).catch((e) => console.error("[shots] purge failed", e));
+  return [...written].filter((w) => w.complete).map((w) => w.id);
 }

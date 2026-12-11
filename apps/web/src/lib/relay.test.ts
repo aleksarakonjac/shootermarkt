@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
-import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, relayCategory, relaySlots, relayToSiusData } from "./relay";
+import { readFileSync } from "node:fs";
+import { parseResult } from "@shootermarkt/sius-relay/odf";
+import { ageGroupsOnly, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, relayCategory, relaySlots, relayTeams, relayToSiusData, youthGroup } from "./relay";
 import { rankLive } from "./live-rank";
 
 const row = (over: Partial<LiveUnit["rows"][number]> = {}): LiveUnit["rows"][number] => ({
@@ -180,5 +182,43 @@ describe("MQTT + ODF", () => {
   it("empty lists never become results or slots", () => {
     expect(relayToSiusData([arw("Regulars", [])]).size).toBe(0);
     expect(relaySlots(1, [{ payload: arw("Regulars", []), receivedAt: new Date() }], new Map([["ARW", 2]]))).toEqual([]);
+  });
+});
+
+describe("mixed team", () => {
+  const member = (bib: string, total: number, shots: number) => row({ bib, total, inners: 1, shotNum: shots, planned: 30, series: [total], qualMark: null, rank: null });
+  const team = (a: LiveUnit["rows"][number], b: LiveUnit["rows"][number], over: Partial<LiveUnit["rows"][number]> = {}) =>
+    row({ bib: null, firstName: null, lastName: "", total: a.total! + b.total!, inners: 2, shotNum: a.shotNum! + b.shotNum!, planned: 60, qualMark: null, members: [a, b], ...over });
+  const mixed = (over: Partial<LiveUnit>) => unit({ discipline: "APMT", eventName: "10m AIR PISTOL MIXED TEAM", ...over });
+
+  it("MQTT shots raise the team total and the predicted rank; a member in no team is unplaced", () => {
+    const odf = mixed({ rows: [team(member("1", 90, 10), member("2", 90, 10)), team(member("3", 91, 10), member("4", 91, 10))] });
+    const mqtt = mixed({ unitCode: "mqtt|APMT|qual", group: null, rows: [member("1", 188, 20), member("9", 80, 10), member("3", 80, 9)] });
+    const { units, unplaced } = mergeLive([odf], mqtt);
+    expect(unplaced.map((r) => r.bib)).toEqual(["9"]);
+    expect(units[0].rows.map((r) => [r.members![0].bib, r.rank, r.total, r.shotNum])).toEqual([["1", 1, 278, 30], ["3", 2, 182, 20]]);
+    expect(mergeLive([mixed({ status: "OFFICIAL", rows: odf.rows.map((r) => ({ ...r, members: r.members!.map((m) => ({ ...m, shotNum: 30 })) })) })], mqtt).units[0].status).toBe("OFFICIAL");
+    const [a, b] = relayTeams(units).get("APMT|senior")!.qual;
+    expect(a).toMatchObject({ rank: 1, total: 278, nocCode: "SRB", athletes: [{ total: 188, live: { shots: 20, of: 30 } }, { total: 90, live: { shots: 10, of: 30 } }] });
+    expect(b.rank).toBe(2);
+    expect(relayToSiusData(units).size).toBe(0); // never individual results
+  });
+
+  it("final: real list maps to teams; a final that has not started is not written", () => {
+    const f = parseResult(readFileSync(`${__dirname}/../../../sius-relay/src/fixtures/siusrank-apmt-team-final-official.odf.xml`, "utf8"))!;
+    const { final } = relayTeams([f]).get("APMT|senior")!;
+    expect(final.map((t) => [t.rank, t.total, t.nocCode, t.clubName, t.finalLive])).toEqual([[1, 476.3, "MDA", null, undefined], [3, 395.4, "SRB", "Testko Testić", undefined], [4, 335.4, "AIN", null, undefined]]);
+    const start = { ...f, status: "LIVE", rows: f.rows.map((r) => ({ ...r, total: 0, shotNum: 0 })) };
+    expect(relayTeams([start]).get("APMT|senior")!.final).toEqual([]);
+    expect(relayToSiusData([unit({ phase: "final", rows: [row({ total: 0, shotNum: 0 })] })]).get("APM")!.final).toEqual([]);
+    expect(relayToSiusData([unit({ phase: "final" })]).get("APM")!.final[0].finalLive).toBe(true);
+  });
+
+  it("a final or mixed event in Regulars takes the youth group of its shooters", () => {
+    const f = unit({ phase: "final", rows: [row({ bib: "1" }), row({ bib: "2" })] });
+    expect(youthGroup(f, new Map([["1", ["U18"]], ["2", ["U18", "U21"]]]))).toBe("U18");
+    expect(youthGroup(f, new Map([["1", ["U18"]], ["2", ["U18", "Regulars"]]]))).toBe("Regulars");
+    expect(youthGroup(f, new Map())).toBe("Regulars");
+    expect(youthGroup(mixed({ rows: [team(member("1", 90, 10), member("2", 90, 10))] }), new Map([["1", ["U16"]]]))).toBe("U21");
   });
 });

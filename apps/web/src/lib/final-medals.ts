@@ -45,6 +45,7 @@ function isFinalInProgress(slot: FinalSlot | undefined, now: Date) {
 
 /** `detailsByRank`: finalDetail finalista u redosledu plasmana (1., 2., …). */
 export function shouldShowFinalMedals(slot: FinalSlot | undefined, detailsByRank: Array<FinalDetail | null>, now = new Date()) {
+  if (detailsByRank.some((d) => d?.format === "bulletin" && d.live)) return false; // relay: finale još traje
   if (looksComplete(detailsByRank)) return true;
   return !isFinalInProgress(slot, now);
 }

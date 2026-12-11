@@ -5,6 +5,7 @@ const $ = (id) => document.getElementById(id);
 const PHASE = { qual: 'Kvalifikacije', final: 'Finale' };
 const CATEGORY = { senior: 'Seniori', junior: 'Juniori', mladji_junior: 'Mlađi juniori', kadet: 'Kadeti' };
 let competitions = [];
+let received = 0; // results Relay holds from SiusRank
 let settingsLoaded = false;
 let currentId = null;
 let sending = false;
@@ -40,6 +41,7 @@ function cell(text, cls) {
 function render(st) {
   const s = st.settings;
   currentId = s.competitionId;
+  received = st.units + st.shooters;
   sending = Boolean(s.competitionId && st.pushOkAt && st.now - st.pushOkAt < 300);
   if (!settingsLoaded) {
     const f = $('settings');
@@ -167,10 +169,25 @@ async function loadCompetitions() {
   }
 }
 
+function ask(name) {
+  const d = $('ask');
+  $('ask-text').textContent = `Relay već ima rezultate iz SiusRank-a. Da li su sa takmičenja „${name}“?`;
+  d.returnValue = '';
+  d.showModal();
+  return new Promise((done) => d.addEventListener('close', () => done(d.returnValue), { once: true }));
+}
+
 async function select(id, name) {
+  let keep = true;
+  if (id && id !== currentId && received > 0) {
+    // SiusRank results received before this choice may belong to another competition.
+    const answer = await ask(name);
+    if (!answer) return;
+    keep = answer === 'keep';
+  }
   if (id !== currentId) $('start-lines').hidden = true; // that report was for the other competition
   try {
-    await invoke('select_competition', { id, name });
+    await invoke('select_competition', { id, name, keep });
     toast(id ? `Šaljem za: ${name}` : 'Slanje prekinuto');
     tick();
   } catch (e) {

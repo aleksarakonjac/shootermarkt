@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
-import { competitions, results, resultShots, type Shot, type ShotRef, type ShotStage } from "@shootermarkt/db/schema";
+import { competitions, mixedTeamResults, mixedTeamShots, results, resultShots, type Shot, type ShotRef, type ShotStage } from "@shootermarkt/db/schema";
 import { fetchShotsForRefs } from "@/lib/shots-sync";
 
 const STAGE_ORDER: ShotStage[] = ["elim", "qual", "final"];
@@ -50,10 +50,22 @@ export async function loadResultShots(resultId: number): Promise<{ competitionId
     return { stage: row.stage, shots, live: !row.complete && !isStaleRelay(row) };
   }));
 
+  return { competitionId: rows[0]?.competitionId ?? null, stages: ordered(stages) };
+}
+
+const ordered = (stages: ResultShotsStage[]) => stages
+  .filter((s) => s.shots.length > 0 || s.live)
+  .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage));
+
+/** Isto za člana miks tima; puni ih samo sius-relay, pa se ništa ne povlači sa SIUS-a. */
+export async function loadTeamShots(teamId: number, member: number): Promise<{ competitionId: number | null; stages: ResultShotsStage[] }> {
+  const rows = await db
+    .select({ stage: mixedTeamShots.stage, shots: mixedTeamShots.shots, complete: mixedTeamShots.complete, fetchedAt: mixedTeamShots.fetchedAt, competitionId: mixedTeamResults.competitionId })
+    .from(mixedTeamShots)
+    .innerJoin(mixedTeamResults, eq(mixedTeamResults.id, mixedTeamShots.teamId))
+    .where(and(eq(mixedTeamShots.teamId, teamId), eq(mixedTeamShots.member, member)));
   return {
     competitionId: rows[0]?.competitionId ?? null,
-    stages: stages
-      .filter((s) => s.shots.length > 0 || s.live)
-      .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage)),
+    stages: ordered(rows.map((r) => ({ stage: r.stage, shots: r.shots, live: !r.complete && !isStaleRelay({ refs: [], fetchedAt: r.fetchedAt }) }))),
   };
 }

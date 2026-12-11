@@ -31,3 +31,21 @@ describe("relay shots", () => {
     expect(toShots("ARM", "final", [s(5, 0), s(6, 0), s(10, 0), s(11, 0), s(12, 0)]).map((x) => x.g)).toEqual([0, 1, 1, 2, 3]);
   });
 });
+
+describe("mixed team shots", () => {
+  it("members keep their shots on the way to the store, but not in the snapshot", async () => {
+    const { relayTeams, withoutShots } = await import("./relay");
+    const unit = parseResult(fixture("siusrank-apmt-team-final-official.odf.xml"))!;
+    const [team] = relayTeams([unit]).get("APMT|senior")!.final;
+    for (const a of team.athletes) {
+      expect(a.relayShots!.done).toBe(true);
+      expect(a.relayShots!.shots.reduce((sum, s) => sum + s.s, 0)).toBeCloseTo(a.total, 1);
+    }
+    expect(JSON.stringify(withoutShots(unit))).not.toContain('"shots":[');
+  });
+
+  it("final series are 5-5-5 and then eliminations of 3", () => {
+    const shots = [1, 5, 6, 15, 16, 18, 19, 24].map((n) => ({ n, s: 10, w: 10, i: false, x: 0, y: 0, t: null }));
+    expect(toShots("APMT", "final", shots).map((s) => s.g)).toEqual([0, 0, 1, 2, 3, 3, 4, 5]);
+  });
+});

@@ -6,7 +6,7 @@ import { mixedTeamResults, relayIssues, results, shooters } from "@shootermarkt/
 import type { AgeCategory } from "@shootermarkt/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { fetchCompetitionResults, extractMvpEvents, fetchQualResultsFromHtml, fetchElimResultsFromHtml, fetchFinalResultsFromHtml, extractMixedTeamEvents, fetchMixedTeamQualFromHtml, fetchMixedTeamFinalFromHtml } from "@shootermarkt/adapters/issf/adapter";
-import { fetchLiveSiusResults, fetchLiveSiusMixedTeamResults, mixedTeamIdentity, parseSiusMatchKey, MIXED_TEAM_CODES, type SiusLiveData, type SiusLiveResult, type SiusTeamResult } from "@shootermarkt/adapters/sius/public-adapter";
+import { fetchLiveSiusResults, fetchLiveSiusMixedTeamResults, mixedTeamIdentity, parseSiusMatchKey, MIXED_TEAM_CODES, type SiusLiveData, type SiusLiveResult, type SiusMixedTeamData, type SiusTeamAthlete, type SiusTeamResult } from "@shootermarkt/adapters/sius/public-adapter";
 import { ensureCompetitionEvent, matchEventName } from "@/lib/competition-events";
 import { buildIssfFinalDetails, buildSiusFinalDetails } from "@/lib/final-detail";
 import { recomputeFormaCache } from "@/lib/forma-cache";
@@ -15,8 +15,8 @@ import type { ShooterRoster } from "@/lib/live-shooter-roster";
 import { stageRemarks } from "@/lib/sius-merge";
 import { alignTeamNumbers, pairKey, teamLinkOnConflict } from "@/lib/mixed-team-link";
 import { isUnrankedRemark } from "@shootermarkt/db/pdf-import-types";
-import { relayToSiusData } from "@/lib/relay";
-import { writeRelayShots, type RelayShots } from "@/lib/relay-shots";
+import { relayTeams, relayToSiusData } from "@/lib/relay";
+import { writeRelayShots, writeTeamShots, type RelayShots, type TeamShots } from "@/lib/relay-shots";
 import { syncCompetitionShots } from "@/lib/shots-sync";
 import { after } from "next/server";
 import { applyCorrections, loadCorrections, rerankGroup } from "@/lib/result-corrections";
@@ -76,9 +76,8 @@ export async function processCompetition(
     // Mixed team (ARMT/APMT) writes to mixed_team_results, not results —
     // handle it separately, then fall through to the individual-discipline path.
     const mixedSlots = dedupedSlots.filter((s) => MIXED_TEAM_CODES.has(s.disciplineCode));
-    // ponytail: relay (ODF) još ne nosi mixed team; dodati kad vidimo pravi dump timskog finala.
-    if (mixedSlots.length > 0 && siusId) {
-      mixedUpserted = await processMixedTeamSlots(competitionId, siusId, issfId, mixedSlots, roster);
+    if (mixedSlots.length > 0) {
+      mixedUpserted = await processMixedTeamSlots(competitionId, siusId, issfId, mixedSlots, roster, relayUnits && { teams: relayTeams(relayUnits), bibs: relayBibs });
     }
 
     // ── SIUS primary source ─────────────────────────────────────────────
@@ -102,6 +101,7 @@ export async function processCompetition(
     }
 
     for (const slot of dedupedSlots) {
+      if (MIXED_TEAM_CODES.has(slot.disciplineCode)) continue;
       // Ponovljen meč iste discipline (npr. drugi dan pojedinačnog): uzmi SIUS meč tog dana.
       const slotDate = slot.startTime.toISOString().slice(0, 10);
       const candidates = siusEventCodes(slot.disciplineCode, slot.category);
@@ -177,7 +177,7 @@ export async function processCompetition(
             finalTotal: r.rank === null ? null : r.total.toFixed(1),
             finalRank: r.rank,
             finalRemark: r.remark,
-            ...(detailOf.has(r) ? { finalDetail: { ...detailOf.get(r)!, ...(r.shootOff ? { shootOff: true } : {}) } } : {}),
+            ...(detailOf.has(r) ? { finalDetail: { ...detailOf.get(r)!, ...(r.shootOff ? { shootOff: true } : {}), ...(r.finalLive ? { live: true } : {}) } } : {}),
             ...(stageRemarks(r) ? { remarkDetails: { final: stageRemarks(r) } } : {}),
             source: "sius_import",
           });
@@ -334,58 +334,79 @@ async function processMixedTeamSlots(
   issfId: string | null,
   mixedSlots: Array<{ disciplineId: number; stage: string; disciplineCode: string; category: AgeCategory; startTime: Date }>,
   roster: ShooterRoster,
+  /** sius-relay: timovi iz ODF-a, ključ "APMT|junior"; `bibs` kao relayBibs u processCompetition. */
+  relay?: { teams: Map<string, SiusMixedTeamData>; bibs?: Map<string, number> },
 ): Promise<number> {
   // SIUS vodi juniorski mixed team kao poseban događaj (APMTJ); druge mlađe kategorije za mixed ne postoje.
-  const siusSlots = mixedSlots.filter((s) => s.category === "senior" || s.category === "junior");
+  const siusSlots = mixedSlots.filter((s) => relay || s.category === "senior" || s.category === "junior");
   const disciplineCodes = [...new Set(siusSlots.flatMap((s) => siusEventCodes(s.disciplineCode, s.category)))];
   const rows: Array<typeof mixedTeamResults.$inferInsert> = [];
   const teamNumbersByDiscipline = new Map<string, Map<string, number>>();
-  const nocCountsByDiscipline = new Map<string, Map<string, number>>();
+  const usedByDiscipline = new Map<string, Set<string>>();
+  const teamShots: Array<Omit<TeamShots, "teamId"> & { team: string }> = [];
 
-  if (siusId) {
-    let siusData;
-    try {
+  if (siusId || relay) {
+    let siusData: Map<string, SiusMixedTeamData> = new Map();
+    if (siusId) try {
       siusData = await fetchLiveSiusMixedTeamResults(siusId, disciplineCodes, { includeUnranked: true });
     } catch (e) {
       console.error("[cron] SIUS mixed-team fetch failed:", e);
-      siusData = new Map();
     }
 
     for (const slot of siusSlots) {
-      const eventCode = siusEventCodes(slot.disciplineCode, slot.category)[0];
-      const eventData = siusData.get(eventCode);
+      const eventCode = relay ? `${slot.disciplineCode}|${slot.category}` : siusEventCodes(slot.disciplineCode, slot.category)[0];
+      const eventData = (relay?.teams ?? siusData).get(eventCode);
       if (!eventData) continue;
 
+      const resolveMember = async (a: SiusTeamAthlete | undefined, team: SiusTeamResult) => {
+        if (!a) return null;
+        const age = { category: slot.category, date: slot.startTime };
+        if (!relay) return resolveOrCreateShooter({ ...a, nation: team.nocCode }, roster, age);
+        const id = await resolveOrCreateRelayShooter(a, roster, age, competitionId, slot.disciplineCode);
+        if (a.bib) relay.bibs?.set(`${slot.disciplineCode}|${a.bib}`, id);
+        return id;
+      };
       const teamNumbers = teamNumbersByDiscipline.get(eventCode) ?? new Map<string, number>();
       teamNumbersByDiscipline.set(eventCode, teamNumbers);
-      const nocCounts = nocCountsByDiscipline.get(eventCode) ?? new Map<string, number>();
-      nocCountsByDiscipline.set(eventCode, nocCounts);
+      const used = usedByDiscipline.get(eventCode) ?? new Set<string>();
+      usedByDiscipline.set(eventCode, used);
       const teamNumberFor = (r: SiusTeamResult) => {
         const identity = mixedTeamIdentity(r.athletes);
         const existing = teamNumbers.get(identity);
         if (existing) return existing;
-        const teamNumber = (nocCounts.get(r.nocCode) ?? 0) + 1;
-        nocCounts.set(r.nocCode, teamNumber);
+        const taken = (n: number) => used.has(`${r.nocCode}#${n}`);
+        let teamNumber = r.teamNumber && !taken(r.teamNumber) ? r.teamNumber : 1;
+        while (taken(teamNumber)) teamNumber++;
+        used.add(`${r.nocCode}#${teamNumber}`);
         teamNumbers.set(identity, teamNumber);
         return teamNumber;
       };
 
       const push = async (r: SiusTeamResult, isFinal: boolean) => {
         const [a1, a2] = r.athletes;
-        const shooter1Id = a1 ? await resolveOrCreateShooter({ ...a1, nation: r.nocCode }, roster, { category: slot.category, date: slot.startTime }) : null;
-        const shooter2Id = a2 ? await resolveOrCreateShooter({ ...a2, nation: r.nocCode }, roster, { category: slot.category, date: slot.startTime }) : null;
+        const shooter1Id = await resolveMember(a1, r);
+        const shooter2Id = await resolveMember(a2, r);
+        const qualDetail = (a: SiusTeamAthlete) => ({ series: a.series, inners: a.inners, total: a.total, ...(a.live ? { live: a.live } : {}) });
+        const finalDetail = (a: SiusTeamAthlete) => ({ series: a.series, ...(r.finalLive ? { live: true } : {}) });
+        const teamNumber = teamNumberFor(r);
+        const names = {
+          nocCode: r.nocCode, teamNumber,
+          shooter1Name: a1 ? `${a1.lastName} ${a1.firstName}`.trim() : null,
+          shooter2Name: a2 ? `${a2.lastName} ${a2.firstName}`.trim() : null,
+        };
+        for (const [i, a] of [a1, a2].entries()) {
+          if (a?.relayShots) teamShots.push({ team: `${slot.disciplineId}|${slot.category}|${pairKey(names)}`, member: i === 0 ? 1 : 2, disciplineCode: slot.disciplineCode, stage: isFinal ? "final" : "qual", total: a.total, ...a.relayShots });
+        }
         rows.push({
           competitionId,
           disciplineId: slot.disciplineId,
           category: slot.category,
-          nocCode: r.nocCode,
-          teamNumber: teamNumberFor(r),
+          ...names,
           shooter1Id,
           shooter2Id,
-          shooter1Name: a1 ? `${a1.lastName} ${a1.firstName}`.trim() : null,
-          shooter2Name: a2 ? `${a2.lastName} ${a2.firstName}`.trim() : null,
-          ...(a1 ? isFinal ? { shooter1FinalDetail: { series: a1.series } } : { shooter1Detail: { series: a1.series, inners: a1.inners, total: a1.total } } : {}),
-          ...(a2 ? isFinal ? { shooter2FinalDetail: { series: a2.series } } : { shooter2Detail: { series: a2.series, inners: a2.inners, total: a2.total } } : {}),
+          ...(r.clubName ? { clubName: r.clubName } : {}),
+          ...(a1 ? isFinal ? { shooter1FinalDetail: finalDetail(a1) } : { shooter1Detail: qualDetail(a1) } : {}),
+          ...(a2 ? isFinal ? { shooter2FinalDetail: finalDetail(a2) } : { shooter2Detail: qualDetail(a2) } : {}),
           ...(isFinal
             ? { finalRank: r.rank, finalTotal: r.rank === null ? null : r.total.toFixed(1), finalRemark: r.remark }
             // qual_remark is varchar(10): only the short status mark; the penalty sentence goes to remark_details.
@@ -439,6 +460,7 @@ async function processMixedTeamSlots(
       set: {
         shooter1Id: teamLinkOnConflict(1, "incoming"),
         shooter2Id: teamLinkOnConflict(2, "incoming"),
+        clubName: sql`coalesce(excluded.club_name, ${mixedTeamResults.clubName})`,
         shooter1Name: sql`excluded.shooter1_name`,
         shooter2Name: sql`excluded.shooter2_name`,
         shooter1Detail: sql`coalesce(excluded.shooter1_detail, ${mixedTeamResults.shooter1Detail})`,
@@ -456,8 +478,15 @@ async function processMixedTeamSlots(
         remarkDetails: mergeRemarks(mixedTeamResults.remarkDetails),
       },
     })
-    .returning({ id: mixedTeamResults.id });
+    .returning({ id: mixedTeamResults.id, disciplineId: mixedTeamResults.disciplineId, category: mixedTeamResults.category, nocCode: mixedTeamResults.nocCode, teamNumber: mixedTeamResults.teamNumber, shooter1Name: mixedTeamResults.shooter1Name, shooter2Name: mixedTeamResults.shooter2Name });
   lastWritten.set(snapshotKey, snapshot);
+
+  if (teamShots.length) {
+    // Pogoci su dodatak: greška pri njihovom upisu ne sme da zadrži rezultate.
+    const teamIds = new Map(written.map((w) => [`${w.disciplineId}|${w.category}|${pairKey(w)}`, w.id]));
+    await writeTeamShots(teamShots.flatMap(({ team, ...s }) => { const teamId = teamIds.get(team); return teamId == null ? [] : [{ ...s, teamId }]; }))
+      .catch((e) => console.error(`[relay] comp ${competitionId} team shots:`, e));
+  }
 
   return written.length;
 }
@@ -501,7 +530,7 @@ async function resolveOrCreateShooter(
  * i poruka operateru/adminu. Ključ poruke pamti napravljeni profil, pa ponovljeno slanje ne pravi duplikat.
  */
 async function resolveOrCreateRelayShooter(
-  r: SiusLiveResult,
+  r: Pick<SiusLiveResult, "firstName" | "lastName" | "nation" | "birthYear">,
   roster: ShooterRoster,
   age: AgeContext,
   competitionId: number,

@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
+import { MIXED_TEAM_CODES } from "@shootermarkt/adapters/sius/public-adapter";
 import { competitions, disciplines, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
 import { parseLane, parseResult, type LaneRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
-import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, START_UNIT, withoutShots } from "@/lib/relay";
+import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, START_UNIT, withoutShots, youthGroup } from "@/lib/relay";
 import { broadcastLive, liveInterval, liveState, touchRelay } from "@/lib/live-viewers";
 import { revalidateCompetitionPages } from "@/lib/revalidate-public";
 
@@ -126,9 +127,9 @@ export async function POST(req: NextRequest) {
     console.error(`[live] comp ${comp.id}:`, e);
     return null;
   });
-  // Lista je postala zvanična: gledaoci povlače stranicu (hici uživo to ne nose).
-  const official = [...new Set(changed.filter((u) => u.discipline && /OFFICIAL$/.test(u.status) && known.get(u.unitCode)?.status !== u.status).map((u) => u.discipline!))];
-  if (viewers && official.length > 0) await broadcastLive(comp.id, viewers, official.map((discipline) => ({ discipline, event: "refresh", payload: {} })));
+  // Lista je postala zvanična ili se puca finale: gledaoci povlače stranicu (hici uživo to ne nose).
+  const official = [...new Set(changed.filter((u) => u.discipline && (u.phase === "final" || (/OFFICIAL$/.test(u.status) && known.get(u.unitCode)?.status !== u.status))).map((u) => u.discipline!))];
+  if (viewers && official.length > 0) await broadcastLive(comp.id, viewers, official.map((discipline) => ({ discipline, event: "refresh", payload: { within: Math.min(5_000, viewers.total * 50) } })));
 
   const [summary, issues, [start]] = await Promise.all([
     db
@@ -193,12 +194,21 @@ async function liveUnits(competitionId: number, year: number, changed: LiveUnit[
       changed.push(mqtt); // nove grupe se čuvaju i kad u ovom zahtevu nije bilo novih hitaca
     }
     const { units: merged, unplaced } = mergeLive(odf, mqtt, start);
+    const mixed = MIXED_TEAM_CODES.has(key.split("|")[0]);
+    if (mixed || key.endsWith("|final")) {
+      const groupsOf = await knownGroups(competitionId, mixed ? null : key.split("|")[0]);
+      for (const u of merged) {
+        const group = youthGroup(u, groupsOf);
+        // ako ta grupa već ima svoju listu, ona važi
+        if (!merged.some((o) => o !== u && relayCategory(o.group) === relayCategory(group))) u.group = group;
+      }
+    }
     out.push(...merged);
     if (!mqtt) continue;
     const issueKey = GROUP_ISSUE + key;
     if (unplaced.length > 0) {
       const names = unplaced.slice(0, 3).map((r) => `${r.lastName} ${r.firstName ?? ""} (${r.bib})`.trim()).join(", ");
-      const message = `${key.replace("|", " ")}: ${unplaced.length} strelaca bez grupe (npr. ${names}) se ne vidi na sajtu. Otvori rang listu njihove grupe u SiusRank-u ili ubaci tabelu prijava.`;
+      const message = `${key.replace("|", " ")}: ${unplaced.length} strelaca bez grupe (npr. ${names}) se ne vidi na sajtu. ${mixed ? "Otvori ekipnu rang listu u SiusRank-u (Relay mora biti 0.5.1 ili noviji)." : "Otvori rang listu njihove grupe u SiusRank-u ili ubaci tabelu prijava."}`;
       // Poruka prati stanje: ponovo se otvara dok ih ima, a zatvara sama kad svi dobiju grupu.
       await db.insert(relayIssues).values({ competitionId, key: issueKey, message }).onConflictDoUpdate({
         target: [relayIssues.competitionId, relayIssues.key],
@@ -210,6 +220,20 @@ async function liveUnits(competitionId: number, year: number, changed: LiveUnit[
         .where(and(eq(relayIssues.competitionId, competitionId), eq(relayIssues.key, issueKey), isNull(relayIssues.resolvedAt)));
     }
   }
+  return out;
+}
+
+/** Startni broj → grupe iz kvalifikacija (jedne discipline, ili svih pojedinačnih za miks) i prijava. */
+async function knownGroups(competitionId: number, discipline: string | null): Promise<Map<string, string[]>> {
+  const rows = await db.execute<{ bib: string; grp: string }>(sql`
+    select distinct r->>'bib' as bib, coalesce(r->>'group', s.payload->>'group') as grp
+    from relay_snapshots s, jsonb_array_elements(s.payload->'rows') r
+    where s.competition_id = ${competitionId} and r->>'bib' is not null
+      and (s.unit_code = ${START_UNIT} or (s.payload->>'phase' = 'qual'
+        and ${discipline ? sql`s.payload->>'discipline' = ${discipline}` : sql`s.payload->>'discipline' !~ 'MT$'`}))
+  `);
+  const out = new Map<string, string[]>();
+  for (const { bib, grp } of rows) if (relayCategory(grp) && grp) out.set(bib, [...(out.get(bib) ?? []), grp]);
   return out;
 }
 

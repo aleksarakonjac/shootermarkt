@@ -84,8 +84,10 @@ const FIRE_STAGE = { precision: { sr: "Precizna paljba", en: "Precision" }, rapi
  * - "hide" → prikazana, dugme je sakriva (profil strelca).
  * Ništa ne prikazuje dok nema pogodaka.
  */
-export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }: {
+export function ResultShots({ resultId, team, disciplineCode, locale, toggle, stage }: {
+  /** Rezultat; za člana miks tima id strelca (po njemu stižu hici uživo). */
   resultId: number;
+  team?: { id: number; member: 1 | 2 };
   disciplineCode: string;
   locale: string;
   toggle?: "show" | "hide";
@@ -97,6 +99,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
   const [open, setOpen] = useState(toggle !== "show");
   const { connected, byResult } = useContext(LiveShotsContext);
   const liveShots = byResult.get(resultId);
+  const url = team ? `/api/mixed-results/${team.id}/shots/${team.member}` : `/api/results/${resultId}/shots`;
   const connectedRef = useRef(connected);
   useEffect(() => { connectedRef.current = connected; }, [connected]);
   const [loaded, setStages] = useState<Stage[] | null>(null);
@@ -130,7 +133,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = () =>
-      fetch(`/api/results/${resultId}/shots`)
+      fetch(url)
         .then((r) => (r.ok ? r.json() : { stages: [] }))
         .then((d: { stages: Stage[] }) => {
           if (!alive) return;
@@ -140,7 +143,7 @@ export function ResultShots({ resultId, disciplineCode, locale, toggle, stage }:
         .catch(() => alive && setStages((s) => s ?? []));
     load();
     return () => { alive = false; clearTimeout(timer); };
-  }, [resultId, drawable, open]);
+  }, [url, drawable, open]);
 
   if (!drawable) return null;
   const withShots = stages?.filter((s) => s.shots.length > 0 && (!stage || s.stage === stage)) ?? [];
