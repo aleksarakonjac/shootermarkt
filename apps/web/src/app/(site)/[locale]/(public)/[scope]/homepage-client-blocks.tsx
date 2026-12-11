@@ -453,7 +453,7 @@ export function HomepageMainClient({ initialData }: { initialData?: HomepageMain
                       {name}
                     </span>
                     <span className="flex min-w-0 items-center gap-3 sm:contents">
-                      <CompetitionPlace location={item.location} countryCode2={item.countryCode2} nocCode={item.nocCode} className="min-w-0 shrink sm:max-w-[16rem]" />
+                      <CompetitionPlace location={(locale === "en" ? item.locationEn : item.locationSr) ?? item.location} countryCode2={item.countryCode2} nocCode={item.nocCode} className="min-w-0 shrink sm:max-w-[16rem]" />
                       <span className="ml-auto shrink-0 whitespace-nowrap text-xs font-semibold tabular-nums text-[var(--muted)]">{formatCompetitionDate(item.date, item.dateEnd)}</span>
                     </span>
                   </span>
@@ -517,7 +517,7 @@ export function HomepageMainClient({ initialData }: { initialData?: HomepageMain
                 <h3 className="font-[family-name:var(--font-barlow-condensed)] text-xl sm:text-2xl font-extrabold uppercase leading-tight line-clamp-2 group-hover:text-[var(--brand-primary)] transition-colors">
                   {name}
                 </h3>
-                <CompetitionPlace location={lead.location} countryCode2={lead.countryCode2} nocCode={lead.nocCode} display />
+                <CompetitionPlace location={(locale === "en" ? lead.locationEn : lead.locationSr) ?? lead.location} countryCode2={lead.countryCode2} nocCode={lead.nocCode} display />
               </div>
             </ScopedLink>
             <CompetitionHonors honors={lead.honors} locale={locale} logoUrl={lead.logoUrl} title={lead.honorsTitle} titleEn={lead.honorsTitleEn} bareLogo={!lead.honorsLogoFramed} compact className="mt-3" />
