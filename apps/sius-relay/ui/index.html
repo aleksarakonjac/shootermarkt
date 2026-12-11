@@ -8,13 +8,19 @@
 </head>
 <body>
   <header>
-    <h1>Shootermarkt Relay</h1>
+    <h1>Shootermarkt Relay <small id="version"></small></h1>
     <div class="lights">
       <div class="light" id="l-sius"><span class="dot"></span><div><b>SiusRank ODF</b><small id="t-sius">—</small></div></div>
       <div class="light" id="l-mqtt"><span class="dot"></span><div><b>SiusRank uživo</b><small id="t-mqtt">—</small></div></div>
       <div class="light" id="l-site"><span class="dot"></span><div><b>Sajt</b><small id="t-site">—</small></div></div>
     </div>
   </header>
+
+  <div id="update" role="status" hidden>
+    <span id="update-text"></span>
+    <button id="update-btn">Ažuriraj</button>
+    <button id="update-later" class="ghost">Kasnije</button>
+  </div>
 
   <main>
     <section>

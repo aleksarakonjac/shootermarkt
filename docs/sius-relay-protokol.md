@@ -64,3 +64,13 @@ Provera prijava na WYC 2026: svih 135 strelaca koje je SiusRank imao u uzrasnim 
 
 Test na kom se zasniva ovaj protokol: replay WYC 2026 ARW u VM-u (2026-12-09), 3 smene, U16/U18/U21, bez
 otvorenih lista. MQTT je pokrio svih 83 strelca odmah. ODF nije poslao nijednu grupu.
+
+## Nova verzija Relay-a
+
+Relay sam proverava da li postoji nova verzija i nudi dugme „Ažuriraj“; ništa ne instalira bez klika. Objavljivanje:
+
+1. podigni verziju u `apps/sius-relay/src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` i `package.json`;
+2. push na `main`, pa tag `relay-vX.Y.Z` (isti broj). GitHub napravi potpisanu instalaciju i objavi je.
+
+Ključ za potpis: `~/.tauri/shootermarkt-relay.key` i GitHub tajna `TAURI_SIGNING_PRIVATE_KEY`. Bez njega instalirane
+aplikacije ne mogu više da se ažuriraju same.

@@ -6,6 +6,7 @@ mod relay;
 use relay::{client, error_of, lock, Settings, State};
 use serde_json::Value;
 use tauri::Manager;
+use tauri_plugin_updater::UpdaterExt;
 
 #[tauri::command]
 fn status(state: tauri::State<State>) -> Value {
@@ -107,6 +108,26 @@ async fn upload_start_list(state: tauri::State<'_, State>, name: String, bytes: 
     .map_err(|e| e.to_string())?
 }
 
+/// Newer signed version on GitHub, if any. Checking never touches the relay; a failure just means "try later".
+#[tauri::command]
+async fn check_update(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    Ok(find_update(&app).await?.map(|u| u.version))
+}
+
+/// Runs only on the operator's click: downloads, verifies the signature, installs and restarts the app.
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    let Some(update) = find_update(&app).await? else { return Err("Nema nove verzije".into()) };
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| format!("ažuriranje nije uspelo: {e}"))?;
+    app.restart() // Windows never gets here: the installer closes and reopens the app
+}
+
+async fn find_update(app: &tauri::AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
+    // the limit also covers the download (~3 MB) on slow range Wi-Fi
+    let updater = app.updater_builder().timeout(std::time::Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
+    updater.check().await.map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         // two copies would push the same competition twice at once
@@ -116,13 +137,14 @@ fn main() {
                 let _ = w.set_focus();
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let paths = app.path();
             let state = relay::init(paths.app_config_dir()?, paths.app_data_dir()?);
             app.manage(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![status, save_settings, select_competition, list_competitions, create_competition, upload_start_list])
+        .invoke_handler(tauri::generate_handler![status, save_settings, select_competition, list_competitions, create_competition, upload_start_list, check_update, install_update])
         .run(tauri::generate_context!())
         .expect("error while running Shootermarkt Relay");
 }

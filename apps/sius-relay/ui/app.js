@@ -7,6 +7,7 @@ const CATEGORY = { senior: 'Seniori', junior: 'Juniori', mladji_junior: 'Mlađi 
 let competitions = [];
 let settingsLoaded = false;
 let currentId = null;
+let sending = false;
 
 function toast(text, err = false) {
   const t = $('toast');
@@ -39,6 +40,7 @@ function cell(text, cls) {
 function render(st) {
   const s = st.settings;
   currentId = s.competitionId;
+  sending = Boolean(s.competitionId && st.pushOkAt && st.now - st.pushOkAt < 300);
   if (!settingsLoaded) {
     const f = $('settings');
     f.server.value = s.server;
@@ -259,6 +261,54 @@ $('drop').ondrop = (e) => {
   $('drop').classList.remove('over');
   uploadStartList(e.dataTransfer.files[0]);
 };
+
+// Updates: offered, never installed on their own — a restart in the middle of a match is the operator's call.
+let updateVersion = null;
+let updateLater = null; // version the operator put off; asked again on the next start
+let updateSure = false;
+
+function offerUpdate() {
+  updateSure = false;
+  $('update').hidden = !updateVersion || updateVersion === updateLater;
+  $('update-text').textContent = `Dostupna je nova verzija (${updateVersion}).`;
+  $('update-btn').textContent = 'Ažuriraj';
+}
+async function checkUpdate() {
+  try {
+    const found = await invoke('check_update');
+    if (found !== updateVersion && !$('update-btn').disabled) {
+      updateVersion = found;
+      offerUpdate();
+    }
+  } catch (e) {
+    console.warn('update check', e); // no internet: the relay works on, the next check tries again
+  }
+}
+$('update-later').onclick = () => {
+  updateLater = updateVersion;
+  offerUpdate();
+};
+$('update-btn').onclick = async () => {
+  if (sending && !updateSure) {
+    updateSure = true;
+    $('update-text').textContent = 'Rezultati se upravo šalju. Ažuriranje prekida slanje na oko jedan minut, pa se samo nastavlja.';
+    $('update-btn').textContent = 'Ipak ažuriraj';
+    return;
+  }
+  $('update-btn').disabled = $('update-later').disabled = true;
+  $('update-text').textContent = 'Preuzimam novu verziju, aplikacija će se sama ponovo pokrenuti…';
+  try {
+    await invoke('install_update');
+  } catch (e) {
+    offerUpdate();
+    toast(String(e), true);
+  } finally {
+    $('update-btn').disabled = $('update-later').disabled = false;
+  }
+};
+window.__TAURI__.app.getVersion().then((v) => ($('version').textContent = v));
+checkUpdate();
+setInterval(checkUpdate, 60 * 60 * 1000);
 
 tick();
 setInterval(tick, 1000);
