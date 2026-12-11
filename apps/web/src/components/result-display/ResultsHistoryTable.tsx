@@ -276,7 +276,7 @@ export function ResultsHistoryTable({ results, allLabel = "Sve", locale = "sr", 
                               {...(canExpand ? { type: "button" as const, onClick: () => setExpanded(isExpanded ? null : r.rowKey), "aria-expanded": isExpanded } : {})}
                               className={`grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 rounded-md px-1.5 py-1.5 text-left transition-colors sm:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_7.5rem_11rem] sm:px-2 lg:grid-cols-[minmax(0,13.5rem)_minmax(0,7.5rem)_minmax(0,1fr)_9rem_11rem] lg:gap-x-5 lg:py-2 ${canExpand ? "cursor-pointer hover:bg-[var(--surface-2)]" : "cursor-default"} ${isExpanded ? "bg-[var(--surface-2)]" : ""}`}
                             >
-                              <span className="order-1 min-w-0 font-medium leading-snug text-[var(--ink)]">{rowName(r, locale)}</span>
+                              <span className="order-1 min-w-0 font-medium leading-snug text-[var(--ink)]">{rowName(r, locale)}{isTeam && <span className="ml-2 inline-flex rounded bg-[var(--brand-primary)] px-1.5 py-0.5 align-middle text-[0.65rem] font-bold uppercase leading-none tracking-wide text-white">{en ? "Team" : "Ekipno"}</span>}</span>
                               <span className="order-3 min-w-0 truncate text-[0.7rem] text-[var(--muted)] sm:order-2 sm:text-xs">
                                 {[extra, ageLabel].filter(Boolean).join(" · ")}
                               </span>
@@ -299,7 +299,7 @@ export function ResultsHistoryTable({ results, allLabel = "Sve", locale = "sr", 
                               </span>
                               <span className={`order-4 ${hasLine2 ? "flex" : "max-sm:hidden sm:flex"} items-center justify-end gap-1.5 whitespace-nowrap font-[family-name:var(--font-jetbrains-mono)] text-[0.7rem] tabular-nums text-[var(--muted)] sm:text-xs`}>
                                 {isTeam ? (
-                                  <><span className="text-[0.6rem] font-semibold uppercase tracking-wide text-[var(--subtle)]">{en ? "Team" : "Ekipno"}</span><MedalOrRank rank={r.qualRank} locale={locale} /></>
+                                  <MedalOrRank rank={r.qualRank} locale={locale} />
                                 ) : isSolo ? (
                                   soloFinal && r.finalTotal != null
                                     ? <><MedalOrRank rank={r.finalRank} locale={locale} /><span>{en ? "match" : "meč"} {Math.round(parseFloat(r.finalTotal))} : {soloFinal.opponentTotal ?? "—"}{shootOff}</span></>
