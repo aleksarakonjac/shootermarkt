@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { unknownLanes, parseLane } from './odf.ts';
+import { laneRemarks, unknownLanes, parseLane } from './odf.ts';
 
 // Real exerciseviewdata message (SiusRank 15.0.1, simulator replay of WYC 2026 ARW); athlete replaced with an invented one.
 const lane = readFileSync(new URL('./fixtures/siusrank-arw-qual-lane.mqtt.json', import.meta.url), 'utf8');
@@ -44,4 +44,13 @@ test('domestic event names: Serbian, bare code, no men/women; an unknown one is 
     assert.equal(parseLane(lane(name))?.key, key);
   assert.equal(parseLane(lane('50m Rifle 3 Positions')), null);
   assert.deepEqual(unknownLanes([lane('Skeet'), lane('APM'), lane('APM', 'Final'), 'x']), ['„Skeet“ / „Qualification“']);
+});
+
+test('a status the operator set travels as irm, also without shots', () => {
+  const d = JSON.parse(lane);
+  const dns = parseLane(JSON.stringify({ ...d, DisplayTotalString: 'DNS', ShotsInGroup: [], SelectedShot: null }))!;
+  assert.equal(dns.row.irm, 'DNS');
+  assert.equal(parseLane(lane)!.row.irm, null);
+  assert.deepEqual(laneRemarks([lane]), []);
+  assert.match(laneRemarks([JSON.stringify({ ...d, Comment: 'DNF' })])[0], /DNF/);
 });

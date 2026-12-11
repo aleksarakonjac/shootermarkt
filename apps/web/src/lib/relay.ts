@@ -183,7 +183,7 @@ export const withoutShots = (u: LiveUnit): LiveUnit => ({ ...u, rows: u.rows.map
 /** 32-bit otisak sadržaja: verzija MQTT jedinice menja se i kad se hitac ispravi (isti broj hitaca). */
 function fingerprint(rows: LiveRow[]): number {
   let h = 0;
-  for (const c of JSON.stringify(rows.map((r) => [r.bib, r.total, r.inners, r.shotNum, r.rank, r.group]))) h = (h * 31 + c.charCodeAt(0)) | 0;
+  for (const c of JSON.stringify(rows.map((r) => [r.bib, r.total, r.inners, r.shotNum, r.rank, r.group, r.irm]))) h = (h * 31 + c.charCodeAt(0)) | 0;
   return h;
 }
 
@@ -272,7 +272,7 @@ export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: L
 
   const unplaced: LiveRow[] = [];
   for (const row of mqtt?.rows ?? []) {
-    if (!row.shotNum) continue; // probni hici / nije počeo
+    if (!row.shotNum && !row.irm) continue; // probni hici / nije počeo (DNS ide i bez hitaca)
     const entry = entries.get(row.bib);
     const groups = member.get(row.bib ?? "") ?? (entry?.group ? [odfName(entry.group)] : row.group && row.group !== "?" ? [row.group] : []);
     if (groups.length === 0) unplaced.push(row);
@@ -284,14 +284,14 @@ export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: L
       }
       if (DONE.has(u.status)) continue; // zvanična lista se ne dira
       const i = u.rows.findIndex((r) => r.bib === row.bib);
-      if (i >= 0 && (u.rows[i].shotNum ?? 0) >= row.shotNum) {
+      if (i >= 0 && (u.rows[i].shotNum ?? 0) >= (row.shotNum ?? 0) && !(row.irm && !u.rows[i].irm)) {
         // ODF pobeđuje, ali sačuvana ODF lista nema pogotke: nov MQTT hit se ne gubi.
         if (u.rows[i].shotNum === row.shotNum && !u.rows[i].shots?.length && row.shots?.length) u.rows[i] = { ...u.rows[i], shots: row.shots };
         continue;
       }
       const { group: _, ...live } = { ...row, birthYear: row.birthYear ?? entry?.birthYear ?? null };
       u.rows[i >= 0 ? i : u.rows.length] = i >= 0
-        ? { ...u.rows[i], total: live.total, inners: live.inners, series: live.series, shotNum: live.shotNum, shots: live.shots }
+        ? { ...u.rows[i], total: live.total, inners: live.inners, series: live.series, shotNum: live.shotNum, shots: live.shots, irm: live.irm ?? u.rows[i].irm }
         : live;
     }
   }

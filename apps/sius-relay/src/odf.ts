@@ -369,6 +369,7 @@ function laneRow(d: any): LaneRow | null {
     shot(laneNum(s.ShotNumber), s.Scores?.[0], mm(s.XCoordinateInM), mm(s.YCoordinateInM), s.TimeStamp, s.InnerTen === true))).filter((s) => s.n <= fired);
   const total = laneNum(/^\s*\d+(\.\d+)?/.exec(String(d.ShootTotal?.[0] ?? ''))?.[0]); // pistol: "275-  5x"
   const u = d.User;
+  const irm = laneStatus(d);
   return {
     key: `${discipline}|${phase}`,
     exerciseId: String(d.ExerciseId ?? ''),
@@ -390,8 +391,25 @@ function laneRow(d: any): LaneRow | null {
       shotNum: fired,
       shots: all,
       qualMark: null,
-      irm: null,
+      irm,
       eliminated: false,
     },
   };
+}
+
+/** DNS / DNF / DSQ the operator set in SiusRank. Where SiusRank puts it in this message is not verified yet, so every text field is searched. */
+const laneStatus = (d: any): string | null =>
+  /\b(DNS|DNF|DSQ)\b/.exec([d.DisplayTotalString, d.ShootTotal?.[0], d.Comment, d.Rank, d.ExerciseProgress].map(text).join(' ').toUpperCase())?.[1] ?? null;
+
+/** Text fields that are neither a score nor empty, as "bib: …" — to learn how SiusRank marks a status here. */
+export function laneRemarks(lanes: string[]): string[] {
+  const out = new Set<string>();
+  for (const json of lanes) {
+    try {
+      const d = JSON.parse(json);
+      const f = [d.DisplayTotalString, d.Comment, d.Rank, d.ExerciseProgress].map(text).filter((v) => v && !/^[\d.\s x-]+$/i.test(v));
+      if (f.length) out.add(`${text(d?.User?.MemberId)}: ${f.join(' / ')} (state ${text(d.ExerciseState)})`);
+    } catch { /* not JSON */ }
+  }
+  return [...out].slice(0, 8);
 }

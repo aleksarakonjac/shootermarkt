@@ -222,3 +222,14 @@ describe("mixed team", () => {
     expect(youthGroup(mixed({ rows: [team(member("1", 90, 10), member("2", 90, 10))] }), new Map([["1", ["U16"]]]))).toBe("U21");
   });
 });
+
+describe("MQTT status", () => {
+  it("a DNS without shots is placed by the entry list", () => {
+    const row = { rank: null, sortOrder: 0, bib: "7", firstName: "A", lastName: "B", organisation: null, birthYear: null, gender: null, firingPoint: null, total: null, inners: null, series: [], seriesNum: null, shotNum: 0, qualMark: null, irm: "DNS", eliminated: false };
+    const mqtt = { competitionCode: "", unitCode: "mqtt|APM|qual", version: 1, status: "LIVE", discipline: "APM", phase: "qual" as const, eventName: "x", group: null, generatedAt: null, rows: [row] };
+    const start = { ...mqtt, unitCode: "start|", rows: [{ ...row, irm: null, group: "Seniori" }] };
+    const { units, unplaced } = mergeLive([], mqtt, start);
+    expect(unplaced).toEqual([]);
+    expect(units[0].rows[0].irm).toBe("DNS");
+  });
+});

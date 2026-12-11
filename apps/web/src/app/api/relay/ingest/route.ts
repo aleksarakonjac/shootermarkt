@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-
 import { db } from "@shootermarkt/db";
 import { MIXED_TEAM_CODES } from "@shootermarkt/adapters/sius/public-adapter";
 import { competitions, disciplines, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
-import { parseLane, parseResult, unknownLanes, type LaneRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
+import { laneRemarks, parseLane, parseResult, unknownLanes, type LaneRow, type LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
 import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, START_UNIT, withoutShots, youthGroup } from "@/lib/relay";
@@ -80,6 +80,16 @@ export async function POST(req: NextRequest) {
       set: { message, resolvedAt: null },
       setWhere: ne(relayIssues.message, message),
     }).catch((e) => console.error(`[relay] comp ${comp.id} unknown lanes:`, e));
+  }
+  // Privremeno: kako SiusRank u MQTT-u označava DNS/DNF/DSQ još nije provereno; poruka pokazuje šta stiže.
+  const remarks = laneRemarks(lanes);
+  if (remarks.length > 0) {
+    const message = `Status sa SiusRank-a (MQTT): ${remarks.join("; ")}`;
+    await db.insert(relayIssues).values({ competitionId: comp.id, key: "mqtt-status", message }).onConflictDoUpdate({
+      target: [relayIssues.competitionId, relayIssues.key],
+      set: { message, resolvedAt: null },
+      setWhere: ne(relayIssues.message, message),
+    }).catch((e) => console.error(`[relay] comp ${comp.id} lane remarks:`, e));
   }
   const laneRows = lanes.map(parseLane).filter((l): l is LaneRow => !!l);
   const reprocess = stored.filter((s) => s.unitCode.startsWith(MQTT_UNIT) && s.version === REPROCESS).map((s) => s.unitCode);
