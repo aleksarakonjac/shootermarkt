@@ -16,7 +16,7 @@ describe("shots cache", () => {
 
   it("keeps live and empty responses short and untagged", () => {
     expect(shotsCacheHeaders({ competitionId: 14, resultId: 7, live: true, empty: false })).toEqual({ "Cache-Control": "public, s-maxage=10" });
-    expect(shotsCacheHeaders({ competitionId: 14, resultId: 7, live: false, empty: true })).toEqual({ "Cache-Control": "public, s-maxage=300" });
+    expect(shotsCacheHeaders({ competitionId: 14, resultId: 7, live: false, empty: true })).toEqual({ "Cache-Control": "public, s-maxage=30" });
   });
 
   it("purges only the results whose shots were written, in one call", async () => {

@@ -15,6 +15,8 @@ type Stage = { stage: ShotStage; shots: Shot[]; live?: boolean };
 /** Dopunjava kvalifikacije hicima koji su stigli uživo (samo dok je faza u toku). */
 function withLive(stages: Stage[] | null, shots: Shot[] | undefined): Stage[] | null {
   if (!stages || !shots?.length) return stages;
+  // Meta otvorena pre prvog hica: server još nema fazu, hici uživo je otvaraju.
+  if (!stages.some((s) => s.stage === "qual")) return [...stages, { stage: "qual", shots: [...shots].sort((a, b) => a.n - b.n), live: true }];
   return stages.map((s) => {
     if (s.stage !== "qual" || !s.live) return s;
     const seen = new Set(s.shots.map((x) => x.n));
@@ -139,6 +141,8 @@ export function ResultShots({ resultId, team, disciplineCode, locale, toggle, st
           if (!alive) return;
           setStages(d.stages);
           if (d.stages.some((s) => s.live)) timer = setTimeout(load, connectedRef.current ? LIVE_CONNECTED_REFRESH_MS : LIVE_REFRESH_MS);
+          // još bez hitaca dok takmičenje ide uživo: proveri ponovo
+          else if (d.stages.length === 0 && connectedRef.current) timer = setTimeout(load, LIVE_REFRESH_MS);
         })
         .catch(() => alive && setStages((s) => s ?? []));
     load();

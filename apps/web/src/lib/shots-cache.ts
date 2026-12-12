@@ -13,7 +13,7 @@ export const shotsTeamTag = (teamId: number) => `shots-team-${teamId}`;
 export function shotsCacheHeaders(o: { competitionId: number; live: boolean; empty: boolean } & ({ resultId: number } | { teamId: number })): Record<string, string> {
   // Faza u toku: kratko, da gledaoci istog strelca dele jedan odgovor. Bez ičega: cron/backfill mogu uskoro dopuniti.
   if (o.live) return { "Cache-Control": "public, s-maxage=10" };
-  if (o.empty) return { "Cache-Control": "public, s-maxage=300" };
+  if (o.empty) return { "Cache-Control": "public, s-maxage=30" }; // i strelac koji tek počinje (relay uživo)
   return {
     // Pregledač kratko (nema purge-a), CDN godinu dana uz brisanje po tagu.
     "Cache-Control": "public, max-age=300",

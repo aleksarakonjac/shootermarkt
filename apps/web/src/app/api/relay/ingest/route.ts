@@ -9,6 +9,8 @@ import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
 import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, sdLaneRows, START_UNIT, startListUnits, withoutShots, youthGroup, type SdKnown } from "@/lib/relay";
 import { broadcastLive, liveInterval, liveState, touchRelay } from "@/lib/live-viewers";
+import { packShots, type LiveTuple } from "@/lib/live-patch";
+import { toShots } from "@/lib/relay-shots";
 import { revalidateCompetitionPages } from "@/lib/revalidate-public";
 
 export const maxDuration = 60;
@@ -23,6 +25,9 @@ const MAX_JSON = 30 * 1024 * 1024; // posle gunzip-a; XML sa SHOTINFO po hicu je
 // (agent ponovo pošalje sve na ~30 s) samo osveži received_at. Snapshot se upisuje tek posle
 // uspešne obrade: ako obrada pukne, agent dobije 500, pošalje ponovo i obrada se ponovi.
 // Agent šalje jedan po jedan zahtev, pa se obrade istog takmičenja ne preklapaju.
+/** SiusData hici po strelcu u poruci uživo: ingest stiže na ~30 s, pa poslednjih 10 pokriva i brzog strelca. */
+const SD_SHOTS_PER_MESSAGE = 10;
+
 export async function POST(req: NextRequest) {
   if (!relayAuthorized(req.headers.get("authorization"))) {
     return NextResponse.json({ error: "Pogrešan token" }, { status: 401 });
@@ -187,6 +192,19 @@ export async function POST(req: NextRequest) {
   // Lista je postala zvanična ili se puca finale: gledaoci povlače stranicu (hici uživo to ne nose).
   const official = [...new Set(changed.filter((u) => u.discipline && (u.phase === "final" || (/OFFICIAL$/.test(u.status) && known.get(u.unitCode)?.status !== u.status))).map((u) => u.discipline!))];
   if (viewers && official.length > 0) await broadcastLive(comp.id, viewers, official.map((discipline) => ({ discipline, event: "refresh", payload: { within: Math.min(5_000, viewers.total * 50) } })));
+  // SiusData hici (strelci van aktivne faze SiusRank-a) ne prolaze kroz /api/relay/live: gledaocima idu odavde.
+  if (viewers && viewers.total > 0) {
+    const sd = new Map<string, LiveTuple[]>();
+    for (const u of mqtt) {
+      if (!u.discipline || !changed.includes(u)) continue;
+      for (const r of u.rows) {
+        const shooterId = r.sd && r.shotNum && r.total != null ? viewers.bibs[`${u.discipline}|${r.bib}`] : undefined;
+        if (!shooterId) continue;
+        sd.set(u.discipline, [...(sd.get(u.discipline) ?? []), [shooterId, r.total!, r.inners, r.series, r.shotNum!, packShots(toShots(u.discipline, "qual", (r.shots ?? []).slice(-SD_SHOTS_PER_MESSAGE)))]]);
+      }
+    }
+    if (sd.size > 0) await broadcastLive(comp.id, viewers, [...sd].map(([discipline, r]) => ({ discipline, event: "shots" as const, payload: { r } })));
+  }
 
   const [summary, issues, [start]] = await Promise.all([
     db
