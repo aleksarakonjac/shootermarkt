@@ -94,3 +94,27 @@ export function parseStartList(sheets: unknown[][][]): StartListResult {
     noGroup: [...bibs].filter((b) => !groups.has(b)),
   };
 }
+
+/**
+ * SiusRank startna lista jednog događaja: Exports/10m/<EV>/3_QUAL/<EV>.Q.stl.csv (npr. ARJM.Q.stl.csv). Bez zaglavlja,
+ * ";bib;"PREZIME";"Ime";"PREZIME Ime";"SRB";…". Događaj iz imena fajla daje disciplinu i kategoriju (J = juniori).
+ * Sigurnije od ručnog Excel-a: to je baš ono što SiusRank gađa.
+ */
+export function parseStl(fileName: string, text: string): { event: string; entries: StartEntry[] } | null {
+  const m = /(?:^|[\\/])(A([RP])(J)?([MW]))\.Q\.stl\.csv$/i.exec(fileName);
+  if (!m) return null;
+  const [event, kind, junior, sex] = [m[1].toUpperCase(), m[2].toUpperCase(), !!m[3], m[4].toUpperCase()];
+  const seen = new Set<string>();
+  const entries: StartEntry[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const f = line.split(";").map((c) => c.trim().replace(/^"|"$/g, "").trim());
+    const bib = f[1] ?? "";
+    if (!/^\d{1,6}$/.test(bib) || seen.has(bib)) continue;
+    seen.add(bib);
+    entries.push({
+      bib, group: junior ? "JUNIORI" : "SENIORI", birthYear: null, lastName: f[2] ?? "", firstName: f[3] ?? "",
+      nation: /^[A-Z]{3}$/i.test(f[5] ?? "") ? f[5].toUpperCase() : "", discipline: `A${kind}${sex}`,
+    });
+  }
+  return { event, entries };
+}

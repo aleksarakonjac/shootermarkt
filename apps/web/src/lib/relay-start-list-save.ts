@@ -5,7 +5,7 @@ import { competitions, relaySnapshots } from "@shootermarkt/db/schema";
 import type { LiveRow, LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
 import { MQTT_UNIT, relayCategory, REPROCESS, START_UNIT } from "@/lib/relay";
-import { parseStartList, type StartEntry } from "@/lib/relay-start-list";
+import { parseStartList, parseStl, type StartEntry } from "@/lib/relay-start-list";
 
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
 const fail = (status: number, error: string) => ({ status, body: { error } });
@@ -29,6 +29,19 @@ export async function saveStartList(competitionId: number, fileName: string, byt
   if (!comp) return fail(404, "Takmičenje ne postoji.");
   if (comp.external || comp.past) return fail(403, "Prijave se učitavaju samo za tekuće ili buduće takmičenje bez ISSF/SIUS izvora.");
 
+  // SiusRank <EV>.Q.stl.csv: jedan događaj, menja samo svoje strelce; ostali događaji ostaju.
+  const stl = parseStl(fileName, bytes.toString("utf8"));
+  if (stl) {
+    if (stl.entries.length === 0) return fail(422, `U fajlu ${fileName} nema strelaca.`);
+    await updateStart(competitionId, (rows) => withEvent(rows, stl.event, stl.entries));
+    const unknown = await withoutProfile(competitionId, stl.entries).catch((e) => { console.error("[relay] start list names:", e); return [] as string[]; });
+    const lines = [
+      `${stl.event}: učitano ${stl.entries.length} strelaca (${stl.entries[0].discipline}, ${stl.entries[0].group}).`,
+      unknown.length ? `Bez profila na sajtu (${unknown.length}), biće napravljen nov: ${some(unknown)}. Proveri da li su imena tačno upisana.` : "",
+    ].filter(Boolean);
+    return { status: 200, body: { ok: true, count: stl.entries.length, lines } };
+  }
+
   let sheets: unknown[][][];
   try {
     const wb = XLSX.read(bytes, { type: "buffer", sheetRows: 5000 });
@@ -40,12 +53,10 @@ export async function saveStartList(competitionId: number, fileName: string, byt
   if (entries.length === 0) return fail(422, "U fajlu nema kolone sa startnim brojem (npr. „Start Number“) i kolone sa grupom (U16, U18, U21, Juniori, Seniori…).");
 
   const fromFile = new Set([...entries, ...disciplineOnly].map((e) => e.bib));
-  // Grupe koje je admin ručno dodelio ostaju, osim ako fajl za taj broj ima svoju.
+  // Grupe koje je admin ručno dodelio ostaju, osim ako fajl za taj broj ima svoju; isto i SiusRank startne liste (.stl.csv).
   await updateStart(competitionId, (rows) => [
-    ...[...entries, ...disciplineOnly.map((e) => ({ ...e, group: null }))].map((e) => ({
-      ...startRow(e.bib, e.group, e.birthYear), firstName: e.firstName || null, lastName: e.lastName, ...(e.discipline ? { discipline: e.discipline } : {}),
-    })),
-    ...rows.filter((r) => r.manual && !fromFile.has(r.bib ?? "")),
+    ...[...entries, ...disciplineOnly.map((e) => ({ ...e, group: null }))].map(fileRow),
+    ...rows.filter((r) => (r.manual || r.events?.length) && !fromFile.has(r.bib ?? "")),
   ]);
 
   // Provera imena je samo savet: ako pukne, grupe su već sačuvane.
@@ -83,7 +94,38 @@ export async function saveGroups(competitionId: number, groups: unknown): Promis
 }
 
 /** discipline: ARM/ARW/APM/APW iz prijava — SiusData po njoj svrstava strelce faze koju SiusRank nema aktivnu. */
-type StartRow = LiveRow & { manual?: true; discipline?: string };
+type StartRow = LiveRow & { manual?: true; discipline?: string; /** SiusRank događaji (<EV>.Q.stl.csv) u kojima je strelac */ events?: string[] };
+
+/**
+ * Startna lista događaja `event` zamenjuje samo taj događaj. Junior gađa i junior i senior događaj (ARJM + ARM):
+ * grupa je JUNIORI ako je u bilo kom J događaju; disciplina samo ako je jedna (dve discipline → ne pogađa se).
+ */
+export function withEvent(rows: StartRow[], event: string, entries: StartEntry[]): StartRow[] {
+  const file = new Map(entries.map((e) => [e.bib, e]));
+  const disc = (ev: string) => `A${ev[1]}${ev.at(-1)}`;
+  const shape = (r: StartRow, events: string[]): StartRow => {
+    const ds = new Set(events.map(disc));
+    const { discipline: _, ...rest } = r;
+    return { ...rest, events, group: r.manual ? r.group : events.some((x) => x[2] === "J") ? "JUNIORI" : "SENIORI", ...(ds.size === 1 ? { discipline: [...ds][0] } : {}) };
+  };
+  const out: StartRow[] = [];
+  for (const r of rows) {
+    const e = file.get(r.bib ?? "");
+    file.delete(r.bib ?? "");
+    if (!e && !r.events?.includes(event)) { out.push(r); continue; }
+    const events = [...(r.events ?? []).filter((x) => x !== event), ...(e ? [event] : [])];
+    if (events.length === 0 && !r.manual) continue; // više nije ni u jednom događaju
+    // red iz Excel-a (bez događaja) zamenjuje SiusRank lista; ručna grupa admina ostaje
+    const base = e && !r.events?.length && !r.manual ? fileRow(e) : e ? { ...r, firstName: e.firstName || r.firstName, lastName: e.lastName || r.lastName } : r;
+    out.push(shape(base, events));
+  }
+  for (const e of file.values()) out.push(shape(fileRow(e), [event]));
+  return out;
+}
+
+const fileRow = (e: Omit<StartEntry, "group"> & { group: string | null }): StartRow => ({
+  ...startRow(e.bib, e.group, e.birthYear), firstName: e.firstName || null, lastName: e.lastName, ...(e.discipline ? { discipline: e.discipline } : {}),
+});
 
 const startRow = (bib: string, group: string | null, birthYear: number | null): StartRow => ({
   rank: null, sortOrder: 0, bib, firstName: null, lastName: "", organisation: null, birthYear, gender: null, firingPoint: null,

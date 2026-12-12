@@ -342,7 +342,10 @@ export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: L
   for (const row of mqtt?.rows ?? []) {
     if (!row.shotNum && !row.irm) continue; // probni hici / nije počeo (DNS ide i bez hitaca)
     const entry = entries.get(row.bib);
-    const lists = member.get(row.bib ?? "") ?? (entry?.group ? [listOf(entry.group)] : row.group && row.group !== "?" ? [listOf(row.group)] : []);
+    // SiusRank startne liste: junior je i u junior i u senior događaju svoje discipline (ARJM + ARM)
+    const events = ((entry as { events?: string[] } | undefined)?.events ?? []).filter((x) => `A${x[1]}${x.at(-1)}` === mqtt?.discipline);
+    const fromStart = events.length ? [...new Set(events.map((x) => (x[2] === "J" ? "JUNIORI" : "SENIORI")))] : entry?.group ? [entry.group] : [];
+    const lists = member.get(row.bib ?? "") ?? (fromStart.length ? fromStart.map(listOf) : row.group && row.group !== "?" ? [listOf(row.group)] : []);
     if (lists.length === 0) unplaced.push(row);
     for (const k of lists) {
       let u = units.get(k);

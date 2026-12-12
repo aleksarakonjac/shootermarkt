@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseStartList } from "./relay-start-list";
+import { parseStartList, parseStl } from "./relay-start-list";
+import { withEvent } from "./relay-start-list-save";
 
 describe("parseStartList", () => {
   it("reads bib + group past title rows; the group column is the one with real groups", () => {
@@ -47,5 +48,43 @@ describe("domestic entry list (GP Beograd 2026 layout)", () => {
     ]);
     expect(r.entries[3].firstName).toBe("Lena");
     expect(r.noGroup).toEqual([]);
+  });
+});
+
+describe("parseStl (SiusRank Exports/10m/<EV>/3_QUAL/<EV>.Q.stl.csv)", () => {
+  const text = ';9001;"TESTOVIC";"Ana";"TESTOVIC Ana";"SRB";1;0;"Klub A";"6";6;"1";"23:51";6;1;"0.0";4;\r\n;9002;"PROBIC";"Marko";"PROBIC Marko";"SRB";1;0;"Klub B";"7";7;"1";"23:51";7;1;"0.0";4;\r\n\r\n';
+
+  it("event from the file name gives discipline and category", () => {
+    const r = parseStl("ARJW.Q.stl.csv", text)!;
+    expect(r.event).toBe("ARJW");
+    expect(r.entries.map((e) => [e.bib, e.group, e.discipline, e.lastName, e.firstName, e.nation])).toEqual([
+      ["9001", "JUNIORI", "ARW", "TESTOVIC", "Ana", "SRB"], ["9002", "JUNIORI", "ARW", "PROBIC", "Marko", "SRB"],
+    ]);
+    expect(parseStl("APM.Q.stl.csv", text)!.entries[0]).toMatchObject({ group: "SENIORI", discipline: "APM" });
+  });
+
+  it("other files are not start lists of an event", () => {
+    expect(parseStl("Startne liste.csv", text)).toBeNull();
+    expect(parseStl("Q10000FSA1112262351.1.ARM.0.001.csv", text)).toBeNull();
+  });
+});
+
+describe("withEvent (one SiusRank event list at a time)", () => {
+  const stl = (ev: string, bibs: string[]) => parseStl(`${ev}.Q.stl.csv`, bibs.map((b) => `;${b};"T${b}";"A";"T A";"SRB";1;`).join("\n"))!.entries;
+
+  it("a junior in ARJM and ARM stays JUNIORI/ARM; a shooter in two disciplines gets no discipline", () => {
+    let rows = withEvent([], "ARJM", stl("ARJM", ["1"]));
+    rows = withEvent(rows, "ARM", stl("ARM", ["1", "2"]));
+    rows = withEvent(rows, "APM", stl("APM", ["2"]));
+    expect(rows.map((r) => [r.bib, r.group, r.discipline, r.events])).toEqual([
+      ["1", "JUNIORI", "ARM", ["ARJM", "ARM"]], ["2", "SENIORI", undefined, ["ARM", "APM"]],
+    ]);
+  });
+
+  it("re-uploading an event replaces only that event; a manual group stays", () => {
+    let rows = withEvent([{ ...stl("ARW", ["9"])[0], rank: null, sortOrder: 0, organisation: null, gender: null, firingPoint: null, total: null, inners: null, series: [], seriesNum: null, shotNum: null, qualMark: null, irm: null, eliminated: false, group: "U18", manual: true, discipline: "ARW" }], "ARM", stl("ARM", ["1", "2"]));
+    rows = withEvent(rows, "ARW", stl("ARW", ["9", "3"]));
+    rows = withEvent(rows, "ARM", stl("ARM", ["2"]));
+    expect(rows.map((r) => [r.bib, r.group, r.discipline])).toEqual([["9", "U18", "ARW"], ["2", "SENIORI", "ARM"], ["3", "SENIORI", "ARW"]]);
   });
 });

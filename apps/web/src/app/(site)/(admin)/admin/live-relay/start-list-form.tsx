@@ -35,7 +35,7 @@ export function StartListForm({ competitions, selectedId }: {
     <section className="mb-6 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
       <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Grupe iz prijava</h2>
       <p className="mt-1 max-w-3xl text-sm text-[var(--muted)]">
-        Ubaci tabelu prijava pre takmičenja (Excel ili CSV sa startnim brojem i grupom). Tada operater ne mora da otvara rang listu svake grupe u SiusRank-u.
+        Ubaci SiusRank startne liste (Exports/10m/ARM/3_QUAL/ARM.Q.stl.csv, jednu po jednu za svaki događaj) ili tabelu prijava (Excel/CSV sa startnim brojem i grupom). Tada operater ne mora da otvara rang listu svake grupe u SiusRank-u.
       </p>
       <form onSubmit={submit} className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <select name="competitionId" aria-label="Takmičenje" required defaultValue={selectedId ?? ""} className="max-w-full rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5">

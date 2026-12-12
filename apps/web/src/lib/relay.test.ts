@@ -305,4 +305,10 @@ describe("junior events of their own (GP Beograd: ARM + ARJM, both 'Regulars')",
     expect(units.find((u) => u.unitCode === "ARJM|qual|Regulars")!.rows.map((r) => r.bib)).toContain("4");
     expect(units.find((u) => u.unitCode === "ARM|qual|Regulars")!.rows.map((r) => r.bib)).toEqual(["1"]);
   });
+  it("a junior from the SiusRank start lists (ARJM + ARM) goes on both lists", () => {
+    const start = unit({ unitCode: "start|", status: "START_LIST", discipline: null, phase: null, rows: [{ ...row({ bib: "4", group: "JUNIORI" }), events: ["ARJM", "ARM", "APW"] } as never] });
+    const mqtt = unit({ unitCode: "mqtt|ARM|qual", discipline: "ARM", rows: [row({ bib: "4", shotNum: 12, total: 125 })] });
+    const { units } = mergeLive([list("ARM", "10m AIR RIFLE MEN", ["1"]), list("ARJM", "10m AIR RIFLE JUNIOR MEN", ["2"])], mqtt, start);
+    expect(units.every((u) => u.rows.some((r) => r.bib === "4"))).toBe(true);
+  });
 });
