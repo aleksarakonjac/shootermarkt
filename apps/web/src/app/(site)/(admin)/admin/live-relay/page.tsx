@@ -126,7 +126,7 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
       .from(relayIssues)
       .leftJoin(shooters, eq(relayIssues.shooterId, shooters.id))
       .leftJoin(suggested, eq(relayIssues.suggestedShooterId, suggested.id))
-      .where(eq(relayIssues.competitionId, selected.id))
+      .where(and(eq(relayIssues.competitionId, selected.id), sql`not starts_with(${relayIssues.key}, 'live:')`))
       .orderBy(asc(relayIssues.createdAt)),
     db.select({ id: clubs.id, name: clubs.name }).from(clubs).orderBy(asc(clubs.name)),
   ]);

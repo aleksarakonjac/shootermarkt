@@ -56,6 +56,8 @@ export type DisciplineGroup = {
   apparatus: string | null;
   categories: Array<{
     category: AgeCategory;
+    /** Relay: kad je stigao prvi hitac faze (ISO); faza je UŽIVO još LIVE_FOR_MS od tada. */
+    liveSince?: { qual?: string; final?: string };
     results: Array<{
       id: number;
       shooterId: number;
@@ -603,6 +605,7 @@ function CompetitionOverview({
                         <span className="text-sm font-semibold text-[var(--ink)] truncate">
                           {categoryLabel(cat.category, locale)}
                         </span>
+                        <LivePhaseBadge since={[cat.liveSince?.qual, cat.liveSince?.final].filter(Boolean).sort().at(-1)} locale={locale} />
                         <span className="shrink-0 font-[family-name:var(--font-jetbrains-mono)] text-[0.68rem] text-[var(--muted)] leading-none self-center translate-y-px">
                           {cat.results.length}
                         </span>
@@ -859,6 +862,7 @@ function SingleCatRows({
             <span className="text-sm font-semibold text-[var(--ink)] truncate">
               {(PHASE_LABELS[locale] ?? PHASE_LABELS.en).qual}
             </span>
+            <LivePhaseBadge since={catData.liveSince?.qual} locale={locale} />
             <span className="shrink-0 font-[family-name:var(--font-jetbrains-mono)] text-[0.68rem] text-[var(--muted)] leading-none self-center translate-y-px">
               {catData.results.filter((r) => r.qualTotal != null).length}
             </span>
@@ -878,6 +882,7 @@ function SingleCatRows({
             <span className="text-sm font-semibold text-[var(--ink)] truncate">
               {(PHASE_LABELS[locale] ?? PHASE_LABELS.en).final}
             </span>
+            <LivePhaseBadge since={catData.liveSince?.final} locale={locale} />
           </div>
           <ChevronRight size={14} className="text-[var(--subtle)] group-hover:text-[var(--ink)] transition-colors duration-150" aria-hidden="true" />
         </button>
@@ -922,6 +927,26 @@ function MatchLabel({ group, className, categoryOnly }: { group: DisciplineGroup
 }
 
 // ── Phase badge ───────────────────────────────────────────────────────────────
+
+/** Faza je UŽIVO 90 min od prvog hica koji je stigao preko Relay-a. */
+const LIVE_FOR_MS = 90 * 60_000;
+
+function LivePhaseBadge({ since, locale }: { since?: string; locale: string }) {
+  const [now, setNow] = useState<number | null>(null); // posle hidratacije, da server i klijent crtaju isto
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const t = setInterval(tick, 60_000);
+    return () => { clearTimeout(first); clearInterval(t); };
+  }, []);
+  if (!since || now == null || now - Date.parse(since) > LIVE_FOR_MS) return null;
+  return (
+    <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.62rem] font-bold uppercase tracking-wide font-[family-name:var(--font-jetbrains-mono)] text-[oklch(0.55_0.2_25)] bg-[color-mix(in_oklch,oklch(0.6_0.2_25)_12%,transparent)]">
+      <span className="size-1.5 rounded-full bg-current animate-pulse" aria-hidden="true" />
+      {locale === "en" ? "Live" : "Uživo"}
+    </span>
+  );
+}
 
 function PhaseBadge({
   label,

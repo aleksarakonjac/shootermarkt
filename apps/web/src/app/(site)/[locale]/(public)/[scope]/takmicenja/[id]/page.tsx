@@ -13,11 +13,13 @@ import {
   shooterFormaCache,
   olympicQuotas,
   competitionScheduleExtras,
+  relayIssues,
 } from "@shootermarkt/db/schema";
-import { eq, asc, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { cache } from "react";
+import { LIVE_MARK } from "@/lib/relay-shots";
 import type { Metadata } from "next";
 import { ScopedLink } from "../../../components/ScopedLink";
 import { CATEGORY_RANK } from "@shootermarkt/db/pdf-import-types";
@@ -225,6 +227,17 @@ export default async function CompetitionPage({ params }: Props) {
   ).catch(() => []);
   const scheduleExtras: ScheduleExtra[] = extraRows.map((r) => ({ id: r.id, kind: r.kind as ScheduleExtra["kind"], title: r.title, disciplineCode: r.disciplineCode, startTime: r.startTime.toISOString(), endTime: r.endTime?.toISOString() ?? null }));
   const quotaResultIds = new Set(quotaRows.map((q) => q.resultId));
+  // Relay: kad je stigao prvi hitac faze (lib/relay-shots LIVE_MARK) → oznaka UŽIVO 90 min.
+  const liveMarks = comp.issfId || comp.siusId ? [] : await db
+    .select({ key: relayIssues.key, at: relayIssues.createdAt })
+    .from(relayIssues)
+    .where(and(eq(relayIssues.competitionId, compId), sql`starts_with(${relayIssues.key}, ${LIVE_MARK})`));
+  const liveAt = new Map(liveMarks.map((m) => [m.key.slice(LIVE_MARK.length), m.at.toISOString()]));
+  const liveSince = (r: { disciplineId: number; category: string; competitionEventId: number | null }) => {
+    const base = `${r.disciplineId}|${r.category}|${r.competitionEventId ?? ""}|`;
+    const qual = liveAt.get(base + "qual"), final = liveAt.get(base + "final");
+    return qual || final ? { liveSince: { ...(qual ? { qual } : {}), ...(final ? { final } : {}) } } : {};
+  };
 
   // SIUS import often can't match international athletes to an ISSF id at commit time —
   // fall back to a name+nation match against our shooters table so the profile link still works.
@@ -346,7 +359,7 @@ export default async function CompetitionPage({ params }: Props) {
     const catMapForDiscipline = categoryMap.get(key)!;
     if (!catMapForDiscipline.has(r.category)) {
       catsForDiscipline.push(r.category);
-      catMapForDiscipline.set(r.category, { category: r.category, results: [] });
+      catMapForDiscipline.set(r.category, { category: r.category, results: [], ...liveSince(r) });
     }
 
     catMapForDiscipline.get(r.category)!.results.push({

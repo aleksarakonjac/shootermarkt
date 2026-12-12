@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@shootermarkt/db";
-import { results, type AgeCategory, type Shot, type ShotStage } from "@shootermarkt/db/schema";
+import { relayIssues, results, type AgeCategory, type Shot, type ShotStage } from "@shootermarkt/db/schema";
 import type { LiveShot } from "@shootermarkt/sius-relay/odf";
 import { purgeShotsCache, purgeTeamShotsCache } from "@/lib/shots-cache";
 import { targetSpecFor } from "@/lib/target";
@@ -30,6 +30,8 @@ export function toShots(disciplineCode: string, stage: ShotStage, shots: LiveSho
  * Upisuje pogotke uz već upisane rezultate. MQTT šalje samo poslednje hice, pa se novi spajaju sa sačuvanim po
  * rednom broju (u samoj bazi, bez čitanja koordinata). Nepromenjen otisak (hitaca | zbir | gotovo) se ne upisuje.
  */
+export const LIVE_MARK = "live:";
+
 export async function writeRelayShots(competitionId: number, list: RelayShots[]): Promise<void> {
   const withShots = list.filter((s) => s.shots.length > 0);
   if (withShots.length === 0) return;
@@ -44,6 +46,13 @@ export async function writeRelayShots(competitionId: number, list: RelayShots[])
   for (const s of withShots) {
     const r = idOf.get(`${s.shooterId}|${s.disciplineId}|${s.category}|${s.competitionEventId ?? ""}`);
     if (r != null) rows.set(`${r}|${s.stage}`, { ...shotRow(s.disciplineCode, s.stage, s.shots, s.total, s.done), r, m: 0 });
+  }
+  // Prvi hitac faze (disciplina, kategorija, meč) → oznaka UŽIVO na stranici takmičenja (LIVE_MARK, 90 min).
+  // ponytail: beleška u relay_issues (rešena, admin je ne prikazuje) umesto nove tabele; nova tabela ako zatreba više od vremena.
+  const marks = [...new Set(withShots.filter((s) => !s.done).map((s) => `${LIVE_MARK}${s.disciplineId}|${s.category}|${s.competitionEventId ?? ""}|${s.stage}`))];
+  if (marks.length) {
+    await db.insert(relayIssues).values(marks.map((key) => ({ competitionId, key, message: "Prvi hitac faze (oznaka UŽIVO)", resolvedAt: new Date() })))
+      .onConflictDoNothing();
   }
   // Završena faza stoji na CDN-u godinu dana: obriši keš kad se upiše (ili ispravi).
   const done = await upsertShots({ table: sql`result_shots`, id: sql`result_id`, key: sql`result_id`, values: sql`v.r` }, [...rows.values()]);
