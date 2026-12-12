@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LiveUnit } from "@shootermarkt/sius-relay/odf";
 import { readFileSync } from "node:fs";
 import { parseResult } from "@shootermarkt/sius-relay/odf";
-import { ageGroupsOnly, byEntryGroups, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, relayCategory, relaySlots, relayTeams, relayToSiusData, sdLaneRows, youthGroup } from "./relay";
+import { ageGroupsOnly, byEntryGroups, groupFromBirthYear, mergeLive, MQTT_MAX_ROWS, mqttUnits, relayCategory, relaySlots, relayTeams, relayToSiusData, sdLaneRows, startListUnits, youthGroup } from "./relay";
 import { rankLive } from "./live-rank";
 
 const row = (over: Partial<LiveUnit["rows"][number]> = {}): LiveUnit["rows"][number] => ({
@@ -310,6 +310,15 @@ describe("junior events of their own (GP Beograd: ARM + ARJM, both 'Regulars')",
     const mqtt = unit({ unitCode: "mqtt|ARM|qual", discipline: "ARM", rows: [row({ bib: "4", shotNum: 12, total: 125 })] });
     const { units } = mergeLive([list("ARM", "10m AIR RIFLE MEN", ["1"]), list("ARJM", "10m AIR RIFLE JUNIOR MEN", ["2"])], mqtt, start);
     expect(units.every((u) => u.rows.some((r) => r.bib === "4"))).toBe(true);
+  });
+
+  it("start lists give every event SiusRank has not opened yet a list of not-started shooters (juniors on both)", () => {
+    const start = unit({ unitCode: "start|", status: "START_LIST", discipline: null, phase: null, rows: [{ ...row({ bib: "5" }), events: ["APJM", "APM"] } as never, { ...row({ bib: "6" }), events: ["APM"] } as never, { ...row({ bib: "7" }), events: ["ARW"] } as never] });
+    const units = startListUnits(start, new Set(["ARW"]));
+    expect(units.map((u) => [u.unitCode, u.rows.map((r) => r.bib).join(",")])).toEqual([["APM|qual|JUNIORI", "5"], ["APM|qual|SENIORI", "5,6"]]);
+    const data = relayToSiusData(units).get("APM")!.qual;
+    expect(data.map((r) => [r.bib, r.rank, r.live])).toEqual([["5", null, { shots: 0, of: 60 }], ["6", null, { shots: 0, of: 60 }]]);
+    expect(relayToSiusData(units).get("APMJ")!.qual.map((r) => r.bib)).toEqual(["5"]);
   });
 
   it("lists not-started shooters of a live qual without rank or score, and drops them from the official list", () => {

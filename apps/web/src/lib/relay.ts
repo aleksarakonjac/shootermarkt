@@ -174,6 +174,26 @@ const DONE = new Set(["OFFICIAL", "UNOFFICIAL"]);
 /** relay_snapshots jedinica sa grupama iz prijava (admin → Live relay): redovi nose samo bib, group i birthYear. */
 export const START_UNIT = "start|";
 
+/**
+ * Kvalifikacione liste iz startnih lista (.stl.csv događaji), sa svim strelcima bez rezultata („–"), za discipline
+ * za koje SiusRank danas još nije poslao ništa (`seen`). Čim SiusRank otvori disciplinu, važe njegove liste.
+ */
+export function startListUnits(start: LiveUnit | undefined, seen: Set<string>): LiveUnit[] {
+  const units = new Map<string, LiveUnit>();
+  for (const r of start?.rows ?? []) {
+    for (const ev of (r as { events?: string[] }).events ?? []) {
+      const discipline = `A${ev[1]}${ev.at(-1)}`;
+      if (seen.has(discipline)) continue;
+      const group = ev[2] === "J" ? "JUNIORI" : "SENIORI";
+      const code = `${discipline}|qual|${group}`;
+      const u = units.get(code) ?? { competitionCode: "", unitCode: code, version: 0, status: "LIVE", discipline, phase: "qual" as const, eventName: null, group, generatedAt: null, rows: [] };
+      u.rows.push({ ...r, group, rank: null, sortOrder: u.rows.length + 1, total: null, inners: null, series: [], seriesNum: null, shotNum: 0, qualMark: null, irm: null, eliminated: false, planned: 60 } as LiveRow);
+      units.set(code, u);
+    }
+  }
+  return [...units.values()];
+}
+
 /** Početak ključa relay_issues poruke „strelci bez poznate grupe“ — jedina koju operater vidi u Relay-u. */
 export const GROUP_ISSUE = "mqtt-group:";
 

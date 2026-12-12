@@ -7,7 +7,7 @@ import { laneRemarks, parseLane, parseResult, unknownLanes, type LaneRow, type L
 import { parseSdLane, type SdLane } from "@shootermarkt/sius-relay/siusdata";
 import { processCompetition } from "@/lib/live-process";
 import { loadShooterRoster } from "@/lib/live-shooter-roster";
-import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, sdLaneRows, START_UNIT, withoutShots, youthGroup, type SdKnown } from "@/lib/relay";
+import { ageGroupsOnly, GROUP_ISSUE, groupFromBirthYear, mergeLive, MQTT_UNIT, mqttUnits, readRelayJson, relayAuthorized, relayCategory, relaySlots, REPROCESS, sdLaneRows, START_UNIT, startListUnits, withoutShots, youthGroup, type SdKnown } from "@/lib/relay";
 import { broadcastLive, liveInterval, liveState, touchRelay } from "@/lib/live-viewers";
 import { revalidateCompetitionPages } from "@/lib/revalidate-public";
 
@@ -146,6 +146,10 @@ export async function POST(req: NextRequest) {
       const [start] = await db.select({ payload: relaySnapshots.payload }).from(relaySnapshots)
         .where(and(eq(relaySnapshots.competitionId, comp.id), eq(relaySnapshots.unitCode, START_UNIT)));
       live = await liveUnits(comp.id, comp.year, changed, roster, start?.payload as LiveUnit | undefined, fresh);
+      // Discipline koje SiusRank danas još nije otvorio: lista sa svim strelcima iz startnih lista, bez rezultata.
+      const seen = await db.selectDistinct({ d: sql<string>`${relaySnapshots.payload}->>'discipline'` }).from(relaySnapshots)
+        .where(and(eq(relaySnapshots.competitionId, comp.id), ne(relaySnapshots.unitCode, START_UNIT), fresh));
+      live.push(...startListUnits(start?.payload as LiveUnit | undefined, new Set([...seen.map((s) => s.d), ...changed.map((u) => u.discipline ?? "")])));
     } catch (e) {
       console.error(`[relay] comp ${comp.id} merge failed:`, e);
       return NextResponse.json({ error: "Obrada rezultata nije uspela, šaljem ponovo" }, { status: 500 });
