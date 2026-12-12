@@ -47,7 +47,7 @@ export async function writeRelayShots(competitionId: number, list: RelayShots[])
     const r = idOf.get(`${s.shooterId}|${s.disciplineId}|${s.category}|${s.competitionEventId ?? ""}`);
     if (r != null) rows.set(`${r}|${s.stage}`, { ...shotRow(s.disciplineCode, s.stage, s.shots, s.total, s.done), r, m: 0 });
   }
-  // Hici faze (disciplina, kategorija, meč) → oznaka UŽIVO na stranici takmičenja još 90 min od poslednjeg hica
+  // Hici faze (disciplina, kategorija, meč) → oznaka UŽIVO na stranici takmičenja još 15 min od poslednjeg hica
   // (resolved_at; druga partija iste faze je produžava). Upis najviše jednom u minutu po fazi.
   // ponytail: beleška u relay_issues (rešena, admin je ne prikazuje) umesto nove tabele; nova tabela ako zatreba više od vremena.
   const marks = [...new Set(withShots.filter((s) => !s.done).map((s) => `${LIVE_MARK}${s.disciplineId}|${s.category}|${s.competitionEventId ?? ""}|${s.stage}`))];

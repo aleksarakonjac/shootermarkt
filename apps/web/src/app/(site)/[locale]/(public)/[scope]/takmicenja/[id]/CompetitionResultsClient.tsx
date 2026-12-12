@@ -692,7 +692,7 @@ function CompetitionOverview({
   });
 
   // Sekcija: dan (kad je pregled po danima i stavka ima datum), inače grupa disciplina. Unutar sekcije po kodu discipline.
-  // Faze UŽIVO (Relay, 90 min od prvog hica) privremeno stoje u sekciji na vrhu, da budu odmah dostupne.
+  // Faze UŽIVO (Relay, do 15 min posle poslednjeg hica) privremeno stoje u sekciji na vrhu, da budu odmah dostupne.
   const sectionOf = (item: { code: string; date: string | null; live?: boolean }): string => (item.live ? LIVE_SECTION : byDay && item.date ? item.date : disciplineFamily(item.code));
   // uživo, pa dani (ISO) hronološki, pa grupe disciplina; "!" je u ASCII pre cifara, "~" posle
   const sectionRank = (key: string) => (key === LIVE_SECTION ? "!" : /^\d/.test(key) ? key : `~${FAMILY_ORDER.indexOf(key as Family)}`);
@@ -933,8 +933,8 @@ function MatchLabel({ group, className, categoryOnly }: { group: DisciplineGroup
 // ── Phase badge ───────────────────────────────────────────────────────────────
 
 const LIVE_SECTION = "live";
-/** Faza je UŽIVO 90 min od prvog hica koji je stigao preko Relay-a. */
-const LIVE_FOR_MS = 90 * 60_000;
+/** Faza je UŽIVO dok hici stižu preko Relay-a, i još 15 min posle poslednjeg. */
+const LIVE_FOR_MS = 15 * 60_000; // hici stižu bez prekida dok partija traje; pauza između partija je duža
 
 /** Vreme na minut, tek posle hidratacije (server i klijent prvo crtaju isto). */
 function useNowMinute(): number | null {
