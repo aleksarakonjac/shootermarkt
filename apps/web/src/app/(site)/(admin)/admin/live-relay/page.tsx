@@ -61,8 +61,8 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
     ))
     .orderBy(asc(competitions.date))
     .limit(200);
-  // Priprema: izabrano (?p=), inače takmičenje koje šalje, inače prvo današnje ili buduće.
-  const prepId = upcoming.find((c) => String(c.id) === sp.p)?.id ?? upcoming.find((c) => c.id === selected?.id)?.id
+  // Priprema: izabrano (?p=), inače današnje ili sledeće takmičenje (ne ono koje je poslednje slalo).
+  const prepId = upcoming.find((c) => String(c.id) === sp.p)?.id
     ?? upcoming.find((c) => (c.dateEnd ?? c.date) >= day(0))?.id ?? null;
   const [prepStart] = prepId
     ? await db.select({ payload: relaySnapshots.payload }).from(relaySnapshots)

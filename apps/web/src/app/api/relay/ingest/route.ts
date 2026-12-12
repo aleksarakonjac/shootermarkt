@@ -55,8 +55,8 @@ export async function POST(req: NextRequest) {
       matchDate: sql<string | null>`case when ${competitions.dateEnd} > ${competitions.date} then to_char(least(greatest((now() at time zone 'Europe/Belgrade')::date, ${competitions.date}::date), ${competitions.dateEnd}::date), 'YYYY-MM-DD') end`,
       today: sql<string | null>`(select coalesce(o.name_sr, o.name) from competitions o
         where o.id <> ${competitions.id} and o.issf_id is null and o.scius_id is null
-          and o.date::date = (now() at time zone 'Europe/Belgrade')::date and coalesce(o.date_end, o.date) = o.date
-          and ${competitions.date}::date <> (now() at time zone 'Europe/Belgrade')::date
+          and (now() at time zone 'Europe/Belgrade')::date between o.date::date and coalesce(o.date_end, o.date)::date
+          and (now() at time zone 'Europe/Belgrade')::date not between ${competitions.date}::date and coalesce(${competitions.dateEnd}, ${competitions.date})::date
         order by o.id limit 1)`,
     })
     .from(competitions)
