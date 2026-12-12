@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseStartList, parseStl } from "./relay-start-list";
-import { withEvent } from "./relay-start-list-save";
+import { startStatus, withEvent } from "./relay-start-list-save";
 
 describe("parseStartList", () => {
   it("reads bib + group past title rows; the group column is the one with real groups", () => {
@@ -86,5 +86,20 @@ describe("withEvent (one SiusRank event list at a time)", () => {
     rows = withEvent(rows, "ARW", stl("ARW", ["9", "3"]));
     rows = withEvent(rows, "ARM", stl("ARM", ["2"]));
     expect(rows.map((r) => [r.bib, r.group, r.discipline])).toEqual([["9", "U18", "ARW"], ["2", "SENIORI", "ARM"], ["3", "SENIORI", "ARW"]]);
+  });
+});
+
+describe("startStatus", () => {
+  it("counts per event, two disciplines and missing profiles", () => {
+    const stl = (ev: string, bibs: string[]) => parseStl(`${ev}.Q.stl.csv`, bibs.map((b) => `;${b};"T${b}";"A";"T A";"SRB";1;`).join("\n"))!.entries;
+    let rows = withEvent([], "ARJM", stl("ARJM", ["1"]));
+    rows = withEvent(rows, "ARM", stl("ARM", ["1", "2"]));
+    rows = withEvent(rows, "APM", stl("APM", ["2"]));
+    rows[0] = { ...rows[0], noProfile: true };
+    const s = startStatus(rows);
+    expect(s.events.map((e) => [e.event, e.count, e.noProfile])).toEqual([["APM", 1, 0], ["ARM", 2, 1], ["ARJM", 1, 1]]);
+    expect(s.twoDisciplines).toEqual(["2 T2 A"]);
+    expect(s.noProfile).toEqual(["1 T1 A"]);
+    expect(s.other).toBe(0);
   });
 });

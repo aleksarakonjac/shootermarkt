@@ -33,8 +33,16 @@ export async function saveStartList(competitionId: number, fileName: string, byt
   const stl = parseStl(fileName, bytes.toString("utf8"));
   if (stl) {
     if (stl.entries.length === 0) return fail(422, `U fajlu ${fileName} nema strelaca.`);
-    await updateStart(competitionId, (rows) => withEvent(rows, stl.event, stl.entries));
-    const unknown = await withoutProfile(competitionId, stl.entries).catch((e) => { console.error("[relay] start list names:", e); return [] as string[]; });
+    const missing = await withoutProfile(competitionId, stl.entries).catch((e) => { console.error("[relay] start list names:", e); return [] as Missing[]; });
+    const noProfile = new Set(missing.map((m) => m.bib));
+    const inFile = new Set(stl.entries.map((e) => e.bib));
+    // Bez profila se pamti uz red (pregled pripreme), da stranica ne poredi imena pri svakom otvaranju.
+    await updateStart(competitionId, (rows) => withEvent(rows, stl.event, stl.entries).map((r) => {
+      if (!inFile.has(r.bib ?? "")) return r;
+      const { noProfile: _, ...rest } = r;
+      return noProfile.has(r.bib ?? "") ? { ...rest, noProfile: true as const } : rest;
+    }));
+    const unknown = missing.map((m) => m.text);
     const lines = [
       `${stl.event}: učitano ${stl.entries.length} strelaca (${stl.entries[0].discipline}, ${stl.entries[0].group}).`,
       unknown.length ? `Bez profila na sajtu (${unknown.length}), biće napravljen nov: ${some(unknown)}. Proveri da li su imena tačno upisana.` : "",
@@ -60,7 +68,7 @@ export async function saveStartList(competitionId: number, fileName: string, byt
   ]);
 
   // Provera imena je samo savet: ako pukne, grupe su već sačuvane.
-  const unknown = await withoutProfile(competitionId, entries).catch((e) => { console.error("[relay] start list names:", e); return [] as string[]; });
+  const unknown = (await withoutProfile(competitionId, entries).catch((e) => { console.error("[relay] start list names:", e); return [] as Missing[]; })).map((m) => m.text);
   const groups = new Map<string, number>();
   for (const e of entries) groups.set(e.group, (groups.get(e.group) ?? 0) + 1);
   const lines = [
@@ -94,7 +102,33 @@ export async function saveGroups(competitionId: number, groups: unknown): Promis
 }
 
 /** discipline: ARM/ARW/APM/APW iz prijava — SiusData po njoj svrstava strelce faze koju SiusRank nema aktivnu. */
-type StartRow = LiveRow & { manual?: true; discipline?: string; /** SiusRank događaji (<EV>.Q.stl.csv) u kojima je strelac */ events?: string[] };
+type StartRow = LiveRow & { manual?: true; discipline?: string; /** SiusRank događaji (<EV>.Q.stl.csv) u kojima je strelac */ events?: string[]; noProfile?: true };
+
+export type StartStatus = {
+  events: { event: string; discipline: string; junior: boolean; count: number; noProfile: number }[];
+  /** iz Excel/CSV tabele (bez događaja) i ručno dodeljene grupe */
+  other: number;
+  twoDisciplines: string[];
+  noProfile: string[];
+};
+
+/** Pregled pripreme: šta je učitano iz SiusRank startnih lista. */
+export function startStatus(rows: StartRow[]): StartStatus {
+  const events = new Map<string, StartStatus["events"][number]>();
+  for (const r of rows) for (const ev of r.events ?? []) {
+    const e = events.get(ev) ?? { event: ev, discipline: `A${ev[1]}${ev.at(-1)}`, junior: ev[2] === "J", count: 0, noProfile: 0 };
+    e.count++;
+    if (r.noProfile) e.noProfile++;
+    events.set(ev, e);
+  }
+  const name = (r: StartRow) => `${r.bib} ${r.lastName} ${r.firstName ?? ""}`.trim();
+  return {
+    events: [...events.values()].sort((a, b) => a.discipline.localeCompare(b.discipline) || Number(a.junior) - Number(b.junior)),
+    other: rows.filter((r) => !r.events?.length).length,
+    twoDisciplines: rows.filter((r) => r.events?.length && !r.discipline).map(name),
+    noProfile: rows.filter((r) => r.noProfile).map(name),
+  };
+}
 
 /**
  * Startna lista događaja `event` zamenjuje samo taj događaj. Junior gađa i junior i senior događaj (ARJM + ARM):
@@ -152,15 +186,17 @@ async function updateStart(competitionId: number, change: (rows: StartRow[]) => 
   });
 }
 
+type Missing = { bib: string; text: string };
+
 /** Strelci iz prijava za koje sajt nema siguran profil. */
-async function withoutProfile(competitionId: number, entries: StartEntry[]): Promise<string[]> {
+async function withoutProfile(competitionId: number, entries: StartEntry[]): Promise<Missing[]> {
   const roster = await loadShooterRoster([competitionId]);
-  const out: string[] = [];
+  const out: Missing[] = [];
   const todo = entries.filter((e) => e.lastName);
   for (let i = 0; i < todo.length; i += 10) {
     await Promise.all(todo.slice(i, i + 10).map(async (e) => {
       const m = await roster.match(e.firstName, e.lastName, /^[A-Z]{3}$/.test(e.nation) ? e.nation : null);
-      if (m.kind !== "exact") out.push(`${e.lastName} ${e.firstName} (${e.bib})${m.kind === "suggestion" ? ` možda ${m.name}` : ""}`);
+      if (m.kind !== "exact") out.push({ bib: e.bib, text: `${e.lastName} ${e.firstName} (${e.bib})${m.kind === "suggestion" ? ` možda ${m.name}` : ""}` });
     }));
   }
   return out;

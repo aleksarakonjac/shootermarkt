@@ -9,11 +9,17 @@ import { GROUP_ISSUE, mergeLive, MQTT_UNIT, relayCategory, START_UNIT } from "@/
 import { LiveRelayClient, type RelayIssueRow, type RelayUnitView } from "./live-relay-client";
 import { UngroupedForm, type UngroupedRow } from "./ungrouped-form";
 import { StartListForm } from "./start-list-form";
+import { startStatus } from "@/lib/relay-start-list-save";
 
 export const metadata: Metadata = { title: "Admin · Live relay" };
 
 /** Agent ponovo šalje sve na ~30 s; duže od ovoga bez kontakta = agent ugašen ili bez interneta. */
 const ONLINE_SECONDS = 90;
+
+/** Datum (YYYY-MM-DD) pomeren za `offset` dana od danas. */
+function day(offset: number) {
+  return new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+}
 
 // Takmičenja koja šalje sius-relay agent (laptop SIUS operatera): stanje agenta, live rang liste i
 // poruke o strelcima (novi profil, mogući duplikat, nepoznata nacija) sa akcijama na jednom mestu.
@@ -39,12 +45,12 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
   const selected = list.find((c) => String(c.id) === sp.c) ?? list[0];
 
   // Takmičenja na koja relay sme da šalje (isti uslov kao lista u agentu), za učitavanje prijava unapred.
-  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
   const upcoming = await db
     .select({
       id: competitions.id,
       name: sql<string>`coalesce(${competitions.nameSr}, ${competitions.name})`,
       date: competitions.date,
+      dateEnd: competitions.dateEnd,
       loaded: sql<number>`coalesce(jsonb_array_length(${relaySnapshots.payload}->'rows'), 0)`,
     })
     .from(competitions)
@@ -55,7 +61,14 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
     ))
     .orderBy(asc(competitions.date))
     .limit(200);
-  const startList = <StartListForm competitions={upcoming} selectedId={upcoming.find((c) => c.id === selected?.id)?.id ?? null} />;
+  // Priprema: izabrano (?p=), inače takmičenje koje šalje, inače prvo današnje ili buduće.
+  const prepId = upcoming.find((c) => String(c.id) === sp.p)?.id ?? upcoming.find((c) => c.id === selected?.id)?.id
+    ?? upcoming.find((c) => (c.dateEnd ?? c.date) >= day(0))?.id ?? null;
+  const [prepStart] = prepId
+    ? await db.select({ payload: relaySnapshots.payload }).from(relaySnapshots)
+      .where(and(eq(relaySnapshots.competitionId, prepId), eq(relaySnapshots.unitCode, START_UNIT))).limit(1)
+    : [];
+  const startList = <StartListForm competitions={upcoming} selectedId={prepId} status={prepStart ? startStatus((prepStart.payload as LiveUnit).rows) : null} />;
 
   const header = (
     <div className="mb-6">
