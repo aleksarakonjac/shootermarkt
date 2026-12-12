@@ -35,7 +35,7 @@ describe("relayToSiusData", () => {
     const data = relayToSiusData([
       unit({ unitCode: "S", status: "START_LIST" }),
       unit({ unitCode: "X", discipline: null }),
-      unit({ rows: [row({ total: null }), row({ rank: 5, total: 0, irm: "DNS", qualMark: null })] }),
+      unit({ status: "OFFICIAL", rows: [row({ total: null }), row({ rank: 5, total: 0, irm: "DNS", qualMark: null })] }),
     ]);
     expect(data.get("APM")!.qual).toEqual([expect.objectContaining({ rank: null, remark: "DNS", qualified: false })]);
   });
@@ -310,6 +310,13 @@ describe("junior events of their own (GP Beograd: ARM + ARJM, both 'Regulars')",
     const mqtt = unit({ unitCode: "mqtt|ARM|qual", discipline: "ARM", rows: [row({ bib: "4", shotNum: 12, total: 125 })] });
     const { units } = mergeLive([list("ARM", "10m AIR RIFLE MEN", ["1"]), list("ARJM", "10m AIR RIFLE JUNIOR MEN", ["2"])], mqtt, start);
     expect(units.every((u) => u.rows.some((r) => r.bib === "4"))).toBe(true);
+  });
+
+  it("lists not-started shooters of a live qual without rank or score, and drops them from the official list", () => {
+    const live = unit({ unitCode: "APW|qual|Regulars", discipline: "APW", rows: [row({ bib: "1", total: 29, shotNum: 3, rank: 1, planned: 60 }), row({ bib: "2", total: null, shotNum: 0, rank: null })] });
+    const q = relayToSiusData([live]).get("APW")!.qual;
+    expect(q.map((r) => [r.bib, r.rank, r.live])).toEqual([["1", 1, { shots: 3, of: 60 }], ["2", null, { shots: 0, of: 60 }]]);
+    expect(relayToSiusData([{ ...live, status: "OFFICIAL" }]).get("APW")!.qual.map((r) => r.bib)).toEqual(["1"]);
   });
 
   it("a junior on the open senior list (all shooters) also gets the junior list from the start lists", () => {

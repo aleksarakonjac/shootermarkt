@@ -300,6 +300,24 @@ export async function processCompetition(
     }
   }
 
+  // Relay: ko je stajao na listi pre prvog hica (bez rezultata, live 0 hitaca), a više ga nema na listi
+  // (zvanična lista ga ne navodi — nije ni nastupio), briše se da ne ostane nastup bez rezultata.
+  if (relayUnits) {
+    const lists = new Map<string, number[]>();
+    for (const r of qualRows) {
+      const k = JSON.stringify([r.disciplineId, r.category, r.competitionEventId ?? null]);
+      lists.set(k, [...(lists.get(k) ?? []), r.shooterId]);
+    }
+    for (const [k, ids] of lists) {
+      const [disciplineId, category, eventId] = JSON.parse(k) as [number, string, number | null];
+      await db.execute(sql`delete from results where competition_id = ${competitionId} and discipline_id = ${disciplineId}
+        and category::text = ${category} and competition_event_id is not distinct from ${eventId}
+        and source = 'sius_import' and qual_total is null and qual_remark is null and qual_rank is null
+        and final_total is null and elim_round is null and qual_detail->'live'->>'shots' = '0'
+        and shooter_id <> all(${sql.raw(`'{${ids.join(",")}}'::int[]`)})`);
+    }
+  }
+
   // Elim rows: upsert by (shooter, comp, disc, cat) — elim_round stored on the existing row
   // Each shooter appears in exactly one elim round so this updates the single row.
   for (const row of elimRowsToInsert) {

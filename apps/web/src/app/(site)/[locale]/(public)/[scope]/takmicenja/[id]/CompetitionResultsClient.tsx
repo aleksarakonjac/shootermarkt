@@ -244,6 +244,10 @@ const NO_WINDOWS: NonNullable<Props["liveWindows"]> = [];
 
 // useSearchParams na ISR stranici traži Suspense. Fallback je isti prikaz bez izbora iz URL-a,
 // pa tabela ostaje u statičkom HTML-u; izbor iz URL-a se primeni posle hidratacije.
+/** U kvalifikacionoj listi: ima rezultat, ili (relay uživo) još nije počeo — tada stoji sa „–". */
+const inQual = (r: { qualTotal: string | null; qualDetail: unknown }) =>
+  r.qualTotal != null || (r.qualDetail != null && typeof r.qualDetail === "object" && "live" in r.qualDetail);
+
 export function CompetitionResultsClient(props: Props) {
   const { groups, locale, formaByKey } = props;
   const insights = useMemo(() => {
@@ -588,7 +592,7 @@ function CompetitionOverview({
                 g.categories.map((cat) => {
                   const hasFinal = cat.results.some((r) => r.finalRank != null || r.finalTotal != null);
                   const hasElim = cat.results.some((r) => r.elimRound != null);
-                  const hasQual = cat.results.some((r) => r.qualTotal != null);
+                  const hasQual = cat.results.some(inQual);
                   return (
                     <button
                       key={cat.category}
@@ -811,7 +815,7 @@ function SingleCatRows({
   onSelect: (stage: Stage, elimRound?: number) => void;
 }) {
   const hasElim = catData.results.some((r) => r.elimRound != null);
-  const hasQual = catData.results.some((r) => r.qualTotal != null);
+  const hasQual = catData.results.some(inQual);
   const hasFinal = catData.results.some((r) => r.finalRank != null || r.finalTotal != null);
 
   // Collect distinct elim rounds sorted
@@ -1122,7 +1126,7 @@ function CompetitionDetail({
 
   const hasFinal = catGroup?.results.some((r) => r.finalRank != null || r.finalTotal != null) ?? false;
   const hasElim = catGroup?.results.some((r) => r.elimRound != null) ?? false;
-  const hasQual = catGroup?.results.some((r) => r.qualTotal != null) ?? false;
+  const hasQual = catGroup?.results.some(inQual) ?? false;
 
   // Distinct elimination rounds sorted
   const elimRounds = hasElim
@@ -1136,7 +1140,7 @@ function CompetitionDetail({
 
   const qualRows: CompResultRow[] =
     // Strelci koji su samo u eliminacijama (bez kvalifikacionog nastupa) ne idu u kval. listu.
-    catGroup?.results.filter((r) => r.qualTotal != null || r.qualRank != null || r.qualRemark != null).map((r) => ({
+    catGroup?.results.filter((r) => inQual(r) || r.qualRank != null || r.qualRemark != null).map((r) => ({
       id: r.id,
       shooterId: r.shooterId,
       firstName: r.firstName,

@@ -28,7 +28,8 @@ export function relayCategory(group: string | null, eventName: string | null = n
 const nocOf = (organisation: string | null) => (/^[A-Z]{3}$/.test(organisation ?? "") ? organisation! : "");
 
 /** Ima šta da se upiše? Finale koje još nije počelo SiusRank objavi sa svim finalistima, nulom i mestom po redosledu. */
-const hasScore = (r: LiveRow, unit: LiveUnit) => !!r.irm || (unit.phase === "final" ? (r.total ?? 0) > 0 : r.total != null);
+// Kvalifikacije uživo: i ko još nije počeo (bez mesta i rezultata, „–"), da lista ne bude prazna do prvog hica.
+const hasScore = (r: LiveRow, unit: LiveUnit) => !!r.irm || (unit.phase === "final" ? (r.total ?? 0) > 0 : r.total != null || !DONE.has(unit.status));
 
 function toSiusResult(r: LiveRow, unit: LiveUnit): SiusLiveResult {
   const firstName = r.firstName ?? "";
@@ -51,7 +52,8 @@ function toSiusResult(r: LiveRow, unit: LiveUnit): SiusLiveResult {
     birthYear: r.birthYear,
     bib: r.bib,
     ...(unit.phase === "qual" && !DONE.has(unit.status) && !r.irm && r.shotNum && r.planned && r.shotNum < r.planned
-      ? { live: { shots: r.shotNum, of: r.planned } } : {}),
+      ? { live: { shots: r.shotNum, of: r.planned } }
+      : unit.phase === "qual" && !DONE.has(unit.status) && !r.irm && r.total == null ? { live: { shots: 0, of: r.planned ?? 60 } } : {}),
     ...(unit.phase === "final" && !DONE.has(unit.status) ? { finalLive: true } : {}),
     ...(r.shots?.length ? { relayShots: { shots: r.shots, done: DONE.has(unit.status) } } : {}),
   };
@@ -337,13 +339,32 @@ export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: L
   const member = new Map<string, string[]>();
   for (const u of odf) for (const r of u.rows) if (r.bib) member.set(r.bib, [...(member.get(r.bib) ?? []), listKey(u)]);
   const groupOfKey = (k: string) => k.slice(k.indexOf("|") + 1);
+  const eventsOf = (bib: string | null, discipline: string | null | undefined) =>
+    ((entries.get(bib) as { events?: string[] } | undefined)?.events ?? []).filter((x) => `A${x[1]}${x.at(-1)}` === discipline);
+
+  // Junior sa otvorene senior liste (SiusRank je u nju stavio sve) stoji i na junior listi od početka, i pre prvog hica;
+  // red se kopira sa SiusRank liste, pa ima ime i naciju kako ih SiusRank piše.
+  for (const u of odf) {
+    if (u.phase !== "qual") continue;
+    const k = listOf("JUNIORI");
+    if (odf.some((o) => listKey(o) === k)) continue; // SiusRank ima otvorenu i junior listu
+    for (const r of u.rows) {
+      if (!eventsOf(r.bib, u.discipline).some((x) => x[2] === "J")) continue;
+      let ju = units.get(k);
+      if (!ju) {
+        ju = { ...u, unitCode: `${u.discipline}|${u.phase}|JUNIORI`, group: "JUNIORI", rows: [] };
+        units.set(k, ju);
+      }
+      if (!ju.rows.some((x) => x.bib === r.bib)) ju.rows.push({ ...r });
+    }
+  }
 
   const unplaced: LiveRow[] = [];
   for (const row of mqtt?.rows ?? []) {
     if (!row.shotNum && !row.irm) continue; // probni hici / nije počeo (DNS ide i bez hitaca)
     const entry = entries.get(row.bib);
     // SiusRank startne liste: junior je i u junior i u senior događaju svoje discipline (ARJM + ARM)
-    const events = ((entry as { events?: string[] } | undefined)?.events ?? []).filter((x) => `A${x[1]}${x.at(-1)}` === mqtt?.discipline);
+    const events = eventsOf(row.bib, mqtt?.discipline);
     const fromStart = events.length ? [...new Set(events.map((x) => (x[2] === "J" ? "JUNIORI" : "SENIORI")))] : entry?.group ? [entry.group] : [];
     const names = new Map(fromStart.map((g) => [listOf(g), g])); // ključ liste → naziv grupe za novu listu
     const odfLists = member.get(row.bib ?? "");
