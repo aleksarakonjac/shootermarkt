@@ -34,7 +34,8 @@ export function parseSdLane(text: string): SdLane | null {
       match = f[9] !== '0'; // group: 0 = sighters, 1, 2, … = match series (real SIUS, 2026-12-12)
     } else if (f[0] === '_SHOT' && f.length > 15) {
       const flags = Number(f[9]);
-      const tenths = Number(f[11]);
+      // pistol: f[10] whole value, f[11] tenths (9;94); rifle: f[10] tenths, f[11] 0 (105;0) — real SIUS, 2026-12-12
+      const tenths = Number(f[11]) || Number(f[10]);
       // 3 = the shooter's own shot (10 = cross shot, 12 = illegal)
       if (f[7] !== '3' || !match || !Number.isInteger(flags) || flags & SIGHTER || !Number.isInteger(tenths) || tenths < 0 || tenths > 109) continue;
       const x = Number(f[14]) * 1000;

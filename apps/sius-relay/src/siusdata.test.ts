@@ -51,3 +51,15 @@ test('real SIUS lane (2026-12-12): bib in the 4th field, sighters (flag 32) drop
   assert.deepEqual(l.shots.map((s) => [s.s, s.i]), [[9.4, false], [10.5, true], [9.6, false]]); // series 2 (_GRPH group 2) counts
 });
 
+
+test('real SIUS rifle lane (2026-12-12): decimal value in tenths in f[10], f[11] is 0', () => {
+  const real = [
+    '_NAME;39;40;51998;0;TEST R.',
+    '_GRPH;39;40;51998;60;15;13:24:23.32;8;0;2;1;0;0;61;2048537330',
+    '_SHOT;39;40;51998;60;55;13:59:07.02;3;31;512;105;0;0;44;-0.00051743;-0.00105952;900;0;0;655.35;2048745645;61;449;0',
+    '_SHOT;39;40;51998;60;58;14:01:50.52;3;31;0;98;0;0;47;-0.00444350;0.00147843;900;0;0;655.35;2048761943;61;449;0',
+  ].join('\n');
+  const l = parseSdLane(real)!;
+  assert.deepEqual(l.shots.map((s) => [s.s, s.w, s.i]), [[10.5, 10, true], [9.8, 9, false]]);
+  assert.equal(l.target, 'rifle');
+});
