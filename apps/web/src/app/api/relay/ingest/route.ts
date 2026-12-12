@@ -275,11 +275,14 @@ async function siusDataRows(competitionId: number, texts: string[]): Promise<Lan
   const bibs = [...new Set(lanes.filter((l) => l.shots.length > 0).map((l) => l.bib))];
   const known = new Map<string, SdKnown[]>();
   if (bibs.length > 0) {
+    // rang liste i MQTT (imena kako ih SiusRank piše), pa prijave sa disciplinom (agent: tabela prijava)
     const rows = await db.execute<{ discipline: string; status: string; mqtt: boolean; row: LiveRow }>(sql`
-      select s.payload->>'discipline' as discipline, s.status, starts_with(s.unit_code, ${MQTT_UNIT}) as mqtt, r as row
+      select coalesce(s.payload->>'discipline', r->>'discipline') as discipline, s.status, starts_with(s.unit_code, ${MQTT_UNIT}) as mqtt, r as row
       from relay_snapshots s, jsonb_array_elements(s.payload->'rows') r
-      where s.competition_id = ${competitionId} and s.payload->>'phase' = 'qual' and s.payload->>'discipline' is not null
+      where s.competition_id = ${competitionId} and (s.payload->>'phase' = 'qual' or s.unit_code = ${START_UNIT})
+        and coalesce(s.payload->>'discipline', r->>'discipline') is not null
         and r->>'bib' in (${sql.join(bibs.map((b) => sql`${b}`), sql`, `)})
+      order by (s.unit_code = ${START_UNIT})
     `);
     for (const r of rows) {
       // gotov = zvanična lista na kojoj već ima rezultat (prazna "Approved" lista neaktivne faze nije gotova)
@@ -291,7 +294,7 @@ async function siusDataRows(competitionId: number, texts: string[]): Promise<Lan
   const key = `${GROUP_ISSUE}siusdata`;
   if (unknown.length > 0) {
     const list = unknown.slice(0, 5).map((l) => `${l.bib} (linija ${l.lane})`).join(", ");
-    const message = `SiusData: ${unknown.length} strelaca nije na rang listi nijedne discipline (${list}) — otvori rang listu njihove discipline u SiusRank-u.`;
+    const message = `SiusData: za ${unknown.length} strelaca disciplina nije poznata (${list}) — ubaci tabelu prijava sa disciplinom (AR60/AP60) i kategorijom (M/W/JM/JW) ili otvori rang listu njihove discipline u SiusRank-u.`;
     await db.insert(relayIssues).values({ competitionId, key, message }).onConflictDoUpdate({
       target: [relayIssues.competitionId, relayIssues.key],
       set: { message, resolvedAt: null },

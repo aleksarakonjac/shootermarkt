@@ -288,3 +288,21 @@ describe("SiusData", () => {
     expect(back[0].rows[0].sd).toBeUndefined();
   });
 });
+
+describe("junior events of their own (GP Beograd: ARM + ARJM, both 'Regulars')", () => {
+  const list = (code: string, name: string, bibs: string[]) => unit({ unitCode: `${code}|qual|Regulars`, discipline: "ARM", eventName: name, rows: bibs.map((bib) => row({ bib })) });
+
+  it("keeps the senior and the junior list apart", () => {
+    const { units } = mergeLive([list("ARM", "10m AIR RIFLE MEN", ["1"]), list("ARJM", "10m AIR RIFLE JUNIOR MEN", ["2", "3"])], undefined);
+    expect(units.map((u) => [u.unitCode, u.rows.map((r) => r.bib).join(",")])).toEqual([["ARM|qual|Regulars", "1"], ["ARJM|qual|Regulars", "2,3"]]);
+    expect([...relayToSiusData(units).keys()]).toEqual(["ARM", "ARMJ"]);
+  });
+
+  it("a live shooter known only from the entry list goes to the list of their category", () => {
+    const start = unit({ unitCode: "start|", status: "START_LIST", discipline: null, phase: null, rows: [row({ bib: "4", group: "JUNIORI" })] });
+    const mqtt = unit({ unitCode: "mqtt|ARM|qual", discipline: "ARM", rows: [row({ bib: "4", shotNum: 12, total: 125 })] });
+    const { units } = mergeLive([list("ARM", "10m AIR RIFLE MEN", ["1"]), list("ARJM", "10m AIR RIFLE JUNIOR MEN", ["2"])], mqtt, start);
+    expect(units.find((u) => u.unitCode === "ARJM|qual|Regulars")!.rows.map((r) => r.bib)).toContain("4");
+    expect(units.find((u) => u.unitCode === "ARM|qual|Regulars")!.rows.map((r) => r.bib)).toEqual(["1"]);
+  });
+});

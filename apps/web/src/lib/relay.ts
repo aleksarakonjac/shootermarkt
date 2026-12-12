@@ -255,7 +255,11 @@ export function sdLaneRows(lanes: SdLane[], known: Map<string, SdKnown[]>): { ro
       continue;
     }
     const discipline = disciplines[0];
-    const who = seen.find((k) => k.discipline === discipline)!.row;
+    const who = seen.find((k) => k.discipline === discipline)!.row; // rang lista / MQTT pre prijava
+    if (!who.lastName) {
+      unknown.push(l); // bez imena se strelac ne bi prepoznao, nastao bi nov profil
+      continue;
+    }
     // hici koje SiusRank (rang lista ili MQTT) već ima ostaju njegovi: mogao je da ih ispravi ili kazni
     const rankShots = Math.max(0, ...seen.filter((k) => k.discipline === discipline && !k.row.sd).map((k) => k.row.shotNum ?? 0));
     const rifle = discipline.startsWith("AR");
@@ -321,24 +325,31 @@ export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: L
   const fired = new Map((mqtt?.rows ?? []).map((r) => [r.bib, r.shotNum ?? 0]));
   const premature = (u: LiveUnit) => DONE.has(u.status) && u.rows.some((r) =>
     !r.irm && (r.shotNum != null || r.total == null) && (fired.get(r.bib) ?? 0) > (r.shotNum ?? 0));
-  const units = new Map(odf.map((u) => [groupKey(u.group), { ...u, status: premature(u) ? "LIVE" : u.status, rows: [...u.rows] }]));
+  // Lista = kategorija + grupa: juniori kao poseban događaj (ARJM) imaju istu grupu "Regulars" kao seniori (ARM).
+  const listKey = (u: Pick<LiveUnit, "group" | "eventName">) => `${relayCategory(u.group, u.eventName) ?? "?"}|${groupKey(u.group)}`;
+  const units = new Map(odf.map((u) => [listKey(u), { ...u, status: premature(u) ? "LIVE" : u.status, rows: [...u.rows] }]));
   const entries = new Map((start?.rows ?? []).map((r) => [r.bib, r]));
   // Prijave mogu grupu da zovu drugačije ("Juniori") nego SiusRank ("U21"): ista kategorija = ista lista.
-  const odfName = (g: string) => odf.find((u) => relayCategory(u.group) === relayCategory(g))?.group ?? g;
+  const listOf = (g: string) => {
+    const u = odf.find((o) => relayCategory(o.group, o.eventName) === relayCategory(g));
+    return u ? listKey(u) : listKey({ group: g, eventName: null });
+  };
   const member = new Map<string, string[]>();
-  for (const u of odf) for (const r of u.rows) if (r.bib) member.set(r.bib, [...(member.get(r.bib) ?? []), u.group ?? ""]);
+  for (const u of odf) for (const r of u.rows) if (r.bib) member.set(r.bib, [...(member.get(r.bib) ?? []), listKey(u)]);
+  const groupOfKey = (k: string) => k.slice(k.indexOf("|") + 1);
 
   const unplaced: LiveRow[] = [];
   for (const row of mqtt?.rows ?? []) {
     if (!row.shotNum && !row.irm) continue; // probni hici / nije počeo (DNS ide i bez hitaca)
     const entry = entries.get(row.bib);
-    const groups = member.get(row.bib ?? "") ?? (entry?.group ? [odfName(entry.group)] : row.group && row.group !== "?" ? [row.group] : []);
-    if (groups.length === 0) unplaced.push(row);
-    for (const g of groups) {
-      let u = units.get(groupKey(g));
+    const lists = member.get(row.bib ?? "") ?? (entry?.group ? [listOf(entry.group)] : row.group && row.group !== "?" ? [listOf(row.group)] : []);
+    if (lists.length === 0) unplaced.push(row);
+    for (const k of lists) {
+      let u = units.get(k);
       if (!u) {
+        const g = entry?.group ?? row.group ?? groupOfKey(k);
         u = { ...mqtt!, unitCode: `${mqtt!.discipline}|${mqtt!.phase}|${g}`, group: g, rows: [] };
-        units.set(groupKey(g), u);
+        units.set(k, u);
       }
       if (DONE.has(u.status)) continue; // zvanična lista se ne dira
       const i = u.rows.findIndex((r) => r.bib === row.bib);

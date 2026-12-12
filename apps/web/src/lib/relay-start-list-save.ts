@@ -36,13 +36,15 @@ export async function saveStartList(competitionId: number, fileName: string, byt
   } catch {
     return fail(422, "Fajl nije moguće pročitati.");
   }
-  const { entries, conflicts, noGroup } = parseStartList(sheets);
+  const { entries, conflicts, noGroup, disciplineOnly } = parseStartList(sheets);
   if (entries.length === 0) return fail(422, "U fajlu nema kolone sa startnim brojem (npr. „Start Number“) i kolone sa grupom (U16, U18, U21, Juniori, Seniori…).");
 
-  const fromFile = new Set(entries.map((e) => e.bib));
+  const fromFile = new Set([...entries, ...disciplineOnly].map((e) => e.bib));
   // Grupe koje je admin ručno dodelio ostaju, osim ako fajl za taj broj ima svoju.
   await updateStart(competitionId, (rows) => [
-    ...entries.map((e) => startRow(e.bib, e.group, e.birthYear)),
+    ...[...entries, ...disciplineOnly.map((e) => ({ ...e, group: null }))].map((e) => ({
+      ...startRow(e.bib, e.group, e.birthYear), firstName: e.firstName || null, lastName: e.lastName, ...(e.discipline ? { discipline: e.discipline } : {}),
+    })),
     ...rows.filter((r) => r.manual && !fromFile.has(r.bib ?? "")),
   ]);
 
@@ -52,6 +54,7 @@ export async function saveStartList(competitionId: number, fileName: string, byt
   for (const e of entries) groups.set(e.group, (groups.get(e.group) ?? 0) + 1);
   const lines = [
     `Učitano ${entries.length} strelaca: ${[...groups].sort().map(([g, n]) => `${g} ${n}`).join(", ")}.`,
+    entries.some((e) => e.discipline) || disciplineOnly.length ? `Disciplina poznata za ${entries.filter((e) => e.discipline).length + disciplineOnly.length} strelaca.` : "",
     noGroup.length ? `Bez grupe u fajlu: ${some(noGroup)} — njihovu grupu otvori jednom u SiusRank-u.` : "",
     conflicts.length ? `Dve različite grupe, pa su izostavljeni: ${some(conflicts)}.` : "",
     unknown.length ? `Bez profila na sajtu (${unknown.length}), biće napravljen nov: ${some(unknown)}. Proveri da li su imena tačno upisana.` : "",
@@ -71,14 +74,18 @@ export async function saveGroups(competitionId: number, groups: unknown): Promis
   const chosen = new Map(list as [string, string][]);
   await updateStart(competitionId, (rows) => [
     ...rows.filter((r) => !chosen.has(r.bib ?? "")),
-    ...[...chosen].map(([bib, g]) => ({ ...startRow(bib, g, rows.find((r) => r.bib === bib)?.birthYear ?? null), manual: true as const })),
+    ...[...chosen].map(([bib, g]) => {
+      const prev = rows.find((r) => r.bib === bib);
+      return { ...startRow(bib, g, prev?.birthYear ?? null), firstName: prev?.firstName ?? null, lastName: prev?.lastName ?? "", ...(prev?.discipline ? { discipline: prev.discipline } : {}), manual: true as const };
+    }),
   ]);
   return { status: 200, body: { ok: true, count: chosen.size } };
 }
 
-type StartRow = LiveRow & { manual?: true };
+/** discipline: ARM/ARW/APM/APW iz prijava — SiusData po njoj svrstava strelce faze koju SiusRank nema aktivnu. */
+type StartRow = LiveRow & { manual?: true; discipline?: string };
 
-const startRow = (bib: string, group: string, birthYear: number | null): StartRow => ({
+const startRow = (bib: string, group: string | null, birthYear: number | null): StartRow => ({
   rank: null, sortOrder: 0, bib, firstName: null, lastName: "", organisation: null, birthYear, gender: null, firingPoint: null,
   total: null, inners: null, series: [], seriesNum: null, shotNum: null, qualMark: null, irm: null, eliminated: false, group,
 });
