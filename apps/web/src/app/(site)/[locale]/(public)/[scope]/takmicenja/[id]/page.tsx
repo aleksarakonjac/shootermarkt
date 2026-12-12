@@ -227,9 +227,9 @@ export default async function CompetitionPage({ params }: Props) {
   ).catch(() => []);
   const scheduleExtras: ScheduleExtra[] = extraRows.map((r) => ({ id: r.id, kind: r.kind as ScheduleExtra["kind"], title: r.title, disciplineCode: r.disciplineCode, startTime: r.startTime.toISOString(), endTime: r.endTime?.toISOString() ?? null }));
   const quotaResultIds = new Set(quotaRows.map((q) => q.resultId));
-  // Relay: kad je stigao prvi hitac faze (lib/relay-shots LIVE_MARK) → oznaka UŽIVO 90 min.
+  // Relay: kad je stigao poslednji hitac faze (lib/relay-shots LIVE_MARK) → oznaka UŽIVO još 90 min.
   const liveMarks = comp.issfId || comp.siusId ? [] : await db
-    .select({ key: relayIssues.key, at: relayIssues.createdAt })
+    .select({ key: relayIssues.key, at: sql<Date>`coalesce(${relayIssues.resolvedAt}, ${relayIssues.createdAt})`.mapWith(relayIssues.createdAt) })
     .from(relayIssues)
     .where(and(eq(relayIssues.competitionId, compId), sql`starts_with(${relayIssues.key}, ${LIVE_MARK})`));
   const liveAt = new Map(liveMarks.map((m) => [m.key.slice(LIVE_MARK.length), m.at.toISOString()]));

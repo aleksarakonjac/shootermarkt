@@ -47,12 +47,17 @@ export async function writeRelayShots(competitionId: number, list: RelayShots[])
     const r = idOf.get(`${s.shooterId}|${s.disciplineId}|${s.category}|${s.competitionEventId ?? ""}`);
     if (r != null) rows.set(`${r}|${s.stage}`, { ...shotRow(s.disciplineCode, s.stage, s.shots, s.total, s.done), r, m: 0 });
   }
-  // Prvi hitac faze (disciplina, kategorija, meč) → oznaka UŽIVO na stranici takmičenja (LIVE_MARK, 90 min).
+  // Hici faze (disciplina, kategorija, meč) → oznaka UŽIVO na stranici takmičenja još 90 min od poslednjeg hica
+  // (resolved_at; druga partija iste faze je produžava). Upis najviše jednom u minutu po fazi.
   // ponytail: beleška u relay_issues (rešena, admin je ne prikazuje) umesto nove tabele; nova tabela ako zatreba više od vremena.
   const marks = [...new Set(withShots.filter((s) => !s.done).map((s) => `${LIVE_MARK}${s.disciplineId}|${s.category}|${s.competitionEventId ?? ""}|${s.stage}`))];
   if (marks.length) {
-    await db.insert(relayIssues).values(marks.map((key) => ({ competitionId, key, message: "Prvi hitac faze (oznaka UŽIVO)", resolvedAt: new Date() })))
-      .onConflictDoNothing();
+    await db.insert(relayIssues).values(marks.map((key) => ({ competitionId, key, message: "Hici faze (oznaka UŽIVO)", resolvedAt: new Date() })))
+      .onConflictDoUpdate({
+        target: [relayIssues.competitionId, relayIssues.key],
+        set: { resolvedAt: sql`now()` },
+        setWhere: sql`${relayIssues.resolvedAt} < now() - interval '1 minute'`,
+      });
   }
   // Završena faza stoji na CDN-u godinu dana: obriši keš kad se upiše (ili ispravi).
   const done = await upsertShots({ table: sql`result_shots`, id: sql`result_id`, key: sql`result_id`, values: sql`v.r` }, [...rows.values()]);

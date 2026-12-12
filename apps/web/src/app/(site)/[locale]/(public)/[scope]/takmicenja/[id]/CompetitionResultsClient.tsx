@@ -56,7 +56,7 @@ export type DisciplineGroup = {
   apparatus: string | null;
   categories: Array<{
     category: AgeCategory;
-    /** Relay: kad je stigao prvi hitac faze (ISO); faza je UŽIVO još LIVE_FOR_MS od tada. */
+    /** Relay: kad je stigao poslednji hitac faze (ISO); faza je UŽIVO još LIVE_FOR_MS od tada. */
     liveSince?: { qual?: string; final?: string };
     results: Array<{
       id: number;
