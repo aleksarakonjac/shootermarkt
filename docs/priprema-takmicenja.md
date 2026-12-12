@@ -36,12 +36,24 @@ Sajt čita samo 10m vazdušno oružje. Ostale događaje (50m, 25m…) preskače.
 - Imena se porede sa profilima na sajtu. Ko nema siguran profil, dobija nov na prvom hicu, zato se imena srede **pre** meča.
 - Grupe koje je admin ručno dodelio ostaju.
 
-## 3. Workflow
+## 3. Takmičenje sa više dana
+
+Relay ne razlikuje dane: drugi dan stiže sa istim događajima (ARM, ARJM…) i prepisao bi prvi.
+Zato je **svaki takmičarski dan posebno takmičenje na sajtu**, sa svojim datumom i nazivom
+(npr. subota „Trofej Beograda", nedelja „Velika nagrada Beograda"). Na profilu su to dva nastupa sa dva datuma,
+i oba ulaze u formu posebno.
+
+- Svaki dan ima svoje startne liste: Exports folder za taj dan se učitava na takmičenje tog dana.
+- Ujutru drugog dana operater u Relay-u bira **takmičenje tog dana**.
+- Zaštita: sajt odbija podatke ako je izabrano takmičenje drugog dana, a postoji takmičenje za danas
+  („Danas je … — izaberi njega u Relay-u"), i odbija drugi dan takmičenja koje je upisano kao višednevno.
+
+## 4. Workflow
 
 ### Dan pre (admin)
 
 1. **Takmičenje postoji na sajtu**: naziv, datum, mesto, nivo, bez ISSF/SIUS ID-a.
-   Jedan dan = jedno takmičenje (npr. subota Trofej Beograda, nedelja Velika nagrada).
+   Jedan dan = jedno takmičenje (vidi 3).
    Relay vidi takmičenje od 2 dana pre do 2 dana posle datuma.
 2. **Uzmi folder takmičenja** od operatera (može zip; raspakuj).
 3. **Admin → Live relay → Priprema takmičenja**: izaberi takmičenje, pa **Izaberi Exports folder**.
@@ -65,10 +77,10 @@ Sajt čita samo 10m vazdušno oružje. Ostale događaje (50m, 25m…) preskače.
 - Live relay: da li agent šalje, liste po događajima, poruke o strelcima.
 - **Ispravi rezultate** na takmičenju za pogrešnu grupu, strelca, skor ili oznaku.
 
-## 4. Kontrolna lista (kopiraj za svako takmičenje)
+## 5. Kontrolna lista (kopiraj za svako takmičenje)
 
 ```
-[ ] Takmičenje na sajtu (datum tačan, bez ISSF/SIUS ID)
+[ ] Takmičenje na sajtu (datum tačan, bez ISSF/SIUS ID; višednevno = jedno takmičenje po danu)
 [ ] Folder takmičenja od operatera
 [ ] Exports folder učitan u Priprema takmičenja
 [ ] Broj strelaca po događaju proveren

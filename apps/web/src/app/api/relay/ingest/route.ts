@@ -49,6 +49,13 @@ export async function POST(req: NextRequest) {
       external: sql<boolean>`${competitions.issfId} is not null or ${competitions.siusId} is not null`,
       // ±2 dana oko takmičenja, po satu baze (operator postavlja dan ranije, bilten stiže dan kasnije)
       inWindow: sql<boolean>`current_date between ${competitions.date}::date - 2 and coalesce(${competitions.dateEnd}, ${competitions.date})::date + 2`,
+      // Relay ne razlikuje dane: drugi dan bi istim jedinicama (ARM|qual|…) prepisao prvi. Dan = posebno takmičenje.
+      laterDay: sql<boolean>`${competitions.dateEnd} > ${competitions.date} and (now() at time zone 'Europe/Belgrade')::date > ${competitions.date}::date`,
+      today: sql<string | null>`(select coalesce(o.name_sr, o.name) from competitions o
+        where o.id <> ${competitions.id} and o.issf_id is null and o.scius_id is null
+          and o.date::date = (now() at time zone 'Europe/Belgrade')::date and coalesce(o.date_end, o.date) = o.date
+          and ${competitions.date}::date <> (now() at time zone 'Europe/Belgrade')::date
+        order by o.id limit 1)`,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId as number))
@@ -57,6 +64,8 @@ export async function POST(req: NextRequest) {
   // Token stoji na laptopu operatera: ako procuri, ne sme da piše po ISSF/SIUS takmičenjima ni po starim rezultatima.
   if (comp.external) return NextResponse.json({ error: "Ovo takmičenje dobija rezultate sa ISSF/SIUS sajta — izaberi drugo" }, { status: 403 });
   if (!comp.inWindow) return NextResponse.json({ error: "Takmičenje nije danas — izaberi tekuće takmičenje" }, { status: 403 });
+  if (comp.today) return NextResponse.json({ error: `Danas je „${comp.today}“ — izaberi njega u Relay-u` }, { status: 403 });
+  if (comp.laterDay) return NextResponse.json({ error: "Ovo takmičenje ima više dana; drugi dan mora biti posebno takmičenje na sajtu — javi adminu" }, { status: 403 });
 
   // Ista jedinica više puta u jednom slanju → važi najnovija verzija.
   const units = new Map<string, LiveUnit>();
