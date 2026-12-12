@@ -31,7 +31,7 @@ export function parseSdLane(text: string): SdLane | null {
       bib = b;
       name = (f[5] ?? '').trim().slice(0, 100);
     } else if (f[0] === '_GRPH' && f.length > 9) {
-      match = f[9] === '1';
+      match = f[9] !== '0'; // group: 0 = sighters, 1, 2, … = match series (real SIUS, 2026-12-12)
     } else if (f[0] === '_SHOT' && f.length > 15) {
       const flags = Number(f[9]);
       const tenths = Number(f[11]);
