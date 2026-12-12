@@ -25,7 +25,8 @@ export function parseSdLane(text: string): SdLane | null {
     if (f.length < 3) continue;
     lane ||= f[2];
     if (f[0] === '_NAME') {
-      const b = (f[4] ?? '').trim();
+      // real SIUS: _NAME;lane;fp;BIB;0;name (seen 2026-12-12); the simulator writes 0 there and the bib one field later
+      const b = (f[3] ?? '').trim() !== '0' && (f[3] ?? '').trim() !== '' ? f[3].trim() : (f[4] ?? '').trim();
       if (b !== bib) shots.length = 0; // another shooter on the lane
       bib = b;
       name = (f[5] ?? '').trim().slice(0, 100);

@@ -31,3 +31,20 @@ test('no start number, cross shots and a new shooter', () => {
   const next = parseSdLane(`${SIM}\n_NAME;0;1;0;102;B\n_SHOT;0;1;0;60;9;t;3;1;0;8;85;0;1;0.0192;0;900`)!;
   assert.deepEqual([next.bib, next.shots.length, next.shots[0].s, next.target], ['102', 1, 8.5, 'pistol']);
 });
+
+test('real SIUS lane (2026-12-12): bib in the 4th field, sighters (flag 32) dropped, match shots after _GRPH ...;1', () => {
+  const real = [
+    '_NAME;37;38;51999;0;TEST A.',
+    '_GRPH;37;38;51999;60;3;09:01:58.30;8;0;0;0;0;0;60;1',
+    '_SHOT;37;38;51999;60;4;09:01:59.15;3;1;32;7;73;0;1;-0.00091843;0.02947878',
+    '_SHOT;37;38;51999;60;8;09:04:02.95;3;1;544;10;105;0;5;0.00303002;-0.00234559',
+    '_SUBT;37;38;51999;60;22;09:15:14.59;7;0;0;0;2',
+    '_GRPH;37;38;51999;60;23;09:19:59.16;8;0;1;1;0;0;60;3',
+    '_SHOT;37;38;51999;60;24;09:20:02.57;3;1;0;9;94;0;1;0.01214339;0.00199974',
+    '_SHOT;37;38;51999;60;31;09:27:16.66;3;1;512;10;105;0;8;0.00281486;0.00193346',
+  ].join('\n');
+  const l = parseSdLane(real)!;
+  assert.equal(l.bib, '51999');
+  assert.deepEqual(l.shots.map((s) => [s.s, s.i]), [[9.4, false], [10.5, true]]);
+});
+

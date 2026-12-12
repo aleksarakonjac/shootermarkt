@@ -539,6 +539,7 @@ function CompetitionOverview({
     nav.scrollLeft += chipRect.left - navRect.left - (navRect.width - chipRect.width) / 2;
   }, [today]);
   const todayLabel = locale === "en" ? "Today" : "Danas";
+  const now = useNowMinute();
   const groupFacets = (g: DisciplineGroup): Facets => ({ family: disciplineFamily(g.code), categories: g.categories.map((c) => c.category), gender: DISCIPLINE_META[g.code as keyof typeof DISCIPLINE_META]?.gender ?? null });
   const mixedFacets = (g: MixedTeamGroup): Facets => ({ family: disciplineFamily(g.code), categories: [g.category], gender: "X" });
   const options = filterOptions([...groups.map(groupFacets), ...mixedGroups.map(mixedFacets)]);
@@ -547,7 +548,7 @@ function CompetitionOverview({
     .filter((g) => matchesFilters(groupFacets(g), filters))
     .map((g) => (filters.category ? { ...g, categories: g.categories.filter((c) => c.category === filters.category) } : g));
   const shownMixed = mixedGroups.filter((g) => matchesFilters(mixedFacets(g), filters));
-  const items: Array<{ key: string; code: string; date: string | null; days?: Array<{ date: string; stages: string[] }>; node: React.ReactNode }> = [
+  const items: Array<{ key: string; code: string; date: string | null; days?: Array<{ date: string; stages: string[] }>; live?: boolean; node: React.ReactNode }> = [
       // Individual disciplines
       ...shownGroups.map((g) => {
         const totalShooters = g.categories.reduce((count, category) => {
@@ -561,7 +562,7 @@ function CompetitionOverview({
         // Podeljeni blokovi (id ≠ key) već nose kategoriju u oznaci meča.
         const subCategory = g.id === g.key && singleCatData && (filters.category != null || singleCatData.category !== "senior") ? singleCatData.category : null;
 
-        return { key: g.id, code: g.code, date: g.date, days: g.scheduleDays, node: (
+        return { live: g.categories.some((c) => liveAt(c.liveSince?.qual, now) || liveAt(c.liveSince?.final, now)), key: g.id, code: g.code, date: g.date, days: g.scheduleDays, node: (
           <div>
             <div className="flex items-center gap-2.5 mb-2.5">
               <span
@@ -691,9 +692,10 @@ function CompetitionOverview({
   });
 
   // Sekcija: dan (kad je pregled po danima i stavka ima datum), inače grupa disciplina. Unutar sekcije po kodu discipline.
-  const sectionOf = (item: { code: string; date: string | null }): string => (byDay && item.date ? item.date : disciplineFamily(item.code));
-  // dani (ISO) hronološki, pa grupe disciplina; "~" je u ASCII posle cifara
-  const sectionRank = (key: string) => (/^\d/.test(key) ? key : `~${FAMILY_ORDER.indexOf(key as Family)}`);
+  // Faze UŽIVO (Relay, 90 min od prvog hica) privremeno stoje u sekciji na vrhu, da budu odmah dostupne.
+  const sectionOf = (item: { code: string; date: string | null; live?: boolean }): string => (item.live ? LIVE_SECTION : byDay && item.date ? item.date : disciplineFamily(item.code));
+  // uživo, pa dani (ISO) hronološki, pa grupe disciplina; "!" je u ASCII pre cifara, "~" posle
+  const sectionRank = (key: string) => (key === LIVE_SECTION ? "!" : /^\d/.test(key) ? key : `~${FAMILY_ORDER.indexOf(key as Family)}`);
   const sections = [...new Set(dayItems.map(sectionOf))].sort((a, b) => (sectionRank(a) < sectionRank(b) ? -1 : 1));
   const familyLabels = FAMILY_LABELS[locale] ?? FAMILY_LABELS.en;
 
@@ -701,7 +703,7 @@ function CompetitionOverview({
   // Naslovi sekcija zavise od celog takmičenja, da filter ne ukloni kontekst.
   // Dan se naslovljava i kad je jedini, jer blokovi tada nemaju svoj datum.
   const allSections = [...new Set([...groups, ...mixedGroups].map(sectionOf))];
-  const showHeadings = allSections.length > 1 || allSections.some(isDaySection);
+  const showHeadings = allSections.length > 1 || allSections.some(isDaySection) || sections.includes(LIVE_SECTION);
   const showDayNav = allSections.filter(isDaySection).length > 0 && allSections.length > 1;
   const daySections = sections.filter(isDaySection);
   const en = locale === "en";
@@ -756,7 +758,7 @@ function CompetitionOverview({
           .sort((a, b) => nonOlympic(a.code) - nonOlympic(b.code) || disciplineOrder(a.code) - disciplineOrder(b.code));
         const isDay = /^\d/.test(section);
         return (
-          <section key={section} id={`sekcija-${section}`} className="flex scroll-mt-24 flex-col gap-5" aria-label={isDay ? `${weekday(section, locale)} ${ddmm(section)}` : familyLabels[section as Family]}>
+          <section key={section} id={`sekcija-${section}`} className="flex scroll-mt-24 flex-col gap-5" aria-label={isDay ? `${weekday(section, locale)} ${ddmm(section)}` : section === LIVE_SECTION ? (en ? "Live" : "Uživo") : familyLabels[section as Family]}>
             {showHeadings && (
               <h3 className="flex items-center gap-3 font-[family-name:var(--font-barlow-condensed)] font-extrabold uppercase text-[var(--ink)] text-2xl leading-none tracking-[-0.01em]">
                 {isDay ? (
@@ -764,6 +766,8 @@ function CompetitionOverview({
                     <span className={section === today ? "text-[var(--brand-primary)]" : undefined}>{section === today ? todayLabel : weekday(section, locale)}</span>
                     <span className="font-[family-name:var(--font-jetbrains-mono)] text-[0.875rem] font-medium text-[var(--muted)] translate-y-px">{ddmm(section)}</span>
                   </>
+                ) : section === LIVE_SECTION ? (
+                  <span className="inline-flex items-center gap-2 text-[oklch(0.55_0.2_25)]"><span className="size-2 rounded-full bg-current animate-pulse" aria-hidden="true" />{en ? "Live" : "Uživo"}</span>
                 ) : (
                   <span>{familyLabels[section as Family]}</span>
                 )}
@@ -928,18 +932,26 @@ function MatchLabel({ group, className, categoryOnly }: { group: DisciplineGroup
 
 // ── Phase badge ───────────────────────────────────────────────────────────────
 
+const LIVE_SECTION = "live";
 /** Faza je UŽIVO 90 min od prvog hica koji je stigao preko Relay-a. */
 const LIVE_FOR_MS = 90 * 60_000;
 
-function LivePhaseBadge({ since, locale }: { since?: string; locale: string }) {
-  const [now, setNow] = useState<number | null>(null); // posle hidratacije, da server i klijent crtaju isto
+/** Vreme na minut, tek posle hidratacije (server i klijent prvo crtaju isto). */
+function useNowMinute(): number | null {
+  const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
     const first = setTimeout(tick, 0);
     const t = setInterval(tick, 60_000);
     return () => { clearTimeout(first); clearInterval(t); };
   }, []);
-  if (!since || now == null || now - Date.parse(since) > LIVE_FOR_MS) return null;
+  return now;
+}
+const liveAt = (since: string | undefined, now: number | null) => !!since && now != null && now - Date.parse(since) <= LIVE_FOR_MS;
+
+function LivePhaseBadge({ since, locale }: { since?: string; locale: string }) {
+  const now = useNowMinute();
+  if (!liveAt(since, now)) return null;
   return (
     <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.62rem] font-bold uppercase tracking-wide font-[family-name:var(--font-jetbrains-mono)] text-[oklch(0.55_0.2_25)] bg-[color-mix(in_oklch,oklch(0.6_0.2_25)_12%,transparent)]">
       <span className="size-1.5 rounded-full bg-current animate-pulse" aria-hidden="true" />
