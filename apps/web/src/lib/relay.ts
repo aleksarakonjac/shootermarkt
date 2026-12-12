@@ -345,12 +345,16 @@ export function mergeLive(odf: LiveUnit[], mqtt: LiveUnit | undefined, start?: L
     // SiusRank startne liste: junior je i u junior i u senior događaju svoje discipline (ARJM + ARM)
     const events = ((entry as { events?: string[] } | undefined)?.events ?? []).filter((x) => `A${x[1]}${x.at(-1)}` === mqtt?.discipline);
     const fromStart = events.length ? [...new Set(events.map((x) => (x[2] === "J" ? "JUNIORI" : "SENIORI")))] : entry?.group ? [entry.group] : [];
-    const lists = member.get(row.bib ?? "") ?? (fromStart.length ? fromStart.map(listOf) : row.group && row.group !== "?" ? [listOf(row.group)] : []);
+    const names = new Map(fromStart.map((g) => [listOf(g), g])); // ključ liste → naziv grupe za novu listu
+    const odfLists = member.get(row.bib ?? "");
+    // Junior iz startnih lista ide i na junior listu kad SiusRank ima otvorenu samo senior (u njoj su svi).
+    const lists = odfLists ? [...new Set([...odfLists, ...(events.length ? names.keys() : [])])]
+      : fromStart.length ? [...names.keys()] : row.group && row.group !== "?" ? [listOf(row.group)] : [];
     if (lists.length === 0) unplaced.push(row);
     for (const k of lists) {
       let u = units.get(k);
       if (!u) {
-        const g = entry?.group ?? row.group ?? groupOfKey(k);
+        const g = names.get(k) ?? entry?.group ?? row.group ?? groupOfKey(k);
         u = { ...mqtt!, unitCode: `${mqtt!.discipline}|${mqtt!.phase}|${g}`, group: g, rows: [] };
         units.set(k, u);
       }

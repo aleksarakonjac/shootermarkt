@@ -311,4 +311,12 @@ describe("junior events of their own (GP Beograd: ARM + ARJM, both 'Regulars')",
     const { units } = mergeLive([list("ARM", "10m AIR RIFLE MEN", ["1"]), list("ARJM", "10m AIR RIFLE JUNIOR MEN", ["2"])], mqtt, start);
     expect(units.every((u) => u.rows.some((r) => r.bib === "4"))).toBe(true);
   });
+
+  it("a junior on the open senior list (all shooters) also gets the junior list from the start lists", () => {
+    const start = unit({ unitCode: "start|", status: "START_LIST", discipline: null, phase: null, rows: [{ ...row({ bib: "5", group: "JUNIORI" }), events: ["APJW", "APW"] } as never, { ...row({ bib: "6", group: "SENIORI" }), events: ["APW"] } as never] });
+    const mqtt = unit({ unitCode: "mqtt|APW|qual", discipline: "APW", rows: [row({ bib: "5", shotNum: 3, total: 29 }), row({ bib: "6", shotNum: 2, total: 19 })] });
+    const odf = unit({ unitCode: "APW|qual|Regulars", discipline: "APW", eventName: "10m AIR PISTOL WOMEN", rows: [row({ bib: "5" }), row({ bib: "6" })] });
+    const { units } = mergeLive([odf], mqtt, start);
+    expect(units.map((u) => [u.unitCode, u.group, u.rows.map((r) => r.bib).join(",")])).toEqual([["APW|qual|Regulars", "Regulars", "5,6"], ["APW|qual|JUNIORI", "JUNIORI", "5"]]);
+  });
 });
