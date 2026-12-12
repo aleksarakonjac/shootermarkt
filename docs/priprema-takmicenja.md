@@ -36,24 +36,31 @@ Sajt čita samo 10m vazdušno oružje. Ostale događaje (50m, 25m…) preskače.
 - Imena se porede sa profilima na sajtu. Ko nema siguran profil, dobija nov na prvom hicu, zato se imena srede **pre** meča.
 - Grupe koje je admin ručno dodelio ostaju.
 
-## 3. Takmičenje sa više dana
+## 3. Takmičenje sa više dana (mečevi po danu)
 
-Relay ne razlikuje dane: drugi dan stiže sa istim događajima (ARM, ARJM…) i prepisao bi prvi.
-Zato je **svaki takmičarski dan posebno takmičenje na sajtu**, sa svojim datumom i nazivom
-(npr. subota „Trofej Beograda", nedelja „Velika nagrada Beograda"). Na profilu su to dva nastupa sa dva datuma,
+Takmičenje koje traje više dana (datum od–do na sajtu) je **jedno takmičenje sa mečem po danu**, kao WYC i H&N Cup:
+subota je „1. meč · 12.12.", nedelja „2. meč · 13.12.". Na profilu strelca to su dva nastupa sa svojim datumima,
 i oba ulaze u formu posebno.
 
-- Svaki dan ima svoje startne liste: Exports folder za taj dan se učitava na takmičenje tog dana.
-- Ujutru drugog dana operater u Relay-u bira **takmičenje tog dana**.
-- Zaštita: sajt odbija podatke ako je izabrano takmičenje drugog dana, a postoji takmičenje za danas
-  („Danas je … — izaberi njega u Relay-u"), i odbija drugi dan takmičenja koje je upisano kao višednevno.
+Kako sajt razlikuje dane (Relay sam ne zna za dane):
+- dan = datum po beogradskom vremenu kada podaci stignu; pre prvog dana važi prvi meč, posle poslednjeg poslednji;
+- liste i MQTT od ranijeg dana se ne koriste za današnji meč (iste jedinice ARM, ARJM… ne prepisuju jučerašnje rezultate);
+- ODF lista napravljena ranijeg dana (Relay je drži u memoriji i ponovo šalje) se odbacuje.
+
+Šta to traži od nas:
+- **Startne liste drugog dana** učitaj tek kad se prvi dan završi (nova lista događaja zamenjuje staru).
+- Ujutru drugog dana operater **restartuje Relay** (ili klikne Ažuriraj) i ne ostavlja otvorene jučerašnje rang liste u SiusRank-u.
+- Miks ekipe još nemaju meč po danu (domaća višednevna takmičenja ih nemaju).
+
+Ako je dan stvarno posebno takmičenje (drugi naziv, drugi organizator), napravi posebno takmičenje na sajtu; tada sajt
+odbija podatke poslate na takmičenje drugog dana („Danas je … — izaberi njega u Relay-u").
 
 ## 4. Workflow
 
 ### Dan pre (admin)
 
 1. **Takmičenje postoji na sajtu**: naziv, datum, mesto, nivo, bez ISSF/SIUS ID-a.
-   Jedan dan = jedno takmičenje (vidi 3).
+   Više dana = jedno takmičenje sa datumom od–do; svaki dan je meč (vidi 3).
    Relay vidi takmičenje od 2 dana pre do 2 dana posle datuma.
 2. **Uzmi folder takmičenja** od operatera (može zip; raspakuj).
 3. **Admin → Live relay → Priprema takmičenja**: izaberi takmičenje, pa **Izaberi Exports folder**.
@@ -80,7 +87,8 @@ i oba ulaze u formu posebno.
 ## 5. Kontrolna lista (kopiraj za svako takmičenje)
 
 ```
-[ ] Takmičenje na sajtu (datum tačan, bez ISSF/SIUS ID; višednevno = jedno takmičenje po danu)
+[ ] Takmičenje na sajtu (datum od–do tačan, bez ISSF/SIUS ID)
+[ ] Višednevno: startne liste sledećeg dana učitane posle kraja prethodnog
 [ ] Folder takmičenja od operatera
 [ ] Exports folder učitan u Priprema takmičenja
 [ ] Broj strelaca po događaju proveren

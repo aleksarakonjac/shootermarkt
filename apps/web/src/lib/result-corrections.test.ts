@@ -12,7 +12,7 @@ const row = (shooterId: number, extra = {}) => ({ shooterId, competitionId: 1, d
 describe("result corrections", () => {
   it("the source cannot bring back a moved, removed or edited result", () => {
     const bibs = new Map([["ARW|1", 10], ["ARW|2", 11], ["ARW|3", 12], ["ARM|1", 10]]);
-    const shots = [10, 11].map((shooterId) => ({ shooterId, disciplineId: 2, disciplineCode: "ARW", category: "junior" as const, stage: "qual" as const, shots: [], total: 0, done: false }));
+    const shots = [10, 11].map((shooterId) => ({ shooterId, disciplineId: 2, disciplineCode: "ARW", category: "junior" as const, stage: "qual" as const, shots: [], total: 0, done: false, competitionEventId: null }));
     const out = applyCorrections([row(10), row(11), row(12, { qualRemark: "DNF" }), row(13)], shots, bibs, [
       correction({ toShooterId: 20, toCategory: "kadet" }),
       correction({ shooterId: 11, toShooterId: 11, deleted: true }),

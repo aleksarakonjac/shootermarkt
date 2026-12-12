@@ -9,6 +9,8 @@ import { targetSpecFor } from "@/lib/target";
 export type RelayShots = {
   shooterId: number; disciplineId: number; disciplineCode: string; category: AgeCategory; stage: ShotStage;
   shots: LiveShot[]; total: number; done: boolean;
+  /** meč višednevnog takmičenja (competition_events); null = takmičenje bez mečeva */
+  competitionEventId: number | null;
 };
 
 /** Relay pogodak → Shot: serija po rednom broju, unutrašnja desetka iz položaja rupe kad je SiusRank ne označi. */
@@ -32,15 +34,15 @@ export async function writeRelayShots(competitionId: number, list: RelayShots[])
   const withShots = list.filter((s) => s.shots.length > 0);
   if (withShots.length === 0) return;
   const ids = await db
-    .select({ id: results.id, shooterId: results.shooterId, disciplineId: results.disciplineId, category: results.category })
+    .select({ id: results.id, shooterId: results.shooterId, disciplineId: results.disciplineId, category: results.category, eventId: results.competitionEventId })
     .from(results)
     .where(and(eq(results.competitionId, competitionId), inArray(results.shooterId, [...new Set(withShots.map((s) => s.shooterId))])));
-  const idOf = new Map(ids.map((r) => [`${r.shooterId}|${r.disciplineId}|${r.category}`, r.id]));
+  const idOf = new Map(ids.map((r) => [`${r.shooterId}|${r.disciplineId}|${r.category}|${r.eventId ?? ""}`, r.id]));
 
   // Jedan red po rezultatu i fazi (isti INSERT ne sme dvaput isti ključ).
   const rows = new Map<string, ShotRow>();
   for (const s of withShots) {
-    const r = idOf.get(`${s.shooterId}|${s.disciplineId}|${s.category}`);
+    const r = idOf.get(`${s.shooterId}|${s.disciplineId}|${s.category}|${s.competitionEventId ?? ""}`);
     if (r != null) rows.set(`${r}|${s.stage}`, { ...shotRow(s.disciplineCode, s.stage, s.shots, s.total, s.done), r, m: 0 });
   }
   // Završena faza stoji na CDN-u godinu dana: obriši keš kad se upiše (ili ispravi).

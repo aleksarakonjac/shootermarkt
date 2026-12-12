@@ -67,7 +67,7 @@ export function applyCorrections(rows: NewResult[], shots: RelayShots[], bibs: M
   }
 
   const keptShots = shots.flatMap((s) => {
-    const c = find(s, true);
+    const c = find(s);
     return c?.deleted ? [] : c ? [{ ...s, shooterId: c.toShooterId, category: c.toCategory, shots: s.stage === "qual" ? fixShots(s.shots, c.values.qualShots) : s.shots }] : [s];
   });
   shots.splice(0, shots.length, ...keptShots);

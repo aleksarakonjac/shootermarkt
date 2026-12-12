@@ -43,6 +43,8 @@ export async function processCompetition(
   relayUnits?: LiveUnit[],
   /** Puni se tokom obrade: "ARW|startni broj" → strelac (za hice uživo, api/relay/live). */
   relayBibs?: Map<string, number>,
+  /** sius-relay, višednevno takmičenje: dan = poseban meč (competition_events), kao ponovljeni SIUS meč. */
+  relayMatch?: { match: number; date: string },
 ): Promise<number> {
   const { siusId, issfId } = slots[0];
   const resolve = async (r: SiusLiveResult, slot: { category: AgeCategory; startTime: Date; disciplineCode: string }) => {
@@ -54,8 +56,8 @@ export async function processCompetition(
   };
   const rows: Array<typeof results.$inferInsert> = [];
   const relayShots: RelayShots[] = [];
-  const collectShots = (r: SiusLiveResult, shooterId: number, slot: { disciplineId: number; disciplineCode: string; category: AgeCategory }, stage: "qual" | "final") => {
-    if (r.relayShots) relayShots.push({ shooterId, disciplineId: slot.disciplineId, disciplineCode: slot.disciplineCode, category: slot.category, stage, total: r.total, ...r.relayShots });
+  const collectShots = (r: SiusLiveResult, shooterId: number, slot: { disciplineId: number; disciplineCode: string; category: AgeCategory }, stage: "qual" | "final", competitionEventId: number | null) => {
+    if (r.relayShots) relayShots.push({ shooterId, disciplineId: slot.disciplineId, disciplineCode: slot.disciplineCode, category: slot.category, stage, total: r.total, competitionEventId, ...r.relayShots });
   };
   // Pogoci su dodatak: greška pri njihovom upisu ne sme da zadrži rezultate.
   const saveShots = () => writeRelayShots(competitionId, relayShots).catch((e) => console.error(`[relay] comp ${competitionId} shots:`, e));
@@ -110,15 +112,17 @@ export async function processCompetition(
       const matches = [...siusData.entries()].filter(([key]) => parseSiusMatchKey(key).eventCode === slotEventCode).map(([, data]) => data);
       const eventData = matches.find((m) => m.date === slotDate) ?? matches.filter((m) => !m.date || m.date <= slotDate).at(-1) ?? matches[0];
       if (!eventData) continue;
-      const competitionEventId = eventData.match && (eventData.matchCount ?? 1) > 1 && eventData.date
-        ? await ensureCompetitionEvent(competitionId, matchEventName(eventData.match, eventData.date), eventData.date)
-        : null;
+      const competitionEventId = relayMatch
+        ? await ensureCompetitionEvent(competitionId, matchEventName(relayMatch.match, relayMatch.date), relayMatch.date)
+        : eventData.match && (eventData.matchCount ?? 1) > 1 && eventData.date
+          ? await ensureCompetitionEvent(competitionId, matchEventName(eventData.match, eventData.date), eventData.date)
+          : null;
 
       if (slot.stage.startsWith("qual") && eventData.qual.length > 0) {
         for (const r of eventData.qual) {
           const shooterId = await resolve(r, slot);
           if (!shooterId) continue;
-          collectShots(r, shooterId, slot, "qual");
+          collectShots(r, shooterId, slot, "qual", competitionEventId);
           rows.push({
             shooterId,
             competitionId,
@@ -168,7 +172,7 @@ export async function processCompetition(
         for (const r of finalists) {
           const shooterId = await resolve(r, slot);
           if (!shooterId) continue;
-          collectShots(r, shooterId, slot, "final");
+          collectShots(r, shooterId, slot, "final", competitionEventId);
           rows.push({
             shooterId,
             competitionId,
