@@ -1,5 +1,5 @@
 import { db } from "@shootermarkt/db";
-import { clubs, competitions, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
+import { clubs, competitionEvents, competitions, relayIssues, relaySnapshots, shooters } from "@shootermarkt/db/schema";
 import { alias } from "drizzle-orm/pg-core";
 import { and, asc, desc, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
 import Link from "next/link";
@@ -68,7 +68,11 @@ export default async function LiveRelayPage({ searchParams }: { searchParams: Pr
     ? await db.select({ payload: relaySnapshots.payload }).from(relaySnapshots)
       .where(and(eq(relaySnapshots.competitionId, prepId), eq(relaySnapshots.unitCode, START_UNIT))).limit(1)
     : [];
-  const startList = <StartListForm competitions={upcoming} selectedId={prepId} status={prepStart ? startStatus((prepStart.payload as LiveUnit).rows) : null} />;
+  const prepMatches = prepId
+    ? await db.select({ date: competitionEvents.date, name: competitionEvents.name }).from(competitionEvents)
+      .where(eq(competitionEvents.competitionId, prepId)).orderBy(asc(competitionEvents.date), asc(competitionEvents.id))
+    : [];
+  const startList = <StartListForm competitions={upcoming} selectedId={prepId} status={prepStart ? startStatus((prepStart.payload as LiveUnit).rows) : null} matches={prepMatches} />;
 
   const header = (
     <div className="mb-6">

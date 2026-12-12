@@ -42,6 +42,10 @@ Takmičenje koje traje više dana (datum od–do na sajtu) je **jedno takmičenj
 subota je „1. meč · 12.12.", nedelja „2. meč · 13.12.". Na profilu strelca to su dva nastupa sa svojim datumima,
 i oba ulaze u formu posebno.
 
+**Nazivi mečeva**: u Pripremi takmičenja, za višednevno takmičenje, upiši naziv svakog dana (npr. subota
+„Trofej Beograda", nedelja „Velika nagrada Beograda"). Meč se vezuje za datum, pa naziv može da se menja i posle,
+i rezultati ostaju uz njega. Prazno = „1. meč · 12.12.".
+
 Kako sajt razlikuje dane (Relay sam ne zna za dane):
 - dan = datum po beogradskom vremenu kada podaci stignu; pre prvog dana važi prvi meč, posle poslednjeg poslednji;
 - liste i MQTT od ranijeg dana se ne koriste za današnji meč (iste jedinice ARM, ARJM… ne prepisuju jučerašnje rezultate);
@@ -88,6 +92,7 @@ odbija podatke poslate na takmičenje drugog dana („Danas je … — izaberi n
 
 ```
 [ ] Takmičenje na sajtu (datum od–do tačan, bez ISSF/SIUS ID)
+[ ] Višednevno: nazivi mečeva upisani
 [ ] Višednevno: startne liste sledećeg dana učitane posle kraja prethodnog
 [ ] Folder takmičenja od operatera
 [ ] Exports folder učitan u Priprema takmičenja

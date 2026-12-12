@@ -7,7 +7,7 @@ import type { AgeCategory } from "@shootermarkt/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { fetchCompetitionResults, extractMvpEvents, fetchQualResultsFromHtml, fetchElimResultsFromHtml, fetchFinalResultsFromHtml, extractMixedTeamEvents, fetchMixedTeamQualFromHtml, fetchMixedTeamFinalFromHtml } from "@shootermarkt/adapters/issf/adapter";
 import { fetchLiveSiusResults, fetchLiveSiusMixedTeamResults, mixedTeamIdentity, parseSiusMatchKey, MIXED_TEAM_CODES, type SiusLiveData, type SiusLiveResult, type SiusMixedTeamData, type SiusTeamAthlete, type SiusTeamResult } from "@shootermarkt/adapters/sius/public-adapter";
-import { ensureCompetitionEvent, matchEventName } from "@/lib/competition-events";
+import { ensureCompetitionEvent, ensureMatchOnDate, matchEventName } from "@/lib/competition-events";
 import { buildIssfFinalDetails, buildSiusFinalDetails } from "@/lib/final-detail";
 import { recomputeFormaCache } from "@/lib/forma-cache";
 import { FORMA_DISCIPLINE_CODES } from "@/lib/forma";
@@ -113,7 +113,7 @@ export async function processCompetition(
       const eventData = matches.find((m) => m.date === slotDate) ?? matches.filter((m) => !m.date || m.date <= slotDate).at(-1) ?? matches[0];
       if (!eventData) continue;
       const competitionEventId = relayMatch
-        ? await ensureCompetitionEvent(competitionId, matchEventName(relayMatch.match, relayMatch.date), relayMatch.date)
+        ? await ensureMatchOnDate(competitionId, relayMatch.date, matchEventName(relayMatch.match, relayMatch.date))
         : eventData.match && (eventData.matchCount ?? 1) > 1 && eventData.date
           ? await ensureCompetitionEvent(competitionId, matchEventName(eventData.match, eventData.date), eventData.date)
           : null;

@@ -14,10 +14,12 @@ type Found = { files: File[]; events: string[]; finals: string[]; other: string[
  * Priprema takmičenja (docs/priprema-takmicenja.md): izabere se Exports folder iz SiusRank-a, šalju se samo startne
  * liste događaja; ispod je pregled šta je učitano. Excel/CSV tabela prijava ostaje kao rezerva.
  */
-export function StartListForm({ competitions, selectedId, status }: {
+export function StartListForm({ competitions, selectedId, status, matches }: {
   competitions: { id: number; name: string; date: string; dateEnd: string | null; loaded: number }[];
   selectedId: number | null;
   status: StartStatus | null;
+  /** postojeći mečevi (competition_events) izabranog takmičenja */
+  matches: { date: string; name: string }[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -99,6 +101,7 @@ export function StartListForm({ competitions, selectedId, status }: {
             {competitions.map((c) => <option key={c.id} value={c.id}>{c.date} · {c.name}{c.loaded ? ` (učitano ${c.loaded})` : ""}</option>)}
           </select>
           {comp && <span className="ml-2 text-[var(--muted)]">Relay ga vidi {seen}.</span>}
+          {comp && comp.dateEnd && comp.dateEnd > comp.date && <MatchNames key={comp.id} competitionId={comp.id} from={comp.date} to={comp.dateEnd} matches={matches} />}
         </li>
 
         <li>
@@ -173,6 +176,55 @@ export function StartListForm({ competitions, selectedId, status }: {
         </li>
       </ol>
     </section>
+  );
+}
+
+/** Višednevno takmičenje: svaki dan je meč; naziv po danu (npr. subota „Trofej Beograda"). */
+function MatchNames({ competitionId, from, to, matches }: { competitionId: number; from: string; to: string; matches: { date: string; name: string }[] }) {
+  const router = useRouter();
+  const days: string[] = [];
+  for (let d = from; d <= to && days.length < 31; d = shift(d, 1)) days.push(d);
+  const [names, setNames] = useState(() => Object.fromEntries(days.map((d) => [d, matches.find((m) => m.date === d)?.name ?? ""])));
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await fetch("/api/admin/relay/matches", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ competitionId, matches: days.map((date) => ({ date, name: names[date] })) }),
+      });
+      const d = await res.json().catch(() => ({}));
+      setNote(res.ok ? { ok: true, text: "Sačuvano." } : { ok: false, text: d.error ?? "Greška" });
+      if (res.ok) router.refresh();
+    } catch {
+      setNote({ ok: false, text: "Nema veze sa serverom." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 space-y-1">
+      <p className="text-[var(--muted)]">Više dana: svaki dan je poseban meč. Prazno = „1. meč · 12.12.“.</p>
+      {days.map((d, i) => (
+        <label key={d} className="flex flex-wrap items-center gap-2">
+          <span className="w-28 text-[var(--muted)]">{i + 1}. dan · {d.slice(8)}.{d.slice(5, 7)}.</span>
+          <input value={names[d]} onChange={(e) => setNames({ ...names, [d]: e.target.value })} maxLength={300}
+            placeholder={`${i + 1}. meč · ${d.slice(8)}.${d.slice(5, 7)}.`} aria-label={`Naziv meča ${d}`}
+            className="w-72 max-w-full rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1" />
+        </label>
+      ))}
+      <div className="flex items-center gap-2">
+        <button type="button" disabled={busy || days.every((d) => !names[d].trim())} onClick={save}
+          className="rounded-md border border-[var(--border-strong)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] disabled:opacity-40">
+          {busy ? "Čuvam…" : "Sačuvaj nazive mečeva"}
+        </button>
+        {note && <span role={note.ok ? "status" : "alert"} style={{ color: note.ok ? "var(--success)" : "var(--danger)" }}>{note.text}</span>}
+      </div>
+    </div>
   );
 }
 
